@@ -84,12 +84,12 @@ use url::Url;
 use crate::error::Error;
 use crate::prepass::is_island_type;
 use crate::resources::{
-    Fetcher, ResourceFailureReason, ResourceKind, Sheets, plan_imports, plan_links,
+    Fetcher, ResourceFailureReason, ResourceKind, Sheets, known_sheet, plan_imports, plan_links,
 };
 use chains::References;
 use tree::TreeLimits;
 pub(crate) use tree::too_long;
-pub(crate) use tree::{Data, Tree};
+pub(crate) use tree::{Data, Element, Tree};
 
 /// Most times the output is parsed and screened again. Each level of markup
 /// that only a reparse uncovers takes one; real pages take two passes.
@@ -594,10 +594,31 @@ pub(crate) fn finish_page(
         tree.to_html(finish.max_bytes, gate)
     };
     let loads = fetcher.as_ref().is_some_and(|f| f.has_loader());
-    let sheets = match fetcher.as_deref_mut() {
-        Some(fetcher) if loads => plan_links(&Tree::parse(html, limits, gate)?, fetcher, gate)?,
-        _ => Sheets::default(),
+    let (mut sheets, mut tree) = match fetcher.as_deref_mut() {
+        Some(fetcher) if loads => {
+            let tree = Tree::parse(html, limits, gate)?;
+            let doc = safe::declared_encoding(&tree);
+            (plan_links(&tree, fetcher, gate, doc)?, tree)
+        }
+        _ => (Sheets::default(), Tree::parse(html, limits, gate)?),
     };
+    sheets.apply(&mut tree, None);
+    // Q-PKG-12: the links written in, only where the page prints alike
+    // ([`safe::links`]); otherwise every link stays as written.
+    let mut left = false;
+    let written = sheets.written(None);
+    if let Some(fetcher) = fetcher.as_deref_mut()
+        && !written.is_empty()
+    {
+        let known = |href: &str| known_sheet(fetcher, href);
+        if safe::links::not_neutral(&tree, &written, finish.keep_scripts, &known, gate)?
+            .is_some()
+        {
+            sheets.leave_all(&mut fetcher.failures);
+            tree = Tree::parse(html, limits, gate)?;
+            left = true;
+        }
+    }
     let settle = |mut out: String| -> Result<String, Error> {
         for _ in 0..MAX_PASSES {
             let again = pass(&mut Tree::parse(&out, limits, gate)?)?;
@@ -618,16 +639,17 @@ pub(crate) fn finish_page(
         }
         Ok(out)
     };
-    let mut tree = Tree::parse(html, limits, gate)?;
-    sheets.apply(&mut tree, None);
     let first = pass(&mut tree)?;
     drop(tree);
     let plain = finished(settle(first)?)?;
-    let Some(fetcher) = fetcher.filter(|_| sheets.may_import(html)) else {
+    // A page whose links stay as written can't have its imports written in
+    // either: the links' CSS, which a browser applies, says the same of them.
+    let Some(fetcher) = fetcher.filter(|_| !left && sheets.may_import(html)) else {
         return Ok(plain);
     };
-    // Then with the imports, in the time that is left.
+    // Then with the imports and the deferred links, in the time that is left.
     let mut first_url = None;
+    let mut planned: Vec<String> = Vec::new();
     let mut with_imports = || -> Result<Option<String>, Error> {
         let mut tree = Tree::parse(html, limits, gate)?;
         let doc = safe::declared_encoding(&tree);
@@ -635,9 +657,19 @@ pub(crate) fn finish_page(
         if imports.is_empty() {
             return Ok(None);
         }
+        planned = imports.deferred_urls().map(str::to_owned).collect();
         sheets.apply(&mut tree, Some(&imports));
+        let written = sheets.written(Some(&imports));
+        let known = |href: &str| known_sheet(fetcher, href);
+        if !written.is_empty()
+            && safe::links::not_neutral(&tree, &written, finish.keep_scripts, &known, gate)?
+                .is_some()
+        {
+            return Ok(None);
+        }
         screen_tree(&mut tree, finish.keep_scripts, gate)?;
-        if safe::may_show(&tree, &imports.ids(), gate)? {
+        let styles = imports.page_styles();
+        if !styles.is_empty() && safe::may_show(&tree, &styles, gate)? {
             return Ok(None);
         }
         let first = tree.to_html(finish.max_bytes, gate)?;
@@ -649,22 +681,31 @@ pub(crate) fn finish_page(
         Ok(Some(page))
     };
     let result = with_imports();
-    match result {
-        Ok(Some(page)) => Ok(page),
-        Ok(None) => Ok(plain),
-        Err(Error::Cancelled) => Err(Error::Cancelled),
+    let reason = match result {
+        Ok(Some(page)) => return Ok(page),
+        Err(Error::Cancelled) => return Err(Error::Cancelled),
         Err(Error::PageTimeLimit) => {
-            if let Some(url) = first_url {
+            if let Some(url) = &first_url {
                 fetcher.failures.add(
                     ResourceKind::Stylesheet,
-                    &url,
+                    url,
                     ResourceFailureReason::PageTimeLimit,
                 );
             }
-            Ok(plain)
+            ResourceFailureReason::PageTimeLimit
         }
-        Err(_) => Ok(plain),
+        Ok(None) | Err(_) => ResourceFailureReason::LeftAsWritten,
+    };
+    // The deferred links it would have written in stay as written.
+    let timed_out = reason == ResourceFailureReason::PageTimeLimit;
+    for url in &planned {
+        if !(timed_out && Some(url) == first_url.as_ref()) {
+            fetcher
+                .failures
+                .add(ResourceKind::Stylesheet, url, reason.clone());
+        }
     }
+    Ok(plain)
 }
 
 /// `out`, a page that has settled, in its printer-safe form ([`safe`]), or
