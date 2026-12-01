@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Tue 1 Dec 2026, 18:15)
+## Now (Tue 1 Dec 2026, 18:35)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -27,11 +27,14 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   Q-CF-07's first item fixes it: find what in those pages depends on the machine.
 - **The machine restarted on 1 Dec about 17:06:** `/dev/null` is a device again, so the
   compiler-probe fault is gone (the guard in `wcargo.sh` and `wci.sh` switches itself off).
-- **Running since 18:10:** the #214 review, resumed with the same reviewer; a conformance
-  researcher on the red reference job (branch `q-cf-07`).
-- **Paused, work on disk:** Q-PKG-07 (`@import` through the loader): the worktree
-  /home/claude/wt/q-pkg-07 holds an untracked `crates/surimono/src/resources/`; resume that
-  engineer (or start a fresh one from the worktree) when a slot is free.
+- **Merged 1 Dec 18:30:** #214 P2-DOM-20 part one, approved at the first review at fb8683fd:
+  `matchMedia`, `requestIdleCallback`, `CSS.escape`/`supports`, `crypto.getRandomValues` and
+  `randomUUID`. Nothing crashed, hung or panicked on hostile input; a page that uses none of
+  them is byte-identical to main (six real-world pages, eleven island fixtures); 129
+  `matchMedia` serializations equal Chromium 153's. Five DECISIONS lines of 1 Dec; leftovers
+  P2-DOM-24 and COMPAT rows in Q-CF-07.
+- **Running:** a conformance researcher on the red reference job (branch `q-cf-07`, since
+  18:10) and the Q-PKG-07 engineer, resumed 18:35.
 - **Asked Kay on 1 Dec:** turn the scheduled resume task back on (it is his to enable); the
   window size default (P2-DOM-23); P2-MOD-01 as before.
 
@@ -296,11 +299,11 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
   review; third-party printers on the fleet machine; history rewrite to his GitHub noreply
   address at a time the orchestrator picks (Q-ORC-03, when no PR is open); branches stay.
 
-Next session, first: `scripts/fleet/ci-status.sh $(git rev-parse origin/main)`; look for a PR
-from `q-cf-07` (the red reference job; give it a fresh reviewer and merge it first, then read
-the `reference` run on main) and at #214 (the review's verdict, then a fix round or the merge);
-check whether Kay answered the checkpoint-3 message, and on the scheduled task, the window
-size and P2-MOD-01. Then resume Q-PKG-07 from its worktree, then P2-DOM-23; then
+Next session, first: `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and read the full
+run on the #214 merge; look for PRs from `q-cf-07` (the red reference job: a fresh reviewer,
+merge it first, then read the `reference` run on main) and `q-pkg-07`; check whether Kay
+answered the checkpoint-3 message, and on the scheduled task, the window size and P2-MOD-01.
+Then P2-DOM-23 (the window size), then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
 Q-PKG-07, P2-MOD-06, P2-MOD-05 (`page_url`), P2-DOM-20, Q-CF-05, Q-PKG-09, E3-R7, P2-PKG-13, P2-DOM-18, P2-CF-09, P2-PKG-05, P2-DOM-15 (the 757 URL hosts), P2-DOM-14, P2-DOM-11,
 P2-DOM-10, Q-PKG-05, Q-CF-03 part 2, Q-GFX-04, P2-CF-08, P2-CF-11 to 13, P2-RT-11, P2-PKG-06,
