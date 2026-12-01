@@ -1,0 +1,1 @@
+{"workflow":"full","job":"ruby","matrix":"ruby-3.4","status":"success","reported":"success","needs_result":"success","reported_job":"ruby","sha":"a62f08341247cee3837d888e9f9d03a373225d31","ref":"main","event":"push","run_id":"46613812029","attempt":"1","finished_at":"2026-12-01T09:30:45Z"}
