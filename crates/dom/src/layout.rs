@@ -342,8 +342,9 @@ impl Document {
 
     /// `clientWidth` (`which` 0) or `clientHeight` (1) of element `this` if
     /// it is the viewport's: the root element, or the body element in quirks
-    /// mode (CSSOM View §7). -1 for any other element, whose answer is a
-    /// layout query. For the root in quirks mode §7 asks for its padding
+    /// mode (CSSOM View §7). Any other element's is a layout query, which
+    /// answers 0 under every policy but `Throw`, as with no box (real layout
+    /// doesn't answer client sizes yet). For the root in quirks mode §7 asks for its padding
     /// box, which with no author style is the viewport (the root fills the
     /// viewport in quirks mode, Quirks Mode §3.6), and Chromium 153 answers
     /// the viewport there whatever the style: so does this. Under
@@ -358,7 +359,13 @@ impl Document {
         let viewport_element = self.document_element_of(doc) == Some(id)
             || (quirks && self.html_child(doc, &["body"]) == Some(id));
         if !viewport_element {
-            return Ok(-1.0);
+            let member = if which == 0 {
+                "clientWidth"
+            } else {
+                "clientHeight"
+            };
+            self.layout_query(member.to_owned())?;
+            return Ok(0.0);
         }
         if self.layout == LayoutPolicy::Real && doc == self.root() {
             self.ensure_layout()?;

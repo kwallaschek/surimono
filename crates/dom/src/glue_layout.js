@@ -149,16 +149,14 @@
   for (const name of ['clientTop', 'clientLeft', 'scrollWidth', 'scrollHeight']) {
     attr(I_Element, name, function () { askElement(self(this, I_Element), name); return 0; });
   }
-  // CSSOM View §7: the root element's (the body's in quirks mode) are the
+  // CSSOM View §7: the root element's (and the body's in quirks mode) are the
   // viewport's, the window's size (window.rs), under every policy; any other
-  // element's are a layout query.
+  // element's are a layout query, asked by the same call.
   for (const [name, which] of [['clientWidth', 0], ['clientHeight', 1]]) {
     attr(I_Element, name, function () {
       const s = self(this, I_Element);
-      const v = D.call(OP_clientViewport, s.g, s.h, which);
-      if (v >= 0) return v;
-      askElement(s, name);
-      return 0;
+      // The viewport's size, or the layout query's answer, in one call.
+      return D.call(OP_clientViewport, s.g, s.h, which);
     });
   }
   for (const name of ['scrollTop', 'scrollLeft']) {
