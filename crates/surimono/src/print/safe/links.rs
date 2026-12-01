@@ -58,7 +58,12 @@ use crate::print::tree::{Element, Tree};
 /// `nth-last-child` count every element, whose number doesn't change; an
 /// `of` selector in them is read as a selector.) The legacy one-colon
 /// pseudo-elements are here too: a pseudo-element of either shows only if
-/// the element does.
+/// the element does. And the form, dialog, popover, media and link states,
+/// none of which matches a `<link>` or a `<style>` in Chromium 153 (but
+/// `:read-only`, which matches both): each measured by printing a page
+/// whose CSS shows `head > :state` against the same page with the link
+/// written in (Q-PKG-12, `q-pkg-12-pseudo`: alike for every one, where
+/// `head > link` and `head > style` differ).
 const INVARIANT: &[&str] = &[
     "root",
     "first-child",
@@ -83,19 +88,43 @@ const INVARIANT: &[&str] = &[
     "after",
     "first-line",
     "first-letter",
+    "disabled",
+    "enabled",
+    "checked",
+    "indeterminate",
+    "default",
+    "valid",
+    "invalid",
+    "in-range",
+    "out-of-range",
+    "required",
+    "optional",
+    "placeholder-shown",
+    "autofill",
+    "-webkit-autofill",
+    "user-valid",
+    "user-invalid",
+    "modal",
+    "open",
+    "popover-open",
+    "fullscreen",
+    "playing",
+    "paused",
+    "read-only",
+    "read-write",
+    "any-link",
+    "link",
+    "visited",
+    "local-link",
 ];
 
-/// Pseudo-classes whose argument is a selector list, read as one.
-const SELECTOR_ARGUMENTS: &[&str] = &[
-    "is",
-    "where",
-    "not",
-    "has",
-    "matches",
-    "any",
-    "-webkit-any",
-    "-moz-any",
-];
+/// Pseudo-classes whose argument is a selector list about the element
+/// itself: its subjects are judged together with the compound around them.
+const SAME_ELEMENT: &[&str] = &["is", "where", "not", "matches", "any", "-webkit-any"];
+
+/// Of those, the ones that match only where an argument does: where no
+/// argument can match an element written in, neither can the compound.
+const ONE_OF: &[&str] = &["is", "where", "matches", "any", "-webkit-any"];
 
 /// The `*-of-type` pseudo-classes: they count siblings by name.
 const OF_TYPE: &[&str] = &[
@@ -120,11 +149,23 @@ const DECLARATION_AT_RULES: &[&str] = &[
     "color-profile",
 ];
 
+/// Deepest chain of imports read, as `resources::imports` follows them.
+const MAX_IMPORT_DEPTH: usize = 8;
+
+/// Why links stay as written when the page imports a sheet surimono doesn't
+/// have: the second pass, which loads imports, may still write them in.
+pub(crate) const UNREAD_IMPORT: &str = "the page imports a style sheet surimono can't read (off the allowlist, failed, or not loaded yet)";
+
 /// Why the links of a page `tree` (after `resources::Sheets::apply`, before
 /// the printer's screen), of which `written` are the ones now `<style>`s,
 /// may print differently from the page, or `None` if they can't; see the
 /// module docs. `keep_scripts` is [`crate::Options::keep_scripts`];
-/// `known` gives the sheet of a link that stays, where surimono has it.
+/// `known` gives the sheet at a URL as written in the page (a link's
+/// `href`, an import resolved against the page), where surimono has it.
+///
+/// Its own bounds and the deadline end it with an answer, never an error:
+/// it only decides whether something is written in. A cancel is the one
+/// error.
 pub(crate) fn not_neutral(
     tree: &Tree,
     written: &[usize],
@@ -136,7 +177,10 @@ pub(crate) fn not_neutral(
     match walk(tree, written, keep_scripts, known, &mut work) {
         Ok(why) => Ok(why),
         Err(Stop::Budget) => Ok(Some("the page's CSS is too large to look through")),
-        Err(Stop::Gate(e)) => Err(e),
+        Err(Stop::Gate(Error::Cancelled)) => Err(Error::Cancelled),
+        Err(Stop::Gate(_)) => Ok(Some(
+            "the time limit came before the page's CSS was looked through",
+        )),
     }
 }
 
@@ -144,35 +188,40 @@ pub(crate) fn not_neutral(
 /// a class or an attribute none of them has can't match one.
 #[derive(Default)]
 struct Union {
-    ids: Vec<String>,
-    classes: Vec<String>,
-    attributes: Vec<String>,
+    ids: HashSet<String>,
+    classes: HashSet<String>,
+    attributes: HashSet<String>,
 }
 
 impl Union {
-    fn of(tree: &Tree, written: &[usize]) -> Self {
+    /// Each value costs a step, and one per 64 bytes: linear in the
+    /// attributes' size, under the budget and the gate.
+    fn of(
+        tree: &Tree,
+        elements: impl Iterator<Item = usize>,
+        work: &mut Work<'_>,
+    ) -> Result<Self, Stop> {
         let mut union = Self::default();
-        let add = |list: &mut Vec<String>, value: &str| {
-            let value = value.to_ascii_lowercase();
-            if !list.contains(&value) {
-                list.push(value);
-            }
+        let add = |set: &mut HashSet<String>, value: &str, work: &mut Work<'_>| {
+            work.step(1 + value.len() as u64 / 64)?;
+            set.insert(value.to_ascii_lowercase());
+            Ok::<(), Stop>(())
         };
-        for e in written.iter().filter_map(|&id| tree.element(id)) {
+        for e in elements.filter_map(|id| tree.element(id)) {
             for a in &e.attrs {
                 let name = a.name.local.as_ref();
-                add(&mut union.attributes, name);
+                add(&mut union.attributes, name, work)?;
                 if name.eq_ignore_ascii_case("id") {
-                    add(&mut union.ids, &a.value);
+                    add(&mut union.ids, &a.value, work)?;
                 }
                 if name.eq_ignore_ascii_case("class") {
                     for class in a.value.split_ascii_whitespace() {
-                        add(&mut union.classes, class);
+                        add(&mut union.classes, class, work)?;
                     }
                 }
             }
         }
-        union
+        Ok(union)
     }
 }
 
@@ -183,13 +232,24 @@ fn walk(
     known: &dyn Fn(&str) -> Option<Arc<str>>,
     work: &mut Work<'_>,
 ) -> Result<Option<&'static str>, Stop> {
-    let union = Union::of(tree, written);
+    let union = Union::of(tree, written.iter().copied(), work)?;
+    // Every `<link>` and `<style>`, for the `*-of-type` counts, which move
+    // for each of them beside one written in.
+    let named = tree
+        .elements_named("link")
+        .into_iter()
+        .chain(tree.elements_named("style"));
+    let siblings = Union::of(tree, named, work)?;
     let mut scan = Scan {
         work,
         union: &union,
+        siblings: &siblings,
+        known,
+        base: None,
+        read: HashSet::new(),
+        imports: 0,
         why: None,
     };
-    let mut read = HashSet::new();
     let mut stack = vec![0];
     while let Some(id) = stack.pop() {
         scan.work.step(1)?;
@@ -203,16 +263,17 @@ fn walk(
                 return Ok(Some(why));
             }
             if e.local() == "style" {
-                scan.sheet(&own_text(tree, id))?;
+                // Its URLs, imports' included, are the page's.
+                scan.sheet(&own_text(tree, id), None)?;
             } else if let Some(href) = applied_link(e, scan.work)? {
                 // A sheet linked again says nothing new.
-                if read.contains(&href) {
-                    continue;
-                }
-                read.insert(href);
-                match known(href) {
-                    Some(css) => scan.sheet(&css)?,
-                    None => return Ok(Some("the page links a style sheet surimono can't read")),
+                if scan.read.insert(href.to_owned()) {
+                    match known(href) {
+                        Some(css) => scan.sheet(&css, Some(href))?,
+                        None => {
+                            return Ok(Some("the page links a style sheet surimono can't read"));
+                        }
+                    }
                 }
             }
             if scan.why.is_some() {
@@ -250,8 +311,24 @@ fn runs(e: &Element) -> Option<&'static str> {
                 && a.value
                     .trim()
                     .eq_ignore_ascii_case("content-security-policy")
-        });
-    policy.then_some("the page has a Content-Security-Policy")
+        })
+        && e.attr("content").is_none_or(styles_policy);
+    policy.then_some("the page's Content-Security-Policy may refuse an inline style sheet")
+}
+
+/// Whether a CSP's `policy` has a directive that decides whether an inline
+/// `<style>` applies (CSP 3 §6.1.11, §6.1.12, §6.1.3 for `default-src`,
+/// which stands in for them): `style-src`, `style-src-elem` or
+/// `default-src`. The others (`img-src`, `font-src`, `script-src`,
+/// `style-src-attr`, ...) treat a `<link>`'s sheet and a `<style>` alike
+/// (measured in Chromium 153, `q-pkg-12-csp`).
+fn styles_policy(policy: &str) -> bool {
+    policy.split(';').any(|directive| {
+        let name = directive.split_ascii_whitespace().next().unwrap_or("");
+        ["style-src", "style-src-elem", "default-src"]
+            .iter()
+            .any(|n| name.eq_ignore_ascii_case(n))
+    })
 }
 
 /// Whether `a` is an event handler only a person's input fires: a click, a
@@ -315,22 +392,34 @@ enum Block {
 }
 
 /// The facts of one compound selector, as it is read.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Compound {
     /// Anything read.
     started: bool,
     /// The name it gives, if any (`*` is none).
     name: Name,
-    /// An id, class or attribute none of the elements written in has.
+    /// An id, class or attribute none of the elements written in has, or
+    /// an `:is()` none of whose arguments can match one.
     excluded: bool,
+    /// An id, class or attribute no `<link>` or `<style>` of the page has.
+    unlike: bool,
     /// `:root`: never a link or a style.
     root: bool,
+    /// It matches nothing in Chromium: a pseudo-class only another engine
+    /// knows (`:-moz-…`, `:-ms-…`, `:-o-…`), which outside `:is()` and
+    /// `:where()` drops the whole rule and inside them matches nothing
+    /// (measured in Chromium 153, `q-pkg-12-pseudo2`).
+    never: bool,
     of_type: bool,
     /// A pseudo-class that may tell a link from a style.
     telling: bool,
     pseudo_element: bool,
     /// A token a selector can't have here: anything may be meant.
     unknown: bool,
+    /// The subjects of the `:is()`, `:where()` and `:not()` in it, which are
+    /// about the same element: judged together with this compound when it
+    /// ends.
+    inner: Vec<Compound>,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -346,13 +435,17 @@ impl Compound {
     /// Whether it may match an element written in, as the link it was or the
     /// style it is.
     fn may_match(&self) -> bool {
-        !self.root && !self.excluded && self.name != Name::Other
+        !self.never && !self.root && !self.excluded && self.name != Name::Other
     }
 
-    /// Whether matching it may differ between the link and the style.
+    /// Whether matching it may differ between the link and the style, its
+    /// arguments' subjects aside.
     fn tells(&self) -> bool {
-        (self.unknown || self.of_type) && self.name != Name::Other
-            || self.may_match() && (matches!(self.name, Name::Link | Name::Style) || self.telling)
+        !self.never
+            && (self.unknown && self.name != Name::Other
+                || self.of_type && self.name != Name::Other && !self.unlike
+                || self.may_match()
+                    && (matches!(self.name, Name::Link | Name::Style) || self.telling))
     }
 
     /// Whether, as a rule's subject, it may give a style written in its
@@ -360,32 +453,107 @@ impl Compound {
     fn may_show(&self) -> bool {
         self.started
             && !self.pseudo_element
+            && !self.never
             && (self.unknown || self.may_match() && self.name != Name::Link)
     }
+
+    /// `inner`, a subject of an argument of this compound, as the one
+    /// compound the two make on the same element.
+    fn with(&self, inner: &Compound) -> Compound {
+        let name = match (self.name, inner.name) {
+            (Name::Any, n) | (n, Name::Any) => n,
+            (a, b) if a == b => a,
+            // Two names: no element has both.
+            _ => Name::Other,
+        };
+        Compound {
+            started: true,
+            name,
+            excluded: self.excluded || inner.excluded,
+            unlike: self.unlike || inner.unlike,
+            root: self.root || inner.root,
+            never: self.never || inner.never,
+            of_type: inner.of_type,
+            telling: inner.telling,
+            pseudo_element: inner.pseudo_element,
+            unknown: inner.unknown,
+            inner: inner.inner.clone(),
+        }
+    }
+}
+
+/// How a selector list is read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum List {
+    /// A rule's prelude, up to its block.
+    Rule,
+    /// An argument about the same element (`:is()`): its subjects are handed
+    /// back to the compound around it.
+    Same,
+    /// An argument about other elements (`:has()`, `:nth-child(… of …)`, a
+    /// scope's root): every compound judged on its own.
+    Other,
 }
 
 /// One page's sheets, read for the guard.
 struct Scan<'w, 'g> {
     work: &'w mut Work<'g>,
     union: &'w Union,
+    /// The same of every `<link>` and `<style>` in the page.
+    siblings: &'w Union,
+    known: &'w dyn Fn(&str) -> Option<Arc<str>>,
+    /// The URL the sheet being read is at, as the page would write it
+    /// (`None`: the page's own).
+    base: Option<String>,
+    /// Sheets read, by that URL: each once.
+    read: HashSet<String>,
+    /// Imports deep in the sheet being read.
+    imports: usize,
     why: Option<&'static str>,
 }
 
 impl Scan<'_, '_> {
-    fn sheet(&mut self, css: &str) -> Result<(), Stop> {
+    fn sheet(&mut self, css: &str, base: Option<&str>) -> Result<(), Stop> {
+        let saved = std::mem::replace(&mut self.base, base.map(str::to_owned));
         let mut input = ParserInput::new(css);
         let mut p = Parser::new(&mut input);
-        self.items(&mut p, Block::Rules, false, 0)
+        let read = self.items(&mut p, Block::Rules, false, 0);
+        self.base = saved;
+        read
     }
 
     fn not(&mut self, why: &'static str) {
         self.why.get_or_insert(why);
     }
 
-    /// Whether `name` is in `list`, in any case, counting the compare.
-    fn listed(&mut self, list: &[String], name: &str) -> Result<bool, Stop> {
-        self.work.step(1 + list.len() as u64 / 8)?;
-        Ok(list.iter().any(|v| v.eq_ignore_ascii_case(name)))
+    /// Whether `name` is in `set`, in any case.
+    fn listed(&mut self, set: &HashSet<String>, name: &str) -> Result<bool, Stop> {
+        self.work.step(1 + name.len() as u64 / 64)?;
+        Ok(!set.is_empty() && set.contains(&name.to_ascii_lowercase()))
+    }
+
+    /// The sheet an `@import` of `url` loads, read where it is met: one that
+    /// surimono doesn't have may say anything.
+    fn import(&mut self, url: &str) -> Result<(), Stop> {
+        let Some(target) = crate::resources::import_target(self.base.as_deref(), url) else {
+            self.not(UNREAD_IMPORT);
+            return Ok(());
+        };
+        if !self.read.insert(target.clone()) {
+            return Ok(());
+        }
+        if self.imports >= MAX_IMPORT_DEPTH {
+            self.not(UNREAD_IMPORT);
+            return Ok(());
+        }
+        let Some(css) = (self.known)(&target) else {
+            self.not(UNREAD_IMPORT);
+            return Ok(());
+        };
+        self.imports += 1;
+        let read = self.sheet(&css, Some(&target));
+        self.imports -= 1;
+        read
     }
 
     /// The items of a block of `kind` (`shows`: its declarations are a rule
@@ -424,20 +592,22 @@ impl Scan<'_, '_> {
             p.reset(&start);
             match (kind, rule) {
                 (Block::Keyframes, true) => {
-                    self.skip_to_block(p)?;
+                    self.ends_in_block(p)?;
                     nested(p, |p| self.items(p, Block::Style, true, depth + 1))?;
                 }
                 (_, true) => {
                     // It reads the `{` (or the end, which the look ahead
                     // rules out) unless it stopped with an answer.
-                    let subject = self.selectors(p, depth, true)?;
+                    let (subject, _) = self.selectors(p, depth, List::Rule)?;
                     if self.why.is_some() {
                         return Ok(());
                     }
                     nested(p, |p| self.items(p, Block::Style, subject, depth + 1))?;
                 }
                 (Block::Style, false) => self.declaration(p, shows)?,
-                (_, false) => self.skip_to_block(p)?,
+                (_, false) => {
+                    self.ends_in_block(p)?;
+                }
             }
         }
     }
@@ -450,8 +620,10 @@ impl Scan<'_, '_> {
         shows: bool,
         depth: usize,
     ) -> Result<(), Stop> {
-        // Its prelude, to its `;` or block; `@scope` has selectors in it.
+        // Its prelude, to its `;` or block; `@scope` has selectors in it,
+        // `@import` a URL.
         let mut block = false;
+        let mut url = None;
         loop {
             let Ok(token) = p.next() else {
                 break;
@@ -463,10 +635,31 @@ impl Scan<'_, '_> {
                     block = true;
                     break;
                 }
+                Token::QuotedString(s) | Token::UnquotedUrl(s) if name == "import" => {
+                    url.get_or_insert_with(|| s.to_string());
+                }
+                Token::Function(f) if name == "import" && f.eq_ignore_ascii_case("url") => {
+                    let mut inside = None;
+                    nested(p, |p| {
+                        if let Ok(Token::QuotedString(s)) = p.next() {
+                            inside = Some(s.to_string());
+                        }
+                        Ok(())
+                    })?;
+                    if url.is_none() {
+                        url = inside;
+                    }
+                }
                 Token::ParenthesisBlock if name == "scope" => {
-                    nested(p, |p| self.selectors(p, depth + 1, false).map(|_| ()))?;
+                    nested(p, |p| self.selectors(p, depth + 1, List::Other).map(|_| ()))?;
                 }
                 _ => {}
+            }
+        }
+        if name == "import" {
+            match url {
+                Some(url) => self.import(&url)?,
+                None => self.not(UNREAD_IMPORT),
             }
         }
         if !block {
@@ -486,7 +679,7 @@ impl Scan<'_, '_> {
     }
 
     /// Whether the item at the parser ends in a `{}` block rather than at a
-    /// `;` or the end.
+    /// `;` or the end, reading to there.
     fn ends_in_block(&mut self, p: &mut Parser<'_, '_>) -> Result<bool, Stop> {
         loop {
             let Ok(token) = p.next() else {
@@ -499,10 +692,6 @@ impl Scan<'_, '_> {
                 _ => {}
             }
         }
-    }
-
-    fn skip_to_block(&mut self, p: &mut Parser<'_, '_>) -> Result<(), Stop> {
-        self.ends_in_block(p).map(|_| ())
     }
 
     /// A declaration in a block whose subject may be a style written in
@@ -541,24 +730,32 @@ impl Scan<'_, '_> {
                 if v.eq_ignore_ascii_case("none") && i.eq_ignore_ascii_case("important")
         );
         if shows && colon && (all || display && !none) {
-            self.not("the page's CSS may show a <style>");
+            self.not("the page's CSS may show a <style>'s text");
         }
         Ok(())
     }
 
-    /// A selector list, up to a `{}` block (whose token it reads, so that
-    /// the caller can read the block) or the end of a nested block. Notes
-    /// what tells a link from a style; says whether a subject may show a
-    /// style written in. `top`: a rule's prelude, with a block after it.
-    fn selectors(&mut self, p: &mut Parser<'_, '_>, depth: usize, top: bool) -> Result<bool, Stop> {
+    /// A selector list: a rule's prelude up to its `{}` block (whose token it
+    /// reads, so that the caller can read the block), or an argument to the
+    /// end of its block. Notes what tells a link from a style. Gives whether
+    /// a subject may show a style written in, and for [`List::Same`] the
+    /// subjects, unjudged.
+    fn selectors(
+        &mut self,
+        p: &mut Parser<'_, '_>,
+        depth: usize,
+        list: List,
+    ) -> Result<(bool, Vec<Compound>), Stop> {
         if depth > MAX_NESTING {
             self.not("the page's CSS nests too deep to look through");
-            return Ok(true);
+            return Ok((true, Vec::new()));
         }
+        let top = list == List::Rule;
         let mut compound = Compound::default();
         let mut shows = false;
-        // Whether the last compound ended in this selector may show.
-        let mut subject = false;
+        let mut subjects = Vec::new();
+        // The last compound ended in this selector, if any.
+        let mut last: Option<Compound> = None;
         let mut dot = false;
         loop {
             let token = match p.next_including_whitespace_and_comments() {
@@ -569,8 +766,9 @@ impl Scan<'_, '_> {
             if dot {
                 dot = false;
                 if let Token::Ident(class) = &token {
-                    let union = self.union;
+                    let (union, siblings) = (self.union, self.siblings);
                     compound.excluded |= !self.listed(&union.classes, class)?;
+                    compound.unlike |= !self.listed(&siblings.classes, class)?;
                     compound.started = true;
                     continue;
                 }
@@ -581,13 +779,22 @@ impl Scan<'_, '_> {
                 Token::Semicolon if top => break,
                 Token::Comment(_) => {}
                 Token::WhiteSpace(_) | Token::Delim('>' | '+' | '~') => {
-                    if let Some(may) = self.end(&mut compound) {
-                        subject = may;
+                    // Not a subject: about another element.
+                    if compound.started {
+                        self.judge(&compound);
+                        last = Some(std::mem::take(&mut compound));
                     }
                 }
                 Token::Comma => {
-                    shows |= self.end(&mut compound).unwrap_or(subject);
-                    subject = false;
+                    let subject = if compound.started {
+                        Some(std::mem::take(&mut compound))
+                    } else {
+                        last.take()
+                    };
+                    if let Some(subject) = subject {
+                        self.subject(subject, list, &mut shows, &mut subjects);
+                    }
+                    last = None;
                 }
                 Token::Ident(name) => {
                     compound.started = true;
@@ -608,8 +815,9 @@ impl Scan<'_, '_> {
                 Token::Delim('&') => compound.started = true,
                 Token::Delim('.') => dot = true,
                 Token::IDHash(id) | Token::Hash(id) => {
-                    let union = self.union;
+                    let (union, siblings) = (self.union, self.siblings);
                     compound.excluded |= !self.listed(&union.ids, &id)?;
+                    compound.unlike |= !self.listed(&siblings.ids, &id)?;
                     compound.started = true;
                 }
                 Token::SquareBracketBlock => {
@@ -621,8 +829,9 @@ impl Scan<'_, '_> {
                     })?;
                     match name {
                         Some(name) => {
-                            let union = self.union;
+                            let (union, siblings) = (self.union, self.siblings);
                             compound.excluded |= !self.listed(&union.attributes, &name)?;
+                            compound.unlike |= !self.listed(&siblings.attributes, &name)?;
                         }
                         None => compound.unknown = true,
                     }
@@ -637,24 +846,51 @@ impl Scan<'_, '_> {
                 }
             }
             if self.why.is_some() {
-                return Ok(true);
+                return Ok((true, subjects));
             }
         }
-        shows |= self.end(&mut compound).unwrap_or(subject);
-        Ok(shows)
+        let subject = if compound.started {
+            Some(compound)
+        } else {
+            last.take()
+        };
+        if let Some(subject) = subject {
+            self.subject(subject, list, &mut shows, &mut subjects);
+        }
+        Ok((shows, subjects))
     }
 
-    /// Ends the compound being read; whether, as a subject, it may show a
-    /// style written in, if anything was read.
-    fn end(&mut self, compound: &mut Compound) -> Option<bool> {
-        let done = std::mem::take(compound);
-        if !done.started {
-            return None;
+    /// A complex selector's subject (a [`List::Rule`]'s or an argument's).
+    fn subject(
+        &mut self,
+        subject: Compound,
+        list: List,
+        shows: &mut bool,
+        subjects: &mut Vec<Compound>,
+    ) {
+        // A subject ended by a combinator was judged then; judging again
+        // finds nothing new.
+        *shows |= subject.may_show();
+        if list == List::Same {
+            subjects.push(subject);
+        } else {
+            self.judge(&subject);
         }
-        if done.tells() {
+    }
+
+    /// Judges a compound that has ended: itself, then each subject of its
+    /// arguments as one compound with it.
+    fn judge(&mut self, compound: &Compound) {
+        if compound.tells() {
             self.not("the page's CSS may tell a <link> from a <style>");
+            return;
         }
-        Some(done.may_show())
+        for inner in &compound.inner {
+            self.judge(&compound.with(inner));
+            if self.why.is_some() {
+                return;
+            }
+        }
     }
 
     /// What follows a `:` in a compound.
@@ -676,6 +912,11 @@ impl Scan<'_, '_> {
             }
         };
         self.work.step(1)?;
+        let name = match &token {
+            Token::Ident(n) | Token::Function(n) => n.to_ascii_lowercase(),
+            _ => String::new(),
+        };
+        let foreign = ["-moz-", "-ms-", "-o-"].iter().any(|x| name.starts_with(x));
         match token {
             Token::Colon => {
                 // A pseudo-element, whose arguments name no element here.
@@ -689,8 +930,9 @@ impl Scan<'_, '_> {
                     compound.unknown = true;
                 }
             }
-            Token::Ident(name) => {
-                let name = name.to_ascii_lowercase();
+            // Its block, if a function, is skipped by the next token.
+            _ if foreign => compound.never = true,
+            Token::Ident(_) => {
                 if name == "root" {
                     compound.root = true;
                 } else if OF_TYPE.contains(&name.as_str()) {
@@ -704,17 +946,27 @@ impl Scan<'_, '_> {
                     compound.telling = true;
                 }
             }
-            Token::Function(name) => {
-                let name = name.to_ascii_lowercase();
-                if SELECTOR_ARGUMENTS.contains(&name.as_str()) {
-                    nested(p, |p| self.selectors(p, depth + 1, false).map(|_| ()))?;
-                } else if matches!(name.as_str(), "nth-child" | "nth-last-child") {
+            Token::Function(_) => {
+                if SAME_ELEMENT.contains(&name.as_str()) {
+                    let mut subjects = Vec::new();
                     nested(p, |p| {
-                        // `An+B`, then perhaps `of` and a selector list.
+                        subjects = self.selectors(p, depth + 1, List::Same)?.1;
+                        Ok(())
+                    })?;
+                    if ONE_OF.contains(&name.as_str()) && subjects.iter().all(|s| !s.may_match()) {
+                        compound.excluded = true;
+                    }
+                    compound.inner.extend(subjects);
+                } else if name == "has" {
+                    nested(p, |p| self.selectors(p, depth + 1, List::Other).map(|_| ()))?;
+                } else if matches!(name.as_str(), "nth-child" | "nth-last-child") {
+                    // `An+B`, then perhaps `of` and a selector list matched
+                    // against the siblings.
+                    nested(p, |p| {
                         loop {
                             match p.next() {
                                 Ok(Token::Ident(word)) if word.eq_ignore_ascii_case("of") => {
-                                    return self.selectors(p, depth + 1, false).map(|_| ());
+                                    return self.selectors(p, depth + 1, List::Other).map(|_| ());
                                 }
                                 Ok(_) => self.work.step(1)?,
                                 Err(_) => return Ok(()),
@@ -726,7 +978,6 @@ impl Scan<'_, '_> {
                 } else if !INVARIANT.contains(&name.as_str()) {
                     compound.telling = true;
                 }
-                // Any other function's block is skipped by the next token.
             }
             _ => compound.unknown = true,
         }

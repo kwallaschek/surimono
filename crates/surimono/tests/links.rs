@@ -67,6 +67,12 @@ fn render(case: &str, printer_safe: bool) -> (PageOutput, String) {
         std::fs::read_to_string(dir.join("input.html")).unwrap_or_else(|e| panic!("{case}: {e}"));
     let mut served = Vec::new();
     files(&dir, &dir, &mut served);
+    // `resources.txt`, if there, lists what the loader is given (`url=path`
+    // lines); a browser is served every file.
+    if let Ok(list) = std::fs::read_to_string(dir.join("resources.txt")) {
+        let given: Vec<&str> = list.lines().filter_map(|l| l.split('=').next()).collect();
+        served.retain(|(name, _)| given.contains(&name.as_str()));
+    }
     let options = options()
         .printer_safe(printer_safe)
         .resource_loader(ResourceLoader::from_map(served));
@@ -81,7 +87,7 @@ fn left(out: &PageOutput, href: &str) -> bool {
     out.report
         .failed
         .iter()
-        .any(|f| f.url == href && f.reason == ResourceFailureReason::LeftAsWritten)
+        .any(|f| f.url == href && matches!(f.reason, ResourceFailureReason::LeftAsWritten(_)))
 }
 
 /// Each repro page: in Chromium 153 the page and the output print alike only
@@ -372,4 +378,76 @@ fn a_failed_link_that_stays_says_nothing() {
         "{}",
         out.html
     );
+}
+
+/// Review of #221, B1: a sheet an `@import` loads is read by the guard
+/// wherever it is met, and one surimono doesn't have keeps the links. In
+/// each page `b.css` shows the `<style>`s (`head,style{display:block}`);
+/// Chromium 153 prints the page's `<style>` texts and nothing for the link,
+/// while with `a.css` written in it prints `.x{color:red}` too. Without the
+/// `-off`, the loader has `b.css`; with it, it doesn't (the browser does).
+#[test]
+fn an_import_that_may_show_a_style_keeps_the_links() {
+    for case in [
+        "imp-page-show",
+        "imp-page-show-off",
+        "imp-link-show",
+        "imp-link-show-off",
+        "imp-other-link-show",
+        "imp-other-link-show-off",
+    ] {
+        for safe in [true, false] {
+            let (out, _) = render(case, safe);
+            assert!(
+                out.html.contains(r#"<link rel="stylesheet" href="a.css">"#),
+                "{case} {safe}: {}",
+                out.html
+            );
+            assert!(
+                !out.html.contains("<style rel"),
+                "{case} {safe}: {}",
+                out.html
+            );
+            assert!(!out.html.contains(".x{color:red}</style>"), "{case}");
+            assert!(left(&out, "a.css"), "{case}: {:?}", out.report.failed);
+        }
+    }
+}
+
+/// Review of #221, B3: the stock CSS of the libraries the guard kept at
+/// 26e7e2da is written in. Each page (the body the reviewer used: a heading,
+/// a paragraph with a link and code, a table, a button, a list and a code
+/// block) prints alike in Chromium 153 with the sheet written in (the
+/// reviewer's `review-221-libs` run on main and this PR's run; listed in
+/// the PR). The sheets are in `tests/data/libs/`, each with its licence in
+/// its first comment (MIT; sanitize.css CC0-1.0).
+#[test]
+fn mainstream_css_is_written_in() {
+    let body = r##"<main class="container markdown-body"><h1>Title</h1><p class="lead">Para <a href="#">link</a> <code>code</code></p><table class="table"><tr><th>a</th><td>1</td></tr></table><button class="btn btn-primary button">B</button><ul><li>i</li></ul><pre><code class="hljs">x=1</code></pre></main>"##;
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/libs");
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "css"))
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 9);
+    for path in names {
+        let css = std::fs::read(&path).unwrap_or_else(|e| panic!("{e}"));
+        let loader = ResourceLoader::from_map([("css/lib.css", css)]);
+        let r = Renderer::new(options().resource_loader(loader)).unwrap_or_else(|e| panic!("{e}"));
+        let html = format!(
+            r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>t</title><link rel="stylesheet" href="css/lib.css"></head><body>{body}</body></html>"#
+        );
+        let out = r.render_page(&html).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            out.html
+                .contains(r#"<style rel="stylesheet" href="css/lib.css">"#),
+            "{}: {:?}",
+            path.display(),
+            out.report.failed
+        );
+        assert_eq!(out.report.failed_count, 0, "{}", path.display());
+    }
 }

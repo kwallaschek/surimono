@@ -89,7 +89,31 @@ fn css_that_cant_see_the_element_is_alike() {
         "p::before{display:block;content:'x'}",
         "*::after{display:block}",
         "a:link{color:red}",
-        "@import 'x.css'; p{}",
+        // Review of #221, B3: what Bootstrap, Tailwind, Pico, sanitize.css,
+        // water.css and github-markdown-css hold (each library measured in
+        // Chromium 153 written in: alike), and the states measured in
+        // `q-pkg-12-pseudo` to match neither a link nor a style.
+        "button:not(:disabled),[type=button]:not(:disabled){cursor:pointer}",
+        "label:not(:last-of-type),button:not(:first-of-type){margin:0}",
+        ":disabled{opacity:.5}",
+        ":-moz-focusring{outline:auto}",
+        ":-moz-ui-invalid{box-shadow:none}",
+        "::-moz-placeholder,:-ms-input-placeholder{color:gray}",
+        "a, :-moz-any(b) {display:block}",
+        "nav li :where(a,[role=link]){display:inline-block}",
+        ":is(a,button)[rel=prev]{display:block}",
+        ":where(details > summary:first-of-type){display:list-item}",
+        ":where([aria-hidden=\"false\" i][hidden]){display:initial}",
+        ".markdown-body body:has(:modal){padding:0}",
+        "body:has(:modal){overflow:hidden}",
+        "[aria-busy=true]:not(input,select,textarea,html,form):not(:empty)::before{content:''}",
+        ":checked,:indeterminate,:default,:valid,:invalid,:in-range,:out-of-range{color:red}",
+        ":required,:optional,:placeholder-shown,:autofill,:user-valid,:user-invalid{color:red}",
+        ":open,:popover-open,:fullscreen,:playing,:paused,:read-only,:read-write{color:red}",
+        ":any-link,:link,:visited{color:red}",
+        "p:not(:empty){color:red}",
+        // Every argument names another element: so does the compound.
+        ":is(p, div){display:block}",
     ] {
         alike(css);
     }
@@ -109,16 +133,19 @@ fn css_that_may_tell_a_link_from_a_style_is_seen() {
         "p:has(~ style){color:red}",
         ":nth-child(1 of style){color:red}",
         "head > :first-of-type{color:red}",
-        ".x:last-of-type{color:red}",
         ":nth-last-of-type(1){color:red}",
         ":empty{color:red}",
-        ":any-link{color:red}",
+        ":not(:empty){color:red}",
+        ":where(:empty){color:red}",
+        ":is(:-moz-focusring, :empty){color:red}",
+        ":not(:is(link)){color:red}",
+        ":is(p, style){display:block}",
+        "head > :where(*){display:block}",
+        ":blank{color:red}",
         "head > *{display:block}",
         "*{all:unset}",
         "@media print{*{display:block}}",
         ":not(p){display:inline}",
-        // Read wide: what `:is()` holds doesn't narrow its compound.
-        ":is(p, div){display:block}",
         "*{display:var(--d)}",
         "@keyframes k{to{display:block}}",
         "@scope (style){p{color:red}}",
@@ -150,6 +177,16 @@ fn a_selector_sees_the_attributes_the_style_kept() {
     );
     assert!(verdict(&page("[data-x]:empty{}", "data-x", "p{}"), false, None).is_some());
     assert!(verdict(&page("#s:empty{}", "id=s", "p{}"), false, None).is_some());
+    // A `*-of-type` count moves for every link and style beside one written
+    // in: what any of them has counts, not only the one written in.
+    assert_eq!(
+        verdict(&page(".x:last-of-type{}", "", "p{}"), false, None),
+        None
+    );
+    assert!(verdict(&page(".x:last-of-type{}", "class=x", "p{}"), false, None).is_some());
+    let beside = page(".x:last-of-type{}", "", "p{}")
+        .replace("</head>", "<link rel=stylesheet href=o.css class=x></head>");
+    assert!(verdict(&beside, false, Some("p{}")).is_some());
     // A value doesn't count: more matches, never fewer.
     assert!(
         verdict(
@@ -364,4 +401,141 @@ fn hostile_css_gets_an_answer() {
         }
         let _ = verdict(&page(&css, "", "p{}"), false, None);
     }
+}
+
+/// The answer for `html` where `known` maps URLs as the page writes them
+/// (a link's `href`, an import resolved against the page) to their sheets.
+fn with_sheets(html: &str, known: &[(&str, &str)]) -> Option<&'static str> {
+    let stop = AtomicBool::new(false);
+    let gate = Gate::new(&stop, Duration::from_secs(600));
+    let tree = Tree::parse(html, LIMITS, &gate).unwrap_or_else(|e| panic!("{e}"));
+    let written: Vec<usize> = tree
+        .elements_named("style")
+        .into_iter()
+        .filter(|&id| tree.element(id).is_some_and(|e| e.attr("href").is_some()))
+        .collect();
+    let known = |url: &str| {
+        known
+            .iter()
+            .find(|(u, _)| *u == url)
+            .map(|(_, css)| Arc::from(*css))
+    };
+    not_neutral(&tree, &written, false, &known, &gate).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Review of #221, B1: the sheets `@import`s load are read wherever they
+/// are met (a page's `<style>`, a sheet written in, a link that stays, an
+/// imported sheet), resolved as the second pass asks the loader for them;
+/// one surimono doesn't have keeps the links (the six `imp-*` pages print
+/// differently with the link written in, measured in Chromium 153).
+#[test]
+fn imported_sheets_are_read() {
+    let shows = "head,style{display:block;font-size:12px}";
+    let html = page("@import \"b.css\";", "", ".x{color:red}");
+    assert_eq!(with_sheets(&html, &[]), Some(UNREAD_IMPORT));
+    assert!(with_sheets(&html, &[("b.css", shows)]).is_some());
+    assert_eq!(with_sheets(&html, &[("b.css", ".b{color:red}")]), None);
+    // From the sheet written in, whose URLs are already the page's.
+    let html = page("", "", "@import \"css/b.css\";.x{}");
+    assert!(with_sheets(&html, &[("css/b.css", shows)]).is_some());
+    assert_eq!(with_sheets(&html, &[("css/b.css", "p{}")]), None);
+    // From a link that stays: resolved against its `href`, and one import
+    // deeper from there.
+    let html =
+        page("", "", ".x{}").replace("</head>", "<link rel=stylesheet href=css/c.css></head>");
+    let chain = [
+        ("css/c.css", "@import url(d/e.css);"),
+        ("css/d/e.css", "@import '../f.css';"),
+        ("css/f.css", shows),
+    ];
+    assert!(with_sheets(&html, &chain).is_some());
+    assert_eq!(with_sheets(&html, &chain[..2]), Some(UNREAD_IMPORT));
+    // A cycle is read once; a chain past 8 imports isn't followed.
+    let cycle = [("css/c.css", "@import 'c.css'; p{}")];
+    assert_eq!(with_sheets(&html, &cycle), None);
+    let deep: Vec<(String, String)> = (0..12)
+        .map(|i| {
+            (
+                format!("css/s{i}.css"),
+                format!("@import 's{}.css';", i + 1),
+            )
+        })
+        .collect();
+    let mut deep: Vec<(&str, &str)> = deep.iter().map(|(u, c)| (u.as_str(), c.as_str())).collect();
+    deep.push(("css/c.css", "@import 's0.css';"));
+    deep.push(("css/s12.css", "p{}"));
+    assert_eq!(with_sheets(&html, &deep), Some(UNREAD_IMPORT));
+    // A `data:` import is the caller's `known` too; a URL that can't be
+    // resolved alike isn't read.
+    let html = page("@import 'http://[';", "", "p{}");
+    assert_eq!(with_sheets(&html, &[]), Some(UNREAD_IMPORT));
+}
+
+/// Review of #221: only a policy that rules on inline style sheets keeps
+/// the links (measured in Chromium 153, `q-pkg-12-csp`: `img-src`,
+/// `font-src`, `script-src` and `style-src-attr` print alike written in;
+/// `style-src 'self'` and `default-src 'self'` don't).
+#[test]
+fn only_a_style_policy_keeps_the_links() {
+    let html = |content: &str| {
+        page("p{}", "", "p{}").replace(
+            "<title>",
+            &format!("<meta http-equiv=Content-Security-Policy content=\"{content}\"><title>"),
+        )
+    };
+    for harmless in [
+        "img-src 'self'",
+        "font-src 'none'",
+        "script-src 'none'; img-src *",
+        "style-src-attr 'none'",
+    ] {
+        assert_eq!(with_sheets(&html(harmless), &[]), None, "{harmless}");
+    }
+    for ruling in [
+        "style-src 'self'",
+        "img-src *; default-src 'self'",
+        "STYLE-SRC-ELEM 'none'",
+    ] {
+        assert!(with_sheets(&html(ruling), &[]).is_some(), "{ruling}");
+    }
+}
+
+/// Review of #221, B2: the attributes of the links written in are read in
+/// linear time, counted and under the gate. 200,000 classes on one link
+/// took 40 s (quadratic) and couldn't be cancelled.
+#[test]
+fn many_attribute_values_cost_little_and_can_be_cancelled() {
+    let classes: String = (0..200_000).map(|i| format!("c{i} ")).collect();
+    let html = page(".c199999:empty{}", &format!("class=\"{classes}\""), "p{}");
+    let started = std::time::Instant::now();
+    assert!(with_sheets(&html, &[]).is_some(), "the last class is seen");
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        started.elapsed()
+    );
+    let stop = AtomicBool::new(true);
+    let gate = Gate::new(&stop, Duration::from_secs(600));
+    let parsing = AtomicBool::new(false);
+    let quick = Gate::new(&parsing, Duration::from_secs(600));
+    let tree = Tree::parse(&html, LIMITS, &quick).unwrap_or_else(|e| panic!("{e}"));
+    let written = vec![tree.elements_named("style")[1]];
+    let none = |_: &str| None;
+    let started = std::time::Instant::now();
+    assert!(matches!(
+        not_neutral(&tree, &written, false, &none, &gate),
+        Err(Error::Cancelled)
+    ));
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+    // Past the deadline the answer is "keep the links", never an error.
+    let running = AtomicBool::new(false);
+    let late = Gate::new(&running, Duration::ZERO);
+    assert!(matches!(
+        not_neutral(&tree, &written, false, &none, &late),
+        Ok(Some(_))
+    ));
 }

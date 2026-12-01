@@ -1564,7 +1564,12 @@ fn a_stylesheet_comes_out_as_a_style_element() {
                 "/css/gone.css",
                 ResourceFailureReason::Failed("no such file".into())
             ),
-            ("/css/a.css", ResourceFailureReason::LeftAsWritten),
+            (
+                "/css/a.css",
+                ResourceFailureReason::LeftAsWritten(
+                    "the page links a style sheet surimono can't read".into()
+                )
+            ),
         ]
     );
     // Without a loader they stay for the printer.
@@ -1632,7 +1637,7 @@ fn a_stylesheet_is_found_in_any_case() {
 }
 
 #[test]
-fn links_to_one_big_file_are_charged_and_end_on_time() {
+fn links_to_one_big_file_are_charged_and_the_rest_stay_as_written() {
     let loader = ResourceLoader::from_map([("x/a.css", vec![b' '; 1 << 20])]);
     // `options()`'s time, scaled for slow builds: `..Limits::default()`
     // alone set the default 2 s, and under ASan (time scale 4) the second
