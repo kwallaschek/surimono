@@ -97,6 +97,9 @@ const SCRIPT: &str = r#"
     sum += new XMLSerializer().serializeToString(parsed).length;
     const frame = out.appendChild(document.createElement('iframe'));
     sum += frame.contentDocument.body.childNodes.length + frame.contentWindow.document.URL.length;
+    // A frame listened to for `visibilitychange` (P2-DOM-25): watched, its
+    // way marked, then unloaded by the removal, which fires the event.
+    frame.contentDocument.addEventListener('visibilitychange', () => { sum++; });
     frame.remove();
     out.textContent = '';
   }
