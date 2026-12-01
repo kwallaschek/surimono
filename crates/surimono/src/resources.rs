@@ -516,8 +516,6 @@ pub(crate) struct Imports {
     /// Each `<link>` to a `data:` sheet that becomes a `<style>` holding
     /// this text.
     data: Vec<(usize, String)>,
-    /// The URL of the first import or `data:` sheet met, for the report.
-    pub(crate) first_url: Option<String>,
 }
 
 impl Imports {
@@ -633,8 +631,8 @@ pub(crate) fn plan_links(
 /// ([`imports`]): each `<link>` to a `data:` sheet that can be written in,
 /// then each HTML `<style>` outside a `<template>`, a page's or one a link of
 /// `sheets` becomes, with its `@import`s written in. `doc` is the encoding
-/// the page declares. With the `Err`, the URL of the first import or `data:`
-/// sheet met.
+/// the page declares. `first_url` gets the URL of the first import or
+/// `data:` sheet met, also when it fails.
 pub(crate) fn plan_imports(
     tree: &Tree,
     sheets: &Sheets,
@@ -642,7 +640,8 @@ pub(crate) fn plan_imports(
     gate: &Gate<'_>,
     loads: bool,
     doc: Option<&'static encoding_rs::Encoding>,
-) -> Result<Imports, (Error, Option<String>)> {
+    first_url: &mut Option<String>,
+) -> Result<Imports, Error> {
     let mut imports = Imports::default();
     let mut inliner = Inliner::new(fetcher, gate, loads, doc);
     let result = (|| -> Result<(), Error> {
@@ -687,14 +686,8 @@ pub(crate) fn plan_imports(
         }
         Ok(())
     })();
-    let first_url = inliner.first_url().map(str::to_owned);
-    match result {
-        Ok(()) => {
-            imports.first_url = first_url;
-            Ok(imports)
-        }
-        Err(e) => Err((e, first_url)),
-    }
+    *first_url = inliner.first_url().map(str::to_owned);
+    result.map(|()| imports)
 }
 
 /// Each `<link rel="stylesheet">` with an `href`, in tree order.

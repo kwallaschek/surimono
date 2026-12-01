@@ -631,12 +631,7 @@ pub(crate) fn finish_page(
     let mut with_imports = || -> Result<Option<String>, Error> {
         let mut tree = Tree::parse(html, limits, gate)?;
         let doc = safe::declared_encoding(&tree);
-        let imports =
-            plan_imports(&tree, &sheets, fetcher, gate, loads, doc).map_err(|(e, url)| {
-                first_url = url;
-                e
-            })?;
-        first_url = imports.first_url.clone();
+        let imports = plan_imports(&tree, &sheets, fetcher, gate, loads, doc, &mut first_url)?;
         if imports.is_empty() {
             return Ok(None);
         }
