@@ -507,8 +507,10 @@ pub struct Document {
     frame_count: usize,
     /// Sources a resolver gave, to parse inside a call: (element, text, URL).
     frame_sources: VecDeque<(usize, Option<String>, String)>,
-    /// Handles of `<iframe>`s whose `load` is due.
-    frame_loads: VecDeque<Handle>,
+    /// `<iframe>`s whose `load` is due: (element, its handle, the document
+    /// the load gave it). A load whose document the element no longer has
+    /// fires nothing ([`Document::next_frame`]).
+    frame_loads: VecDeque<(usize, Handle, usize)>,
     /// HTML §4.12.1 script element state by node id (`src/script.rs`):
     /// already started, parser-inserted, force async. Only looked up.
     pub(crate) script_states: HashMap<usize, u8>,
@@ -1363,8 +1365,18 @@ impl Document {
             return Ok(None);
         };
         if !self.is_connected(id) {
+            // Removed before its load ran: removal discarded the browsing
+            // context the load was for, so nothing of it stays, and the
+            // element loads again once it is connected (HTML §4.8.5). No
+            // script runs between `frames_to_load` and this parse, so only a
+            // render that stopped in the middle (a limit) leaves one here.
+            self.frames.forget(id);
             return Ok(Some(true));
         }
+        // The handle first: a frame table entry is only ever for an element
+        // with one, so `drop_subtree` never meets an entry (it drops only
+        // nodes without handles).
+        let h = self.handle_for(id)?;
         let url: Arc<str> = Arc::from(url);
         let parsed = match text {
             None => self.frame_document(id)?,
@@ -1386,14 +1398,27 @@ impl Document {
             }
             self.frames.insert(id, d);
         }
-        let h = self.handle_for(id)?;
-        self.frame_loads.push_back(h);
+        // What `frame_document` gave or kept: the document `load` is for.
+        if let Some(d) = self.frames.get(id) {
+            self.frame_loads.push_back((id, h, d));
+        }
         Ok(Some(true))
     }
 
-    /// The next `<iframe>` whose `load` is due, 0 for none.
+    /// The next `<iframe>` whose `load` is due, 0 for none. A load is due
+    /// only while its element still has the document it loaded and is in the
+    /// page: one removed after its document was parsed, and before its
+    /// `load` (a `load` listener of an earlier frame can do that), lost that
+    /// browsing context, so its load fires nothing (HTML §4.8.5; Chromium 153
+    /// fires none), and one connected again loads again in the next round,
+    /// once.
     pub(crate) fn next_frame(&mut self) -> Handle {
-        self.frame_loads.pop_front().unwrap_or(0)
+        while let Some((id, h, d)) = self.frame_loads.pop_front() {
+            if self.frames.get(id) == Some(d) && self.frame_is_attached(d) {
+                return h;
+            }
+        }
+        0
     }
 
     /// HTML §2.4.1 "document base URL": the URL, or the first `<base href>`
@@ -3662,6 +3687,40 @@ mod tests {
         let name = QualName::new(None, ns!(), LocalName::from("style"));
         doc.inner.mutate().set_attribute(id, name, "top: 0");
         assert_eq!(parsed_blocks(&doc), 1);
+    }
+
+    /// A frame whose `<iframe>` is removed after its load was queued and
+    /// before it ran (only a render stopped by a limit in the middle of the
+    /// frames' parse leaves one: no script runs in between) keeps nothing of
+    /// that load: connected again, or another `<iframe>` given its node id,
+    /// it loads (HTML §4.8.5: removal discards the browsing context, and
+    /// insertion processes the attributes again).
+    #[test]
+    fn a_load_whose_iframe_left_before_it_ran_leaves_nothing_started() {
+        for reuse in [false, true] {
+            let mut doc =
+                Document::parse("<!doctype html><body><iframe srcdoc=x></iframe></body>").unwrap();
+            let body = doc.body(doc.root()).unwrap();
+            let f = doc.children(body)[0];
+            let queued = doc.frames_to_load();
+            assert_eq!(queued.len(), 1);
+            doc.queue_frame(f, Some("x".to_owned()), "about:srcdoc".to_owned());
+            doc.detach_quietly(f);
+            assert_eq!(doc.load_next_frame().unwrap(), Some(true));
+            assert_eq!(doc.next_frame(), 0, "no load for a removed iframe");
+            let again = if reuse {
+                // No handle: the element is dropped, and its id is free.
+                doc.drop_subtree(f);
+                let g = doc.create_element("iframe").unwrap().unwrap();
+                assert_eq!(g, f, "the node id is reused");
+                g
+            } else {
+                f
+            };
+            doc.place_quietly(body, &[again], None);
+            let ids: Vec<usize> = doc.frames_to_load().iter().map(|q| q.0).collect();
+            assert_eq!(ids, vec![again], "reuse: {reuse}");
+        }
     }
 
     #[test]
