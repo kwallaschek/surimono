@@ -8,7 +8,7 @@ mod common;
 
 use common::limits;
 use surimono_core::{SandboxOptions, SettleOptions};
-use surimono_dom::{Document, DomError, DomRuntime, LayoutPolicy};
+use surimono_dom::{Document, DomError, DomRuntime, LayoutPolicy, WindowSize};
 
 const HEAD: &str = "<!doctype html><html><head><script>var L=[];function log(){L.push([].map.call(arguments,String).join(' '))}</script></head><body>";
 
@@ -145,18 +145,21 @@ fn the_globals_have_chromiums_shape() {
 
 #[test]
 fn match_media_answers_for_the_window_scripts_see() {
-    // innerWidth and innerHeight are 0 until layout gives them (glue_layout.js),
-    // so `width` is 0: max-* matches, min-* doesn't. MQ4 for the rest, and
-    // `screen` while scripts run.
+    // At Chromium's 1280 by 720 window, where these are its answers (the
+    // default window is the page area: tests/window_size.rs). MQ4 for the
+    // rest, and `screen` while scripts run.
+    let mut rt = runtime(None, 0);
+    rt.set_window_size(WindowSize::new(1280, 720).unwrap());
     assert_eq!(
-        run("[innerWidth, innerHeight, devicePixelRatio].concat(
+        rt.eval::<String>("[innerWidth, innerHeight, devicePixelRatio].concat(
                ['screen', 'print', 'all', '(max-width: 600px)', '(min-width: 1px)', '(width)',
                 '(orientation: portrait)', '(hover: none)', '(pointer: fine)',
                 '(prefers-color-scheme: light)', '(prefers-reduced-motion: no-preference)',
                 '(resolution: 1dppx)', '(color)', '(foo)', 'not (foo)', 'nonsense!!']
-               .map(q => { const m = matchMedia(q); return m.media + '=' + m.matches; })).join('|')"),
-        "0|0|1|screen=true|print=false|all=true|(max-width: 600px)=true|(min-width: 1px)=false|\
-         (width)=false|(orientation: portrait)=true|(hover: none)=true|(pointer: fine)=false|\
+               .map(q => { const m = matchMedia(q); return m.media + '=' + m.matches; })).join('|')")
+            .unwrap(),
+        "1280|720|1|screen=true|print=false|all=true|(max-width: 600px)=false|(min-width: 1px)=true|\
+         (width)=true|(orientation: portrait)=false|(hover: none)=true|(pointer: fine)=false|\
          (prefers-color-scheme: light)=true|(prefers-reduced-motion: no-preference)=true|\
          (resolution: 1dppx)=true|(color)=true|(foo)=false|not (foo)=false|not all=false"
     );
@@ -189,19 +192,16 @@ fn match_media_listeners_wait_and_never_hear() {
 }
 
 #[test]
-fn match_media_on_size_is_a_layout_query() {
+fn match_media_on_size_is_no_layout_query() {
+    // The window's size is the caller's setting, not a measurement
+    // (P2-DOM-23): a size query answers under the throw policy too.
     let mut rt = runtime(None, 0);
     rt.set_layout_policy(LayoutPolicy::Throw);
-    // The text and a feature with no size are no layout query.
     assert_eq!(
-        rt.eval::<String>("const m = matchMedia('(min-width: 1px)'); m.media + ' ' + matchMedia('(color)').matches")
+        rt.eval::<String>("const m = matchMedia('(min-width: 1px)'); m.media + ' ' + m.matches + ' ' + matchMedia('(color)').matches")
             .unwrap(),
-        "(min-width: 1px) true"
+        "(min-width: 1px) true true"
     );
-    let err = rt
-        .eval::<bool>("matchMedia('(min-width: 1px)').matches")
-        .unwrap_err();
-    assert!(matches!(err, DomError::LayoutQuery { .. }), "{err:?}");
 }
 
 #[test]
@@ -517,7 +517,7 @@ fn hostile_calls_are_bounded() {
              const big = matchMedia('('.repeat(5e6) + ')'.repeat(5e6));
              const deep = matchMedia('('.repeat(1e4) + 'color' + ')'.repeat(1e4));
              [k, big.media, big.matches, deep.media, deep.matches].join(' ')"),
-        "0 not all false not all false"
+        "1000000 not all false not all false"
     );
     assert_eq!(
         long(

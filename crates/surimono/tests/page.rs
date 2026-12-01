@@ -364,8 +364,10 @@ fn layout_queries_answer_zeros_by_default() {
     let out = page(&renderer(options()), probe);
     assert_eq!(out.report.uncaught, 0, "{:?}", out.report);
     assert!(
-        out.html.contains("[0,0,0,0,0,null,0,0,&quot;&quot;]")
-            || out.html.contains("[0,0,0,0,0,null,0,0,\"\"]"),
+        // `innerWidth` isn't a layout query: it is the window's size, by
+        // default A4's content area (642 CSS px wide; P2-DOM-23).
+        out.html.contains("[0,0,0,0,0,null,0,642,&quot;&quot;]")
+            || out.html.contains("[0,0,0,0,0,null,0,642,\"\"]"),
         "{}",
         out.html
     );
@@ -378,7 +380,7 @@ fn a_layout_query_can_end_the_render() {
         ("a.getBoundingClientRect()", "getBoundingClientRect"),
         ("a.offsetWidth", "offsetWidth"),
         ("getComputedStyle(a)", "getComputedStyle"),
-        ("innerHeight", "innerHeight"),
+        ("scrollY", "scrollY"),
     ] {
         // Catching it changes nothing.
         let html = format!(

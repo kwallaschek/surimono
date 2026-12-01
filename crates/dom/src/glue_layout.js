@@ -146,8 +146,19 @@
     askElement(self(this, I_Range), 'getClientRects');
     return make(I_DOMRectList).w;
   });
-  for (const name of ['clientTop', 'clientLeft', 'clientWidth', 'clientHeight', 'scrollWidth', 'scrollHeight']) {
+  for (const name of ['clientTop', 'clientLeft', 'scrollWidth', 'scrollHeight']) {
     attr(I_Element, name, function () { askElement(self(this, I_Element), name); return 0; });
+  }
+  // CSSOM View §7: the root element's in no-quirks mode, and the body's in
+  // quirks mode, are the viewport's, the window's size (window.rs), under
+  // every policy; any other element's are a layout query, asked by the same
+  // call.
+  for (const [name, which] of [['clientWidth', 0], ['clientHeight', 1]]) {
+    attr(I_Element, name, function () {
+      const s = self(this, I_Element);
+      // The viewport's size, or the layout query's answer, in one call.
+      return D.call(OP_clientViewport, s.g, s.h, which);
+    });
   }
   for (const name of ['scrollTop', 'scrollLeft']) {
     attr(I_Element, name, function () { askElement(self(this, I_Element), name); return 0; },
@@ -179,21 +190,61 @@
     askElement(s, 'elementFromPoint');
     return null;
   });
-  // What the window measures, until layout answers it: nothing. `matchMedia`
-  // evaluates `width` and `height` from the same numbers (glue_window.js).
-  const windowMetrics = create(null);
-  // [Replaceable]: a write replaces the attribute with an own property.
-  for (const name of ['innerWidth', 'innerHeight', 'outerWidth', 'outerHeight',
-    'scrollX', 'scrollY', 'pageXOffset', 'pageYOffset']) {
-    windowMetrics[name] = 0;
-    attr(I_Window, name, function () { self(this, I_Window); askDocument(name); return windowMetrics[name]; },
-      function (v) {
-        self(this, I_Window);
-        const d = create(null);
-        d.value = v; d.writable = true; d.enumerable = true; d.configurable = true;
-        defineProperty(G, name, d);
-      });
+  // The window's size (window.rs, P2-DOM-23): one source for `innerWidth`,
+  // `outerWidth`, `screen`, `visualViewport`, the root's `clientWidth` and
+  // `matchMedia` (glue_window.js), under every policy, since it is the
+  // caller's setting and not a measurement. 0 is the width, 1 the height.
+  // A document's: the page's is the window, a frame's its iframe's size.
+  function viewportOf(g, h, which) { return D.call(OP_windowNumber, g, h, which); }
+  function windowSize(which) {
+    const g = current();
+    return g === 0 ? 0 : viewportOf(g, root(), which);
   }
+  // [Replaceable]: a write replaces the attribute with an own property.
+  function replaceWith(name, v) {
+    const d = create(null);
+    d.value = v; d.writable = true; d.enumerable = true; d.configurable = true;
+    defineProperty(G, name, d);
+  }
+  // CSSOM View §5: the viewport's size, and the window's own, which has no
+  // frame around it.
+  for (const [name, which] of [['innerWidth', 0], ['innerHeight', 1], ['outerWidth', 0], ['outerHeight', 1]]) {
+    attr(I_Window, name, function () { self(this, I_Window); return windowSize(which); },
+      function (v) { self(this, I_Window); replaceWith(name, v); });
+  }
+  // Nothing scrolls.
+  for (const name of ['scrollX', 'scrollY', 'pageXOffset', 'pageYOffset']) {
+    attr(I_Window, name, function () { self(this, I_Window); askDocument(name); return 0; },
+      function (v) { self(this, I_Window); replaceWith(name, v); });
+  }
+  // CSSOM View §4.3: the screen is the window, as in headless Chromium, and
+  // of 24 bits as `color` (8 per component, media.rs) says.
+  // A frame's Screen and VisualViewport (glue_tail.js) keep its document in
+  // `frame`: no viewport once the frame is out of the page (CSSOM View §5,
+  // "if there is no viewport, return zero"; Chromium 153 gives 0 too).
+  function frameLive(f) { return D.call(OP_frameAttached, f.g, f.h); }
+  function screenSize(s, which) {
+    const f = s.frame;
+    return f === undefined || frameLive(f) ? windowSize(which) : 0;
+  }
+  const screenState = make(I_Screen);
+  H.Window_screen = () => screenState.w;
+  H.Screen_width = H.Screen_availWidth = (s) => screenSize(s, 0);
+  H.Screen_height = H.Screen_availHeight = (s) => screenSize(s, 1);
+  H.Screen_colorDepth = H.Screen_pixelDepth = () => 24;
+  // CSSOM View §8: no zoom and no scroll, so the visual viewport is the
+  // layout viewport at its origin.
+  const visualState = make(I_VisualViewport);
+  H.Window_visualViewport = () => visualState.w;
+  function visualSize(s, which) {
+    const f = s.frame;
+    return f === undefined ? windowSize(which) : viewportOf(f.g, f.h, which);
+  }
+  H.VisualViewport_width = (s) => visualSize(s, 0);
+  H.VisualViewport_height = (s) => visualSize(s, 1);
+  H.VisualViewport_scale = () => 1;
+  H.VisualViewport_offsetLeft = H.VisualViewport_offsetTop = () => 0;
+  H.VisualViewport_pageLeft = H.VisualViewport_pageTop = () => 0;
   // CSSOM §7.2. [NewObject]: a new wrapper each call, over the element's one
   // handle, since handles are never reused. The pseudo-element argument
   // changes nothing while the style is empty, but it is still converted.

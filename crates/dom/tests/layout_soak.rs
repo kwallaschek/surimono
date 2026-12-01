@@ -104,9 +104,9 @@ fn run_soak(name: &'static str, renders: usize, sample_every: usize, warm_up: us
 fn soak_on_this_thread(name: &str, renders: usize, sample_every: usize, warm_up: usize) {
     let mut rt = DomRuntime::new(common::limits()).unwrap();
     rt.set_layout_policy(LayoutPolicy::Real);
+    // Chrome's window in the probes.
+    rt.set_window_size(surimono_dom::WindowSize::new(800, 600).unwrap());
     rt.set_layout_setup(LayoutSetup {
-        width: 800,
-        height: 600,
         engine: LayoutEngine::Raikiri(
             RaikiriSetup::new([
                 ("Noto Sans", font("NotoSans-Regular.ttf")),

@@ -49,9 +49,9 @@ fn font(name: &str) -> Vec<u8> {
 fn runtime(limit: Duration) -> DomRuntime {
     let mut rt = DomRuntime::new(common::limits().with_time(limit)).unwrap();
     rt.set_layout_policy(LayoutPolicy::Real);
+    // Chrome's window in the probes.
+    rt.set_window_size(surimono_dom::WindowSize::new(800, 600).unwrap());
     rt.set_layout_setup(LayoutSetup {
-        width: 800,
-        height: 600,
         engine: LayoutEngine::Raikiri(
             RaikiriSetup::new([
                 ("Noto Sans", font("NotoSans-Regular.ttf")),

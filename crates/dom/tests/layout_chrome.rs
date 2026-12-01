@@ -98,9 +98,9 @@ fn raikiri() -> RaikiriSetup {
 fn runtime(html: &str) -> DomRuntime {
     let mut rt = DomRuntime::new(limits()).unwrap();
     rt.set_layout_policy(LayoutPolicy::Real);
+    // Chrome's window in the probes.
+    rt.set_window_size(surimono_dom::WindowSize::new(800, 600).unwrap());
     rt.set_layout_setup(LayoutSetup {
-        width: 800,
-        height: 600,
         engine: LayoutEngine::Raikiri(raikiri()),
     });
     rt.load(Document::parse(html).unwrap());
@@ -607,6 +607,24 @@ fn an_author_page_size_is_the_viewport_unlike_in_chrome() {
             "fx3 offset ours 295,195,5,5",
         ],
     );
+}
+
+/// The same deviation, as the window a script reads (P2-DOM-23): under real
+/// layout `innerWidth`, `innerHeight`, `matchMedia` and the root's
+/// `clientWidth` are the viewport the layout ran in, so with that author
+/// `@page` they are its 300 by 200 px area, where Chrome's scripts read its
+/// 800 by 600 window.
+#[test]
+fn the_window_follows_an_author_page_area_as_the_layout_does() {
+    let got: String = on_layout_thread(|| {
+        let mut rt = runtime(&probe("at-page.html"));
+        rt.eval(
+            "[innerWidth, innerHeight, document.documentElement.clientWidth, screen.width,
+              matchMedia('(width: 300px) and (height: 200px)').matches].join()",
+        )
+        .unwrap()
+    });
+    assert_eq!(got, "300,200,300,300,true");
 }
 
 /// A table with a caption, a header group and a column: the table's box is

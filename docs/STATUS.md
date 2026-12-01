@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Tue 1 Dec 2026, 21:15)
+## Now (Wed 2 Dec 2026, 02:17)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -39,25 +39,45 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   nested about 36,000 deep. Tests in `crates/dom/tests/` hold it at 400,000. The new version
   also follows the URL Standard where Chromium doesn't (DECISIONS); WPT's `url` slice gains
   23 subtests. Follow-ups in P2-DOM-24 and Q-CF-07.
-- **Merged 1 Dec 21:15:** #215 Q-CF-07's first item, the red reference job. The three pages
+- **Merged 1 Dec 21:12:** #215 Q-CF-07's first item, the red reference job. The three pages
   ended in a `<pre>` that fell back to the machine's monospace fonts; it gets the fixture fonts,
   and a reference print that embeds a machine font now fails the case and `--update`. Approved
   at the first review at 311f1d7f: the reviewer reproduced the runner's failure with the
-  runner's font set and got 78 of 78 with the fix under both font sets. **The proof is the
-  `reference` run (check run `chrome`) on this merge;** it runs on main only. If a case still
-  fails: its `check-1.png`, then the runner's fontconfig antialias setting and poppler version.
-- **In review:** #217 (`q-pkg-07`, Q-PKG-07 with Q-PKG-11: printer-safe output follows `@import`
-  through the loader), a fresh reviewer since 21:05 at a1b2f096 (main merged in). The engineer's
-  local `wci.sh` didn't finish on the final head (disk), so GitHub CI is the gate. Open with it,
-  for the orchestrator after the reviewer's measurement: on main an inlined `<link>`'s text is
-  printed where the page's CSS shows `<style>` elements (a hole in the print promise; if
-  confirmed, its own task next, with a neutrality case); relative `url()`s in a linked sheet are
-  now rewritten to resolve as against the sheet.
-- **Disk:** it filled twice on 1 Dec. 7.2 GB free after deleting, under the lock, the dependency
-  builds made against `url` 2.5.8 (Stylo, Blitz, Raikiri; 4 GB). `scripts/fleet/prune-target.sh`
-  under the lock frees the workspace crates' old copies.
-- **Asked Kay on 1 Dec:** turn the scheduled resume task back on (it is his to enable); the
-  window size default (P2-DOM-23); P2-MOD-01 as before.
+  runner's font set and got 78 of 78 with the fix under both font sets. The `reference` run on
+  the merge confirmed it: "78 of 78 neutrality cases hold" on GitHub's runner; main was green in
+  every workflow at e1eccd82.
+- **Merged 2 Dec 02:17:** #218 P2-DOM-23, the window gets a size (642 by 971 by default, the
+  page's content area). Approved at the third review at e9ff2639, after two blocks: five wrong
+  values against Chromium and the spec (documents with no browsing context, removed frames,
+  frame attribute parsing, the quirks root, the recorded Chromium print areas), then a removal
+  path that scaled with the number of frames (1 s on main, 32 s on the branch). The six
+  real-world pages are byte-identical to main; 33 frame probes equal Chromium 153. Merged with
+  one known cost (12 ns more per inserted node when the page has a frame; first item of
+  P2-DOM-24). Four DECISIONS lines; follow-ups in P2-DOM-24, P2-DOM-22, Q-CF-07, P2-PKG-16.
+- **In review, third round:** #217 (`q-pkg-07`, Q-PKG-07 with Q-PKG-11: printer-safe output
+  follows `@import`). Blocked at a1b2f096 on six defects (a stray `}` closing the wrapper, `\</`,
+  a URL rebase that could change the host, inherited encodings, planning that failed the page,
+  `data:` links outside the cap) and at 4d341f4a on imports loading past the deadline; the fix
+  is at eacd8908, with the same reviewer since 01:50. **Before merging: merge `origin/main`
+  (#218 changed two tests in `crates/surimono/tests/page.rs`), CI at that head, and the
+  reviewer's approval at that exact head.** Its nine DECISIONS lines plus one of 2 Dec are in
+  the engineer's reports (scratchpad `q-pkg-07-notes.md`, PR body).
+- **`/dev/null` on the fleet machine is a regular file again since 1 Dec 21:51.** Cause found:
+  the CLI's `-o /dev/null` renames a file over the node as root (P2-PKG-15). Cargo's rustc probe
+  then reads other processes' output as its stdin and fails at random; agents can't finish a
+  local `wci.sh` reliably. `wcargo.sh` and `wci.sh` now give the build an empty file as stdin
+  while the node isn't a device, which got one full run through. **GitHub's check runs are the
+  gate.** Repairing the node needs Kay's word (the permission check refused `mknod` on 16 Nov)
+  or a machine restart. Agents are told never to pass a device path to `-o`.
+- **Disk:** it filled twice on 1 Dec; about 3 GB free. `scripts/fleet/prune-target.sh` under the
+  lock frees the workspace crates' old copies; dependency builds made against `url` 2.5.8 were
+  deleted on 1 Dec.
+- **Next engineering, in this order:** Q-PKG-12 (the `<link>` holes in the print promise, on
+  main), the first two items of P2-DOM-24 (the insertion cost from #218), P2-PKG-15 (small),
+  Q-PKG-13 (CSS memory), P2-PKG-16 (`viewport:`), then the older list below.
+- **Asked Kay on 1 and 2 Dec:** his checkpoint-3 results; turn the scheduled resume task back
+  on (it is his to enable); the window size default (642 by 971 or Chromium's 800 by 600; the
+  evidence table is in `crates/dom/DESIGN.md`); repairing `/dev/null`; P2-MOD-01 as before.
 
 What follows is the state as it was on 17 Nov 06:05.
 
@@ -320,12 +340,11 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
   review; third-party printers on the fleet machine; history rewrite to his GitHub noreply
   address at a time the orchestrator picks (Q-ORC-03, when no PR is open); branches stay.
 
-Next session, first: `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and read the
-`chrome` check run on the #215 merge (78 of 78 expected) and the full run; #217 (`q-pkg-07`):
-read the review comment, send a block back to the packaging engineer or merge on approval and
-green checks at the exact head; check whether Kay
-answered the checkpoint-3 message, and on the scheduled task, the window size and P2-MOD-01.
-Then P2-DOM-23 (the window size), then
+Next session, first: `ls -la /dev/null` (a regular file means local builds are unreliable: see
+above); `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and read the full run on the
+#218 merge; #217 (`q-pkg-07`): read the last review comment, then as written above; check
+whether Kay answered (checkpoint-3 results, the scheduled task, the window size, `/dev/null`,
+P2-MOD-01). Then Q-PKG-12, the first two items of P2-DOM-24, P2-PKG-15, Q-PKG-13, P2-PKG-16, then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
 Q-PKG-07, P2-MOD-06, P2-MOD-05 (`page_url`), P2-DOM-20, Q-CF-05, Q-PKG-09, E3-R7, P2-PKG-13, P2-DOM-18, P2-CF-09, P2-PKG-05, P2-DOM-15 (the 757 URL hosts), P2-DOM-14, P2-DOM-11,
 P2-DOM-10, Q-PKG-05, Q-CF-03 part 2, Q-GFX-04, P2-CF-08, P2-CF-11 to 13, P2-RT-11, P2-PKG-06,

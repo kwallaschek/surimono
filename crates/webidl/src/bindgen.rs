@@ -97,6 +97,8 @@ const JS_INTERFACES: &[&str] = &[
     "MediaQueryList",
     "IdleDeadline",
     "Crypto",
+    "Screen",
+    "VisualViewport",
 ];
 
 /// Single members of interfaces otherwise in Rust that live in the glue:
@@ -266,6 +268,8 @@ const HOST_OPS: &[(&str, &str)] = &[
     ("autofocusCandidates", "h.autofocus_candidates()"),
     ("autofocusDone", "h.autofocus_done()"),
     ("autofocusParsed", "h.autofocus_parsed()"),
+    ("windowNumber", "h.window_number(this, a.uint(0)?)"),
+    ("clientViewport", "h.client_viewport(this, a.uint(0)?)"),
 ];
 
 /// A member name for an interface's bare `stringifier;`: its `toString`,
@@ -2116,6 +2120,8 @@ pub const DOM_BINDINGS: &[BindInterface] = &[
             "cancelIdleCallback",
             "crypto",
             "isSecureContext",
+            "screen",
+            "visualViewport",
         ],
     },
     BindInterface {
@@ -2988,6 +2994,31 @@ pub const DOM_BINDINGS: &[BindInterface] = &[
     BindInterface {
         name: "Crypto",
         members: &["getRandomValues", "randomUUID"],
+    },
+    // P2-DOM-23. VisualViewport's event handlers are left out: nothing
+    // resizes or scrolls.
+    BindInterface {
+        name: "Screen",
+        members: &[
+            "availWidth",
+            "availHeight",
+            "width",
+            "height",
+            "colorDepth",
+            "pixelDepth",
+        ],
+    },
+    BindInterface {
+        name: "VisualViewport",
+        members: &[
+            "offsetLeft",
+            "offsetTop",
+            "pageLeft",
+            "pageTop",
+            "width",
+            "height",
+            "scale",
+        ],
     },
 ];
 

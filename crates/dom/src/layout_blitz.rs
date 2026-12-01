@@ -90,8 +90,8 @@ fn build_mirror(page: &Document, setup: &LayoutSetup) -> Result<Option<Mirror>, 
     };
     let mut doc = BaseDocument::new(DocumentConfig {
         viewport: Some(Viewport::new(
-            setup.width,
-            setup.height,
+            page.window.width(),
+            page.window.height(),
             1.0,
             ColorScheme::Light,
         )),
