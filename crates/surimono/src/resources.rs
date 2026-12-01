@@ -732,7 +732,7 @@ fn has_import(text: &str, data: bool) -> bool {
 fn fits(e: &Element, href: &str) -> bool {
     let rel = e.attr("rel").unwrap_or("");
     let mut tokens = rel.split_ascii_whitespace();
-    if !tokens.clone().next().is_some() || !tokens.all(|t| t.eq_ignore_ascii_case("stylesheet")) {
+    if tokens.clone().next().is_none() || !tokens.all(|t| t.eq_ignore_ascii_case("stylesheet")) {
         return false;
     }
     let absolute = imports::scheme_of(href).is_some()
@@ -986,12 +986,18 @@ pub(crate) fn plan_imports(
 
 /// The text of the style sheet a `<link>` to `href` that stays as written
 /// applies, where surimono has it: what the loader gave for it in this
-/// render, or a `data:` URL's `text/css`. For the guard over a page's links.
+/// render (nothing, where it failed), or a `data:` URL's `text/css`. For the
+/// guard over a page's links.
 pub(crate) fn known_sheet(fetcher: &Fetcher<'_>, href: &str) -> Option<Arc<str>> {
     if is_data(href) {
         return imports::decode_data_url(href).map(|(css, _)| Arc::from(css));
     }
-    fetcher.loaded.get(href)?.as_ref().ok().cloned()
+    match fetcher.loaded.get(href)? {
+        Ok(css) => Some(Arc::clone(css)),
+        // The loader failed: Chromium gets nothing either (a server's 404).
+        Err(ResourceFailureReason::Failed(_)) => Some(Arc::from("")),
+        Err(_) => None,
+    }
 }
 /// Each HTML `<link rel="stylesheet">` with an `href` outside a
 /// `<template>` (where Chromium loads none), in tree order. One in another

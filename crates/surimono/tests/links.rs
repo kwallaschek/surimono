@@ -349,3 +349,27 @@ fn a_deadline_in_the_deferred_link_work_leaves_each_link_whole() {
         ]
     );
 }
+
+/// A link that stays (here: titled) whose load failed applies nothing in
+/// Chromium either, so it doesn't keep the other links (probe `titled`,
+/// with `b.css` missing, prints alike).
+#[test]
+fn a_failed_link_that_stays_says_nothing() {
+    let loader = ResourceLoader::new(["css/"], |url: &str| match url {
+        "css/a.css" => Ok(b".a{color:red}".to_vec()),
+        _ => Err("no such file".to_owned()),
+    });
+    let r = Renderer::new(options().resource_loader(loader)).unwrap_or_else(|e| panic!("{e}"));
+    let out = r
+        .render_page(
+            "<!doctype html><title>t</title><link rel=stylesheet title=x href=css/b.css>\
+             <link rel=stylesheet href=css/a.css><p class=a>a",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        out.html
+            .contains(r#"<link rel="stylesheet" title="x" href="css/b.css"><style rel="stylesheet" href="css/a.css">.a{color:red}</style>"#),
+        "{}",
+        out.html
+    );
+}

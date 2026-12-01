@@ -351,8 +351,7 @@ impl Compound {
 
     /// Whether matching it may differ between the link and the style.
     fn tells(&self) -> bool {
-        self.unknown && self.name != Name::Other
-            || self.of_type && self.name != Name::Other
+        (self.unknown || self.of_type) && self.name != Name::Other
             || self.may_match() && (matches!(self.name, Name::Link | Name::Style) || self.telling)
     }
 
