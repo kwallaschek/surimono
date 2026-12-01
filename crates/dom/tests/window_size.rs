@@ -471,13 +471,13 @@ fn steps_with_frames(frames: usize, work: &str) -> u64 {
 }
 
 /// What a removal costs doesn't depend on the frames the page has (#218
-/// review, D1): 20,000 unrelated elements appended and removed with 200
+/// review, D1): 1,000 unrelated elements appended and removed with 200
 /// frames and with 2,000 take the same steps. Removal does no frame work, and
 /// a walk of the page's frames at each removal (#218 before its review)
-/// fails here by count.
+/// fails here by count, well inside the time limit of a debug build.
 #[test]
 fn removing_a_node_costs_the_same_whatever_the_frames() {
-    let churn = "for (let i = 0; i < 20000; i++) { const p = document.createElement('p');
+    let churn = "for (let i = 0; i < 1000; i++) { const p = document.createElement('p');
                    aside.append(p); p.remove(); }";
     let (few, many) = (
         steps_with_frames(200, churn),
