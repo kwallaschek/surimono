@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Tue 1 Dec 2026, 18:35)
+## Now (Tue 1 Dec 2026, 20:40)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -21,10 +21,9 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
 
 - **Main is red in one workflow since the #213 merge:** `reference` (check run `chrome`) holds
   75 of 78 neutrality cases on GitHub's runner. Three references made on the fleet machine
-  differ there: `enc-ja-meta-after-template`, `enc-ja-meta-in-body`, `enc-ja-rails-no-meta`
-  ("reference changed": Chromium's own print of the page differs; the neutrality comparison is
-  "same" in every load). full.yml is green on every job, the nightly of 30 Nov included.
-  Q-CF-07's first item fixes it: find what in those pages depends on the machine.
+  differ there: `enc-ja-meta-after-template`, `enc-ja-meta-in-body`, `enc-ja-rails-no-meta`.
+  #215 fixes it (below). full.yml on the #214 merge was green on every job but `linux`, which
+  failed on the `url` advisory alone (fixed by #216).
 - **The machine restarted on 1 Dec about 17:06:** `/dev/null` is a device again, so the
   compiler-probe fault is gone (the guard in `wcargo.sh` and `wci.sh` switches itself off).
 - **Merged 1 Dec 18:30:** #214 P2-DOM-20 part one, approved at the first review at fb8683fd:
@@ -33,8 +32,23 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   them is byte-identical to main (six real-world pages, eleven island fixtures); 129
   `matchMedia` serializations equal Chromium 153's. Five DECISIONS lines of 1 Dec; leftovers
   P2-DOM-24 and COMPAT rows in Q-CF-07.
-- **Running:** a conformance researcher on the red reference job (branch `q-cf-07`, since
-  18:10) and the Q-PKG-07 engineer, resumed 18:35.
+- **Merged 1 Dec 20:40:** #216 P2-ORC-06, `url` 2.5.9 for the public advisory RUSTSEC-2026-0592,
+  which failed cargo-deny (the `linux` check) on main and on every pull request from 1 Dec.
+  Approved at the first review at e5981f38. The reviewer measured that main was exposed since
+  6 Nov: a page's script could abort the process through `new URL(s).origin` on a `blob:` URL
+  nested about 36,000 deep. Tests in `crates/dom/tests/` hold it at 400,000. The new version
+  also follows the URL Standard where Chromium doesn't (DECISIONS); WPT's `url` slice gains
+  23 subtests. Follow-ups in P2-DOM-24 and Q-CF-07.
+- **Waiting for #216 on main:** #215 (`q-cf-07`, the red reference job: the three pages end in
+  a `<pre>` that fell back to the machine's monospace fonts; the fix gives it the fixture fonts
+  and adds a font check on reference prints; 78 of 78 locally). Its `linux` check was red on the
+  advisory alone. Next: merge `origin/main` into `q-cf-07`, CI, a fresh reviewer, merge, then
+  read the first `reference` run on main (it runs on main only).
+- **Running:** the Q-PKG-07 engineer, resumed 18:35.
+- **Disk:** it filled during a build on 1 Dec (200 MB free); `scripts/fleet/prune-target.sh`
+  under the lock freed 6 GB, and it is at 3.3 GB again. About 7 GB of `target/debug/deps` are
+  dependency builds older than a week, stale after #216: delete them under the build lock once
+  `q-cf-07` and `q-pkg-07` have merged main.
 - **Asked Kay on 1 Dec:** turn the scheduled resume task back on (it is his to enable); the
   window size default (P2-DOM-23); P2-MOD-01 as before.
 
@@ -300,8 +314,9 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
   address at a time the orchestrator picks (Q-ORC-03, when no PR is open); branches stay.
 
 Next session, first: `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and read the full
-run on the #214 merge; look for PRs from `q-cf-07` (the red reference job: a fresh reviewer,
-merge it first, then read the `reference` run on main) and `q-pkg-07`; check whether Kay
+run on the #216 merge (the #214 run was green but for cargo-deny in `linux`); #215 (`q-cf-07`):
+if not merged, merge `origin/main` into it, CI, a fresh reviewer, merge, then read the
+`reference` run on main; look for a PR from `q-pkg-07`; check whether Kay
 answered the checkpoint-3 message, and on the scheduled task, the window size and P2-MOD-01.
 Then P2-DOM-23 (the window size), then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
