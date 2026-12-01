@@ -139,7 +139,6 @@
     }
     if (passive === undefined) passive = defaultPassive(s, type);
     const e = addListener(l, type, callback, capture, once, passive);
-    if (type === 'visibilitychange') watchVisibility(s);
     if (signal !== null) {
       add(signal.algorithms, () => {
         for (let i = 0; i < l.n; i++) if (l[i] === e) { removeAt(l, i); return; }
@@ -696,14 +695,6 @@
     if (e.entry !== null) return;
     const callback = function (event) { processHandler(s, name, e, event); };
     e.entry = addListener(listenersOf(s, true), apply(slice, name, [2]), callback, false, false, false);
-    if (name === 'onvisibilitychange') watchVisibility(s);
-  }
-  // A frame's document fires `visibilitychange` when it is unloaded only
-  // once Rust knows a script listens to it (Document::watch_frame_visibility).
-  function watchVisibility(s) {
-    if (is(s, I_Document) && s.g === current() && s.h !== root()) {
-      D.call(OP_watchVisibility, s.g, s.h);
-    }
   }
   function deactivate(s, e) {
     e.value = null; e.pending = false;

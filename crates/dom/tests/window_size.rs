@@ -450,12 +450,6 @@ fn a_frame_in_a_removed_frame_is_discarded_with_it() {
 /// whatever the frames. Frame work counts there too: every entry of the
 /// document's frame table touched is a step (`src/frame_table.rs`).
 fn steps_with_frames(frames: usize, work: &str) -> u64 {
-    steps_with(frames, false, work)
-}
-
-/// [`steps_with_frames`], each frame's document listened to for
-/// `visibilitychange` if `watched`.
-fn steps_with(frames: usize, watched: bool, work: &str) -> u64 {
     let mut rt = runtime("<!doctype html><body><main></main><aside></aside></body>");
     rt.eval::<()>(&format!(
         "const main = document.querySelector('main');
@@ -464,8 +458,7 @@ fn steps_with(frames: usize, watched: bool, work: &str) -> u64 {
            const d = document.createElement('div'); d.innerHTML = x;
            let e = d; while (e.firstChild) e = e.firstChild;
            const f = document.createElement('iframe'); e.append(f); main.append(d);
-           const fd = f.contentDocument;
-           if ({watched}) fd.addEventListener('visibilitychange', () => {{}});
+           f.contentDocument;
          }}"
     ))
     .unwrap();
@@ -529,39 +522,6 @@ fn connecting_an_iframe_again_touches_its_own_entry_only() {
                  for (let i = 0; i < 100; i++) { aside.append(d); d.remove(); }";
     let (one, many) = (steps_with_frames(1, again), steps_with_frames(200, again));
     assert_eq!(one, many, "1 frame: {one} steps, 200 frames: {many}");
-}
-
-/// Frames a script listens to for `visibilitychange` (P2-DOM-25) don't
-/// make other removals and insertions cost more with more of them: with one
-/// such frame and with 200, the same steps. A removal looks its own top node
-/// up once (`Document::frames_leaving`); a check of the watched frames at
-/// each removal fails here by count.
-#[test]
-fn listening_to_frames_costs_the_same_whatever_their_number() {
-    let work = "for (let i = 0; i < 1000; i++) { const p = document.createElement('p');
-                  aside.append(p); p.remove(); }
-                const sub = document.createElement('div');
-                for (let i = 0; i < 100; i++) sub.append(document.createElement('span'));
-                for (let i = 0; i < 20; i++) { aside.append(sub); sub.remove(); }
-                for (let i = 0; i < 5; i++) aside.innerHTML = '<div><b></b></div>'.repeat(100);";
-    let (one, many) = (steps_with(1, true, work), steps_with(200, true, work));
-    assert_eq!(one, many, "1 watched frame: {one} steps, 200: {many}");
-}
-
-/// Removing a watched frame walks its own way to the page, not the others':
-/// a frame listened to, removed and connected again 100 times, costs the
-/// same with one other watched frame and with 200.
-#[test]
-fn unloading_a_watched_frame_touches_its_own_way_only() {
-    let again = "const f = document.createElement('iframe'); aside.append(f);
-                 let n = 0;
-                 for (let i = 0; i < 100; i++) {
-                   f.contentDocument.addEventListener('visibilitychange', () => n++);
-                   f.remove(); aside.append(f);
-                 }
-                 if (n !== 100) throw new Error(String(n));";
-    let (one, many) = (steps_with(1, true, again), steps_with(200, true, again));
-    assert_eq!(one, many, "1 watched frame: {one} steps, 200: {many}");
 }
 
 /// HTML "Page visibility", as Chromium 153's headless print has it: the

@@ -956,14 +956,6 @@ impl Document {
         Ok(self.frame_is_attached(id))
     }
 
-    /// A script listens to document `this` for `visibilitychange`
-    /// ([`Document::watch_frame_visibility`]).
-    pub(crate) fn watch_visibility(&mut self, this: ObjectId) -> BindingResult<()> {
-        let id = self.node_of(this)?;
-        self.watch_frame_visibility(id);
-        Ok(())
-    }
-
     /// `XMLSerializer.serializeToString`.
     pub(crate) fn serialize_xml(&mut self, node: ObjectId) -> BindingResult<String> {
         let id = self.node_of(node)?;

@@ -251,26 +251,29 @@ page's resolver, the one external scripts use, and no resolver means no frame.
 - `document.hidden` and `visibilityState` (HTML "Page visibility") say `false` and
   `"visible"` for the page and for a frame's document while the frame is fully
   active, as in Chromium 153's headless print; any other document is `"hidden"`:
-  one with no browsing context keeps the initial state, and a removed frame's was
-  made hidden by unloading. The page's document never changes state during a
-  render. A frame's document that a script listens to (`addEventListener` or
-  `onvisibilitychange`, which is bound on `Document` as in Chromium, and not on
-  `Window`) gets one `visibilitychange` (bubbling, not cancelable, trusted) when
-  it is unloaded: its `<iframe>` leaves the page by any path (moving, adopting
-  and appending it to its own parent included), or a load gives the iframe
-  another document. A frame before the frames inside it, in tree order. HTML's
-  "unload a document" makes a visible document hidden, which fires it; Chromium
-  153 fires it for removal too (P2-DOM-25). Differences from Chromium, for
-  COMPAT: Chromium fires it inside the removal, with the iframe still connected
-  (`isConnected` true, `contentDocument` the old one, `innerWidth` its size, a
-  nested frame's document still visible); here it fires when the removing
-  operation returns, before the caller's script goes on, so the listener sees
-  the iframe out and every unloaded document hidden. A frame's window is no
-  event target here, so its listeners and `pagehide`/`unload` aren't there.
-  Cost: Rust watches only documents a script listened to, and marks the nodes
-  on each one's way to the page (`FrameTable::marks`); a removal looks up its
-  own top node once while anything is watched, and nothing otherwise, so it
-  costs the same however many frames are watched (`window_size.rs` counts it).
+  one with no browsing context keeps the initial state, and a removed frame's
+  has no browsing context any more (#219). The page's document never changes
+  state during a render.
+- `visibilitychange` (P2-DOM-25): a load that gives an `<iframe>` another document
+  unloads the one it had (HTML "unload a document" step 10: a document whose page
+  is showing is made hidden, which fires it, bubbling), and the frames' documents
+  inside it with it, the outer one first, then tree order. It fires when the
+  loading call returns, before the iframe's `load`, at each such document a script
+  holds (no other can have a listener; `onvisibilitychange` is bound on `Document`,
+  not on `Window`, as in Chromium). For a document that finished loading, page
+  showing is true; for the initial `about:blank` a `srcdoc` or `src` load replaces,
+  that it is isn't shown here from the spec, and the event follows Chromium 153's
+  measured behaviour. **Removal fires nothing.** HTML removes an `<iframe>` by
+  "destroy a child navigable" (step 5: "destroy a document and its descendants",
+  then "destroy a document"), which never unloads: no `pagehide`, no visibility
+  update, no `unload`. **Conflict, spec kept:** Chromium 153 fires `pagehide`,
+  `visibilitychange` and `unload` at a frame whose iframe is removed, by every path
+  (moving, adopting and appending to its own parent included). Other differences on
+  a load: Chromium's listener still sees the old document as the iframe's (ours the
+  new one), and a frame's window is no event target here, so window listeners and
+  `pagehide`/`unload` aren't there. Cost: none on removal; a load that replaces a
+  fully active document walks that document once, so all of a render's walks
+  together cost at most what its frames' loads parsed.
 - `__surimonoFrameLoads` is a global, non-enumerable and fixed, because Rust has no
   other way into the glue between settles that survives a sandbox rebuild. A script
   calling it fires only what was due.
@@ -492,8 +495,7 @@ and false in Chromium.
 Removing an `<iframe>` by any path discards its browsing context (HTML §4.8.5), and a
 frame inside it goes too: its `contentWindow` and `contentDocument` are null, a kept
 window reads 0, and the iframe inserted again gets a new window, as in Chromium 153.
-The removal itself does no frame work (but for a frame a script listens to for
-`visibilitychange`, the "Frames" section): a frame whose iframe isn't connected has no
+The removal itself does no frame work: a frame whose iframe isn't connected has no
 viewport and no `contentDocument` already, and `place_quietly`, the one path that
 puts existing nodes into a tree, drops the old entry of each iframe it connects,
 visiting what it inserts while the document has frames (`Document::list_steps` counts

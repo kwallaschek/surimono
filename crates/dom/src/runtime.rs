@@ -1439,11 +1439,9 @@ fn native_call<'js>(ctx: &Ctx<'js>, host: &Shared) -> rquickjs::Result<Function<
             guarded(&host, &ctx, || {
                 let (ret, unloaded, queued) = call_op(&ctx, &host, op, g, h, rest)?;
                 let value = ret.into_js(&ctx)?;
-                // HTML "Page visibility": the watched frame documents it
-                // unloaded, each now hidden, get their `visibilitychange`
-                // before the caller's script goes on, as in Chromium 153, and
-                // before the scripts it inserted are prepared (a removal comes
-                // before an insertion).
+                // HTML "unload a document": the frame documents it unloaded (a
+                // load replaced them), each now hidden, get their
+                // `visibilitychange` before anything else runs.
                 if !unloaded.is_empty()
                     && let Some(hooks) = this.0.as_object()
                 {
@@ -1469,7 +1467,7 @@ fn native_call<'js>(ctx: &Ctx<'js>, host: &Shared) -> rquickjs::Result<Function<
 }
 
 /// One operation of [`native_call`], with the host borrowed: what it returned,
-/// the frame documents it unloaded that a script listens to, and the script
+/// the frame documents it unloaded that a script can hold, and the script
 /// elements it queued for their post-connection steps.
 fn call_op<'js>(
     ctx: &Ctx<'js>,

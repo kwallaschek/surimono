@@ -1,6 +1,5 @@
-//! The document's table of frames: each `<iframe>`'s document, which
-//! iframes have started to load, and the frame documents a script listens to
-//! for `visibilitychange`, with the nodes on their way to the page marked.
+//! The document's table of frames: each `<iframe>`'s document, and which
+//! iframes have started to load.
 //!
 //! Every access to an entry counts one step, which [`Document::list_steps`]
 //! adds to the child-list entries it counts, so a test of what a change costs
@@ -8,8 +7,8 @@
 //! its entries other than one by one, each counted: a removal that walked the
 //! page's frames, or an insertion that looked every inserted node up, shows in
 //! the count, not only in the time (#218's review). Any accessor added here
-//! counts the entries it touches in the same way. [`FrameTable::is_empty`],
-//! [`FrameTable::len`] and [`FrameTable::watching`] touch none.
+//! counts the entries it touches in the same way. [`FrameTable::is_empty`] and
+//! [`FrameTable::len`] touch none.
 //!
 //! [`Document::list_steps`]: crate::Document::list_steps
 
@@ -22,14 +21,6 @@ pub(crate) struct FrameTable {
     docs: HashMap<usize, usize>,
     /// `<iframe>`s whose load has been started. Each loads once.
     started: HashSet<usize>,
-    /// Frame documents, fully active, with a `visibilitychange` listener or
-    /// handler added by a script: the ones whose unloading fires it.
-    watched: HashSet<usize>,
-    /// For each node on the way from a watched document's `<iframe>` up to
-    /// the page (the iframe, its ancestors, its document, that document's
-    /// iframe and so on), how many watched documents' ways pass through it.
-    /// A removal checks its top node only.
-    marks: HashMap<usize, u32>,
     /// Entries touched so far; a `Cell` so that a lookup through `&self`
     /// counts too.
     steps: Cell<u64>,
@@ -98,48 +89,6 @@ impl FrameTable {
     pub(crate) fn start(&mut self, e: usize) {
         self.step();
         self.started.insert(e);
-    }
-
-    /// Whether any document is watched. Touches no entry.
-    pub(crate) fn watching(&self) -> bool {
-        !self.watched.is_empty()
-    }
-
-    /// Watches document `d`; whether it wasn't already.
-    pub(crate) fn watch(&mut self, d: usize) -> bool {
-        self.step();
-        self.watched.insert(d)
-    }
-
-    /// Stops watching `d`; whether it was.
-    pub(crate) fn unwatch(&mut self, d: usize) -> bool {
-        self.step();
-        self.watched.remove(&d)
-    }
-
-    /// Whether `d` is watched.
-    pub(crate) fn is_watched(&self, d: usize) -> bool {
-        self.step();
-        self.watched.contains(&d)
-    }
-
-    /// One more (`up`) or one fewer watched way through node `n`.
-    pub(crate) fn mark(&mut self, n: usize, up: bool) {
-        self.step();
-        if up {
-            *self.marks.entry(n).or_insert(0) += 1;
-        } else if let Some(c) = self.marks.get_mut(&n) {
-            *c -= 1;
-            if *c == 0 {
-                self.marks.remove(&n);
-            }
-        }
-    }
-
-    /// Whether a watched way passes through node `n`.
-    pub(crate) fn marked(&self, n: usize) -> bool {
-        self.step();
-        self.marks.contains_key(&n)
     }
 
     /// `e` loads again (its `src` or `srcdoc` changed).

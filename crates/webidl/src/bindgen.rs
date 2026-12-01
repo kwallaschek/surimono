@@ -270,7 +270,6 @@ const HOST_OPS: &[(&str, &str)] = &[
     ("autofocusParsed", "h.autofocus_parsed()"),
     ("windowNumber", "h.window_number(this, a.uint(0)?)"),
     ("clientViewport", "h.client_viewport(this, a.uint(0)?)"),
-    ("watchVisibility", "h.watch_visibility(this)"),
 ];
 
 /// A member name for an interface's bare `stringifier;`: its `toString`,
