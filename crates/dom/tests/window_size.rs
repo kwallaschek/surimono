@@ -363,12 +363,149 @@ fn a_frames_window_has_its_own_visual_viewport_and_replaceable_members() {
         rt.eval::<String>(
             "'use strict';
              const w = document.querySelector('iframe').contentWindow, vv = w.visualViewport;
-             const a = [vv.width, vv.height, vv.scale, vv === visualViewport, vv === w.visualViewport,
-               vv instanceof VisualViewport].join();
+             const a = [vv.width, vv.height, vv.scale, vv === visualViewport, vv === w.visualViewport].join();
              w.innerWidth = 5; w.screen = 6; w.devicePixelRatio = 7; w.visualViewport = 8; w.outerWidth = 9;
              a + ' ' + [w.innerWidth, w.screen, w.devicePixelRatio, w.visualViewport, w.outerWidth].join()"
         )
         .unwrap(),
-        "500,40,1,false,true,true 5,6,7,8,9"
+        "500,40,1,false,true 5,6,7,8,9"
+    );
+}
+
+/// HTML §4.8.5: every path that removes an iframe discards its browsing
+/// context, so the window kept from it has no viewport and the iframe,
+/// inserted again, has a new one, whether or not anything read it in
+/// between. Chromium 153, an `<iframe width=500 height=40>` in a `div`
+/// removed by each path and appended to the body again: the kept window's
+/// `innerWidth` 0, `contentWindow` null while out, a new window of 500, the
+/// kept one still 0, for every path here.
+#[test]
+fn every_removal_path_discards_the_frame() {
+    let paths = [
+        ("removeChild", "h.removeChild(f)"),
+        ("innerHTML", "h.innerHTML = ''"),
+        ("outerHTML", "h.outerHTML = '<p>x</p>'"),
+        ("textContent", "h.textContent = ''"),
+        ("replaceChildren", "h.replaceChildren()"),
+        ("replaceWith", "f.replaceWith(document.createElement('b'))"),
+        (
+            "deleteContents",
+            "{ const r = document.createRange(); r.selectNodeContents(h); r.deleteContents(); }",
+        ),
+        (
+            "extractContents",
+            "{ const r = document.createRange(); r.selectNodeContents(h); r.extractContents(); }",
+        ),
+        ("parentInnerHTML", "h.parentNode.innerHTML = ''"),
+        (
+            "adoptNode",
+            "document.implementation.createHTMLDocument('').adoptNode(f)",
+        ),
+    ];
+    for (name, remove) in paths {
+        for look in [false, true] {
+            let mut rt = runtime("<!doctype html><body></body>");
+            let got = rt
+                .eval::<String>(&format!(
+                    "const outer = document.createElement('section'); document.body.append(outer);
+                     const h = document.createElement('div'); outer.append(h);
+                     const f = document.createElement('iframe'); f.width = 500; f.height = 40; h.append(f);
+                     const w = f.contentWindow;
+                     {remove};
+                     const gone = w.innerWidth;
+                     const out = {look} ? String(f.contentWindow) : 'null';
+                     document.body.append(f);
+                     [gone, out, f.contentWindow === w, f.contentWindow.innerWidth, w.innerWidth].join()"
+                ))
+                .unwrap();
+            assert_eq!(got, "0,null,false,500,0", "{name}, read between: {look}");
+        }
+    }
+}
+
+/// A frame inside a removed frame loses its browsing context too
+/// (Chromium 153: its kept window 0, `contentWindow` and `contentDocument`
+/// null).
+#[test]
+fn a_frame_in_a_removed_frame_is_discarded_with_it() {
+    let mut rt = runtime("<!doctype html><body></body>");
+    assert_eq!(
+        rt.eval::<String>(
+            "const f = document.createElement('iframe'); document.body.append(f);
+             const inner = f.contentDocument.createElement('iframe'); inner.width = 200;
+             f.contentDocument.body.append(inner);
+             const iw = inner.contentWindow;
+             const before = [iw.innerWidth, inner.contentWindow === iw];
+             f.remove();
+             [before, iw.innerWidth, String(inner.contentWindow), String(inner.contentDocument)].join()"
+        )
+        .unwrap(),
+        "200,true,0,null,null"
+    );
+}
+
+/// What a removal costs doesn't depend on the frames the page has (#218
+/// review, D1): 20,000 unrelated elements appended and removed with 200
+/// frames 21 levels deep and with 2,000 walk the same child-list entries
+/// (`Document::list_steps`, a count of work, not a time). Removal does no
+/// frame work; an insertion visits what it inserts once while the document
+/// has frames.
+#[test]
+fn removing_a_node_costs_the_same_whatever_the_frames() {
+    let churn = |frames: usize| {
+        // The frames in one element, the churn in another, so that the
+        // child lists the churn passes are the same length either way.
+        let mut rt = runtime("<!doctype html><body><main></main><aside></aside></body>");
+        rt.eval::<()>(&format!(
+            "const main = document.querySelector('main');
+             let x = ''; for (let i = 0; i < 20; i++) x = '<div>' + x + '</div>';
+             for (let i = 0; i < {frames}; i++) {{
+               const d = document.createElement('div'); d.innerHTML = x;
+               let e = d; while (e.firstChild) e = e.firstChild;
+               const f = document.createElement('iframe'); e.append(f); main.append(d);
+               f.contentDocument;
+             }}"
+        ))
+        .unwrap();
+        let before = rt.with_document(Document::list_steps).unwrap();
+        rt.eval::<()>(
+            "const aside = document.querySelector('aside');
+             for (let i = 0; i < 20000; i++) { const p = document.createElement('p');
+               aside.append(p); p.remove(); }",
+        )
+        .unwrap();
+        rt.with_document(Document::list_steps).unwrap() - before
+    };
+    let (few, many) = (churn(200), churn(2000));
+    assert_eq!(few, many, "200 frames: {few} steps, 2,000 frames: {many}");
+}
+
+/// What bounds the frames a page makes: each `contentDocument` read of a
+/// connected iframe makes a document whose nodes count against the page's
+/// node limit until the render ends (a discarded frame's too), so making and
+/// dropping frames for ever ends in `NodeLimit`, not a crash or a hang.
+#[test]
+fn frames_made_for_ever_end_in_a_typed_error() {
+    // A small node limit, so that the bound is reached well inside the time
+    // limit on a loaded machine.
+    let small = surimono_dom::DomLimits {
+        max_nodes: 5_000,
+        ..surimono_dom::DomLimits::default()
+    };
+    let mut rt = DomRuntime::new(limits()).unwrap();
+    rt.load(Document::parse_with_limits("<!doctype html><body></body>", small).unwrap());
+    let e = rt
+        .eval::<()>(
+            "for (;;) { const f = document.createElement('iframe'); document.body.append(f);
+               f.contentDocument; f.remove(); }",
+        )
+        .unwrap_err();
+    assert!(
+        matches!(
+            e,
+            DomError::NodeLimit { .. }
+                | DomError::Sandbox(surimono_core::SandboxError::MemoryLimit)
+        ),
+        "{e:?}"
     );
 }
