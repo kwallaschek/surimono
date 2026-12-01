@@ -1238,6 +1238,45 @@ mod tests {
                 "&::after{}".repeat(siblings / 3)
             ));
         }
+        // The six shapes of #213's review (Q-PKG-11), each near 480 KB.
+        // chain: `&,b` 30 deep.
+        shapes.push(format!(
+            "a{{{}color:red{}}}",
+            "&,b{".repeat(30),
+            "}".repeat(31)
+        ));
+        // is-amp: `:is(&,…)` with 20,000 items.
+        shapes.push(format!(
+            "{}{{:is({}){{color:red}}}}",
+            vec!["a"; 85].join(","),
+            amps(20_000)
+        ));
+        let parents = |p: &str, n: usize| vec![p; n].join(",");
+        // mixed: `&{}` under `@media{@layer{}}`.
+        shapes.push(format!(
+            "{}{{@media all{{@layer l{{{}}}}}}}",
+            parents("a", 85),
+            "&{}".repeat(160_000)
+        ));
+        // scope: `&{}` in `@scope`.
+        shapes.push(format!(
+            "{}{{@scope (b){{{}}}}}",
+            parents("a", 85),
+            "&{}".repeat(160_000)
+        ));
+        // attrsel: `a[x=y]` parents.
+        shapes.push(format!(
+            "{}{{{}}}",
+            parents("a[x=y]", 85),
+            "&{}".repeat(160_000)
+        ));
+        // longcls: long compound class parents.
+        let long = format!(".{}", vec!["c0123456789"; 30].join("."));
+        shapes.push(format!(
+            "{}{{{}}}",
+            parents(&long, 40),
+            "&{}".repeat(160_000)
+        ));
         // One page of many small sheets, or of many `style` attributes, gets
         // the allowance once (the #209 review: 1,500 to 15,000 of them).
         let small = format!("{}{{{}}}", vec!["*"; 128].join(","), "&{}".repeat(7));
