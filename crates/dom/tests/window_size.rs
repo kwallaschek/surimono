@@ -444,40 +444,83 @@ fn a_frame_in_a_removed_frame_is_discarded_with_it() {
     );
 }
 
+/// The steps (`Document::list_steps`, a count of work, not a time) `work`
+/// takes on a page with `frames` frames 21 levels deep, made first in another
+/// element, so that the child lists `work` passes are the same length
+/// whatever the frames. Frame work counts there too: every entry of the
+/// document's frame table touched is a step (`src/frame_table.rs`).
+fn steps_with_frames(frames: usize, work: &str) -> u64 {
+    let mut rt = runtime("<!doctype html><body><main></main><aside></aside></body>");
+    rt.eval::<()>(&format!(
+        "const main = document.querySelector('main');
+         let x = ''; for (let i = 0; i < 20; i++) x = '<div>' + x + '</div>';
+         for (let i = 0; i < {frames}; i++) {{
+           const d = document.createElement('div'); d.innerHTML = x;
+           let e = d; while (e.firstChild) e = e.firstChild;
+           const f = document.createElement('iframe'); e.append(f); main.append(d);
+           f.contentDocument;
+         }}"
+    ))
+    .unwrap();
+    let before = rt.with_document(Document::list_steps).unwrap();
+    rt.eval::<()>(&format!(
+        "const aside = document.querySelector('aside'); {work}"
+    ))
+    .unwrap();
+    rt.with_document(Document::list_steps).unwrap() - before
+}
+
 /// What a removal costs doesn't depend on the frames the page has (#218
 /// review, D1): 20,000 unrelated elements appended and removed with 200
-/// frames 21 levels deep and with 2,000 walk the same child-list entries
-/// (`Document::list_steps`, a count of work, not a time). Removal does no
-/// frame work; an insertion visits what it inserts once while the document
-/// has frames.
+/// frames and with 2,000 take the same steps. Removal does no frame work, and
+/// a walk of the page's frames at each removal (#218 before its review)
+/// fails here by count.
 #[test]
 fn removing_a_node_costs_the_same_whatever_the_frames() {
-    let churn = |frames: usize| {
-        // The frames in one element, the churn in another, so that the
-        // child lists the churn passes are the same length either way.
-        let mut rt = runtime("<!doctype html><body><main></main><aside></aside></body>");
-        rt.eval::<()>(&format!(
-            "const main = document.querySelector('main');
-             let x = ''; for (let i = 0; i < 20; i++) x = '<div>' + x + '</div>';
-             for (let i = 0; i < {frames}; i++) {{
-               const d = document.createElement('div'); d.innerHTML = x;
-               let e = d; while (e.firstChild) e = e.firstChild;
-               const f = document.createElement('iframe'); e.append(f); main.append(d);
-               f.contentDocument;
-             }}"
-        ))
-        .unwrap();
-        let before = rt.with_document(Document::list_steps).unwrap();
-        rt.eval::<()>(
-            "const aside = document.querySelector('aside');
-             for (let i = 0; i < 20000; i++) { const p = document.createElement('p');
-               aside.append(p); p.remove(); }",
-        )
-        .unwrap();
-        rt.with_document(Document::list_steps).unwrap() - before
-    };
-    let (few, many) = (churn(200), churn(2000));
+    let churn = "for (let i = 0; i < 20000; i++) { const p = document.createElement('p');
+                   aside.append(p); p.remove(); }";
+    let (few, many) = (
+        steps_with_frames(200, churn),
+        steps_with_frames(2000, churn),
+    );
     assert_eq!(few, many, "200 frames: {few} steps, 2,000 frames: {many}");
+}
+
+/// What an insertion costs doesn't depend on the frames the page has
+/// either (P2-DOM-24): single elements, a 1,000-node subtree inserted again
+/// and again, and `innerHTML` take the same steps with no frame, one and
+/// 2,000 as with none, which is what they took before frames had any
+/// insertion work. An insertion discards the frames of the `<iframe>`s it
+/// connects in the walk the script steps make anyway; a second walk of what
+/// is inserted, while the page has a frame (#218 as merged), fails here by
+/// count.
+#[test]
+fn inserting_nodes_costs_the_same_whatever_the_frames() {
+    let work = "for (let i = 0; i < 2000; i++) aside.append(document.createElement('p'));
+                const sub = document.createElement('div');
+                for (let i = 0; i < 111; i++) {
+                  const d = document.createElement('div');
+                  for (let j = 0; j < 8; j++) d.append(document.createElement('span'));
+                  sub.append(d);
+                }
+                for (let i = 0; i < 20; i++) { aside.append(sub); sub.remove(); }
+                for (let i = 0; i < 5; i++) aside.innerHTML = '<div><b></b></div>'.repeat(500);";
+    let none = steps_with_frames(0, work);
+    for frames in [1, 2000] {
+        let with = steps_with_frames(frames, work);
+        assert_eq!(none, with, "no frame: {none} steps, {frames}: {with}");
+    }
+}
+
+/// An `<iframe>` connected again costs one step for its frame, and no more
+/// than that whatever else the page has (the entry it discards).
+#[test]
+fn connecting_an_iframe_again_touches_its_own_entry_only() {
+    let again = "const f = document.createElement('iframe'); aside.append(f); f.contentDocument;
+                 const d = document.createElement('div'); d.append(f);
+                 for (let i = 0; i < 100; i++) { aside.append(d); d.remove(); }";
+    let (one, many) = (steps_with_frames(1, again), steps_with_frames(2000, again));
+    assert_eq!(one, many, "1 frame: {one} steps, 2,000 frames: {many}");
 }
 
 /// What bounds the frames a page makes: each `contentDocument` read of a
