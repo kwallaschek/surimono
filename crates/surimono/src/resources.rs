@@ -51,12 +51,21 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// `..`, must do so before it checks. A function that reads files should
 /// always check what it opens.
 ///
-/// A stylesheet comes out as a `<style>` holding what the function gave, so a
-/// printer needs no access to it, with its relative `url()`s rewritten to
-/// resolve against the page as they did against the sheet where that can be
-/// known. An allowed stylesheet that can't be had goes from the page, and into
-/// the report. A `<link>` off the list is left for the printer, as all are
-/// without a loader: what a printer may read is for its own configuration.
+/// A stylesheet comes out as a `<style>` with the link's attributes, holding
+/// what the function gave, so a printer needs no access to it, with its
+/// relative `url()`s rewritten to resolve against the page as they did
+/// against the sheet. An allowed stylesheet the function fails to give
+/// comes out as an empty `<style>`, and into the report. That happens only
+/// where a browser prints the page alike: where the page's CSS may tell a
+/// `<link>` from a `<style>` or show a `<style>`'s text, where it links a
+/// sheet surimono doesn't have (one off the list, or not UTF-8), keeps a
+/// script a browser runs, or where the link has a `title`, `integrity` or
+/// another attribute only a link means something by, a URL in its sheet
+/// can't be rewritten or a browser may decode it differently in the page,
+/// links stay as written, and the report says so with
+/// [`ResourceFailureReason::LeftAsWritten`]. A `<link>` off the list is left
+/// for the printer, as all are without a loader: what a printer may read is
+/// for its own configuration.
 ///
 /// The `@import`s of a page's `<style>` and of a stylesheet that loaded are
 /// followed through the same function, allowlist, caps and report, their
@@ -608,12 +617,6 @@ impl Imports {
     pub(crate) fn page_styles(&self) -> Vec<usize> {
         self.styles.iter().map(|(id, _)| *id).collect()
     }
-
-    /// The URLs of the deferred links it writes in, for the report when it
-    /// can't be used.
-    pub(crate) fn deferred_urls(&self) -> impl Iterator<Item = &str> {
-        self.links.iter().map(|(_, href, _)| href.as_str())
-    }
 }
 
 impl Sheets {
@@ -622,7 +625,20 @@ impl Sheets {
     /// any case: a page with none is done without another parse.
     /// (`@\69mport` isn't seen, and stays as written.)
     pub(crate) fn may_import(&self, html: &str) -> bool {
-        has_import(html, true) || self.loaded.iter().any(|l| l.deferred || has_import(&l.css, false))
+        has_import(html, true)
+            || self
+                .loaded
+                .iter()
+                .any(|l| l.deferred || has_import(&l.css, false))
+    }
+
+    /// The URLs of the links that wait for the second pass, in tree order.
+    pub(crate) fn deferred_urls(&self) -> Vec<&str> {
+        self.loaded
+            .iter()
+            .filter(|l| l.deferred)
+            .map(|l| l.href.as_str())
+            .collect()
     }
 
     /// The `<link>`s [`Sheets::apply`] turns into `<style>`s, with `imports`
@@ -730,7 +746,9 @@ fn fits(e: &Element, href: &str) -> bool {
             && !["title", "disabled", "integrity", "style"]
                 .iter()
                 .any(|n| name.eq_ignore_ascii_case(n))
-            && !name.get(..2).is_some_and(|on| on.eq_ignore_ascii_case("on"))
+            && !name
+                .get(..2)
+                .is_some_and(|on| on.eq_ignore_ascii_case("on"))
             && !(name.eq_ignore_ascii_case("type")
                 && !(a.value.is_empty() || a.value.eq_ignore_ascii_case("text/css")))
             && !(name.eq_ignore_ascii_case("crossorigin") && absolute)
@@ -759,8 +777,7 @@ fn decodes_alike(
     let env = declared
         .or_else(|| attribute.and_then(|l| Encoding::for_label(l.trim().as_bytes())))
         .or(doc);
-    inliner.readable(css, env)
-        && (env == doc || !(has_import(css, false) || css.contains('\\')))
+    inliner.readable(css, env) && (env == doc || !(has_import(css, false) || css.contains('\\')))
 }
 
 /// What each `<link rel="stylesheet">` in `tree`, the page as a printer reads
@@ -809,7 +826,11 @@ pub(crate) fn plan_links(
             Err(_) => continue,
         };
         if !fit || !decodes_alike(&inliner, element, &css, doc) {
-            left(inliner.fetcher(), href, ResourceFailureReason::LeftAsWritten);
+            left(
+                inliner.fetcher(),
+                href,
+                ResourceFailureReason::LeftAsWritten,
+            );
             continue;
         }
         // Within the first pass's budget, written in here; past it, in the
@@ -844,7 +865,11 @@ pub(crate) fn plan_links(
                 css,
                 deferred: true,
             }),
-            None => left(inliner.fetcher(), href, ResourceFailureReason::LeftAsWritten),
+            None => left(
+                inliner.fetcher(),
+                href,
+                ResourceFailureReason::LeftAsWritten,
+            ),
         }
     }
     Ok(sheets)
@@ -852,9 +877,7 @@ pub(crate) fn plan_links(
 
 /// Records that the link to `href` stays as written, and why.
 fn left(fetcher: &mut Fetcher<'_>, href: &str, reason: ResourceFailureReason) {
-    fetcher
-        .failures
-        .add(ResourceKind::Stylesheet, href, reason);
+    fetcher.failures.add(ResourceKind::Stylesheet, href, reason);
 }
 
 /// The imports of the page's sheets written in where they can be
@@ -862,7 +885,9 @@ fn left(fetcher: &mut Fetcher<'_>, href: &str, reason: ResourceFailureReason) {
 /// each deferred link, then each HTML `<style>` outside a `<template>`, a
 /// page's or one a link of `sheets` becomes, with its `@import`s written in.
 /// `doc` is the encoding the page declares. `first_url` gets the URL of the
-/// first import, `data:` sheet or deferred link met, also when it fails.
+/// first import, `data:` sheet or deferred link met, also when it fails;
+/// `refused` the URL of each deferred link left as written with its report.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn plan_imports(
     tree: &Tree,
     sheets: &Sheets,
@@ -871,6 +896,7 @@ pub(crate) fn plan_imports(
     loads: bool,
     doc: Option<&'static Encoding>,
     first_url: &mut Option<String>,
+    refused: &mut Vec<String>,
 ) -> Result<Imports, Error> {
     let mut imports = Imports::default();
     let mut inliner = Inliner::new(fetcher, gate, loads, doc).cap_checked(MAX_CHECKED_URLS);
@@ -892,7 +918,12 @@ pub(crate) fn plan_imports(
                 inliner.met(href);
                 // Its text is rewritten here: it counts as written.
                 if !inliner.write(css.len()) {
-                    left(inliner.fetcher(), href, ResourceFailureReason::UrlsNotRebased);
+                    left(
+                        inliner.fetcher(),
+                        href,
+                        ResourceFailureReason::UrlsNotRebased,
+                    );
+                    refused.push(href.to_owned());
                     continue;
                 }
                 match inliner.rebased(css, href)? {
@@ -904,6 +935,7 @@ pub(crate) fn plan_imports(
                             ResourceFailureReason::LeftAsWritten
                         };
                         left(inliner.fetcher(), href, reason);
+                        refused.push(href.to_owned());
                         continue;
                     }
                 }

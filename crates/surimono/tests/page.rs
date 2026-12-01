@@ -1556,8 +1556,14 @@ fn a_stylesheet_comes_out_as_a_style_element() {
     assert_eq!(
         failed,
         [
-            ("/css/none.css", ResourceFailureReason::Failed("no such file".into())),
-            ("/css/gone.css", ResourceFailureReason::Failed("no such file".into())),
+            (
+                "/css/none.css",
+                ResourceFailureReason::Failed("no such file".into())
+            ),
+            (
+                "/css/gone.css",
+                ResourceFailureReason::Failed("no such file".into())
+            ),
             ("/css/a.css", ResourceFailureReason::LeftAsWritten),
         ]
     );
@@ -1714,8 +1720,7 @@ fn a_data_sheet_needs_no_loader_when_the_output_is_printer_safe() {
     let html = "<!doctype html><title>t</title><link rel=stylesheet href=\"data:text/css,@media%20print%7B.a%7Bcolor:green%7D%7D\"><style>@import url('data:text/css;base64,LmJ7fQ==') screen;</style>";
     let out = page(&renderer(options()), html);
     assert!(
-        out.html
-            .contains(">@media all{.a{color:green}}</style>"),
+        out.html.contains(">@media all{.a{color:green}}</style>"),
         "{}",
         out.html
     );
@@ -1913,7 +1918,8 @@ fn a_linked_sheet_with_too_many_checked_urls_stays_as_written() {
     // printer to resolve its URLs against the sheet.
     assert!(!out.html.contains(&dotted), "not written in");
     assert!(
-        out.html.contains(r#"<link rel="stylesheet" href="css/dotted.css">"#),
+        out.html
+            .contains(r#"<link rel="stylesheet" href="css/dotted.css">"#),
         "{}",
         out.html
     );
@@ -1937,7 +1943,14 @@ fn a_large_linked_sheets_urls_are_rebased_in_the_time_left() {
     assert!(big.len() > 1 << 20);
     let loader = || ResourceLoader::from_map([("css/big.css", big.clone().into_bytes())]);
     let html = "<!doctype html><title>t</title><link rel=stylesheet href=css/big.css><p>x";
-    let out = page(&renderer(options().resource_loader(loader())), html);
+    // Review of #217: this half is about what the rebase writes, not its
+    // speed (a 2 MB rewrite took 1.4 to 1.9 s in a debug build under load),
+    // so it gets time to spare on any runner.
+    let generous = renderer(options().resource_loader(loader()).limits(Limits {
+        time: Duration::from_secs(30) * time_scale(),
+        ..Limits::default()
+    }));
+    let out = page(&generous, html);
     assert!(
         out.html
             .contains(".p59999{background:url(\"css/img/p59999.png\")}")
@@ -1945,13 +1958,22 @@ fn a_large_linked_sheets_urls_are_rebased_in_the_time_left() {
     assert_eq!(out.report.failed_count, 0, "{:?}", out.report.failed);
     // With a deadline the first pass may only just meet, the page is
     // either rebased or reported as out of time, never both or neither
-    // (and where even the first pass misses it, it fails as before).
+    // (and where even the first pass misses it, it fails as before). Out
+    // of time, the link stays as written (Q-PKG-12).
     let quick = renderer(options().resource_loader(loader()).limits(Limits {
         time: Duration::from_millis(150) * time_scale(),
         ..Limits::default()
     }));
     if let Ok(out) = quick.render_page(html) {
         let rebased = out.html.contains("url(\"css/img/p59999.png\")");
+        assert!(
+            rebased
+                || out
+                    .html
+                    .contains(r#"<link rel="stylesheet" href="css/big.css">"#),
+            "{}",
+            &out.html[..out.html.len().min(500)]
+        );
         let reported =
             out.report.failed.iter().any(|f| {
                 f.reason == ResourceFailureReason::PageTimeLimit && f.url == "css/big.css"

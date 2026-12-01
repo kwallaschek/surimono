@@ -45,7 +45,9 @@ use std::sync::Arc;
 use cssparser::{Parser, ParserInput, Token};
 
 use super::super::{Gate, MAX_NESTING, must_go};
-use super::{Never, Stop, Work, loads_document, never_printed, own_text, runs_script};
+use super::{
+    Never, Stop, Work, javascript_url, loads_document, never_printed, own_text, runs_script,
+};
 use crate::error::Error;
 use crate::prepass::is_island_type;
 use crate::print::tree::{Element, Tree};
@@ -236,7 +238,7 @@ fn runs(e: &Element) -> Option<&'static str> {
     {
         return Some("a script stays in the page");
     }
-    if e.attrs.iter().any(runs_script) || loads_document(e) {
+    if e.attrs.iter().any(|a| runs_script(a) && !on_input(a)) || loads_document(e) {
         return Some("a script or a frame's document stays in the page");
     }
     if e.is_html("template") && shadow_root(e) {
@@ -250,6 +252,36 @@ fn runs(e: &Element) -> Option<&'static str> {
                     .eq_ignore_ascii_case("content-security-policy")
         });
     policy.then_some("the page has a Content-Security-Policy")
+}
+
+/// Whether `a` is an event handler only a person's input fires: a click, a
+/// key, a pointer, a form's change or submit, a drag or the clipboard.
+/// Chromium fires none while it loads and prints a page (the probe `onclick`
+/// prints alike with its link written in).
+fn on_input(a: &html5ever::Attribute) -> bool {
+    const EVENTS: &[&str] = &[
+        "click",
+        "dblclick",
+        "auxclick",
+        "contextmenu",
+        "change",
+        "input",
+        "beforeinput",
+        "submit",
+        "reset",
+        "wheel",
+        "drop",
+        "copy",
+        "cut",
+        "paste",
+    ];
+    const PREFIXES: &[&str] = &["mouse", "pointer", "touch", "key", "drag"];
+    let name = a.name.local.to_ascii_lowercase();
+    let Some(event) = name.strip_prefix("on") else {
+        return false;
+    };
+    !javascript_url(&a.value)
+        && (EVENTS.contains(&event) || PREFIXES.iter().any(|p| event.starts_with(p)))
 }
 
 /// The `href` of `e` if it is a `<link>` to a style sheet Chromium may apply
@@ -483,7 +515,9 @@ impl Scan<'_, '_> {
             Ok(_) => None,
         };
         self.work.step(1)?;
-        let display = name.as_ref().is_some_and(|n| n.eq_ignore_ascii_case("display"));
+        let display = name
+            .as_ref()
+            .is_some_and(|n| n.eq_ignore_ascii_case("display"));
         let all = name.as_ref().is_some_and(|n| n.eq_ignore_ascii_case("all"));
         let mut value = Vec::new();
         let mut colon = false;
@@ -662,8 +696,10 @@ impl Scan<'_, '_> {
                     compound.root = true;
                 } else if OF_TYPE.contains(&name.as_str()) {
                     compound.of_type = true;
-                } else if matches!(name.as_str(), "before" | "after" | "first-line" | "first-letter")
-                {
+                } else if matches!(
+                    name.as_str(),
+                    "before" | "after" | "first-line" | "first-letter"
+                ) {
                     compound.pseudo_element = true;
                 } else if !INVARIANT.contains(&name.as_str()) {
                     compound.telling = true;

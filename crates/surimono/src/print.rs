@@ -611,9 +611,7 @@ pub(crate) fn finish_page(
         && !written.is_empty()
     {
         let known = |href: &str| known_sheet(fetcher, href);
-        if safe::links::not_neutral(&tree, &written, finish.keep_scripts, &known, gate)?
-            .is_some()
-        {
+        if safe::links::not_neutral(&tree, &written, finish.keep_scripts, &known, gate)?.is_some() {
             sheets.leave_all(&mut fetcher.failures);
             tree = Tree::parse(html, limits, gate)?;
             left = true;
@@ -649,15 +647,23 @@ pub(crate) fn finish_page(
     };
     // Then with the imports and the deferred links, in the time that is left.
     let mut first_url = None;
-    let mut planned: Vec<String> = Vec::new();
+    let mut refused = Vec::new();
     let mut with_imports = || -> Result<Option<String>, Error> {
         let mut tree = Tree::parse(html, limits, gate)?;
         let doc = safe::declared_encoding(&tree);
-        let imports = plan_imports(&tree, &sheets, fetcher, gate, loads, doc, &mut first_url)?;
+        let imports = plan_imports(
+            &tree,
+            &sheets,
+            fetcher,
+            gate,
+            loads,
+            doc,
+            &mut first_url,
+            &mut refused,
+        )?;
         if imports.is_empty() {
             return Ok(None);
         }
-        planned = imports.deferred_urls().map(str::to_owned).collect();
         sheets.apply(&mut tree, Some(&imports));
         let written = sheets.written(Some(&imports));
         let known = |href: &str| known_sheet(fetcher, href);
@@ -681,29 +687,34 @@ pub(crate) fn finish_page(
         Ok(Some(page))
     };
     let result = with_imports();
-    let reason = match result {
+    let timed_out = match result {
         Ok(Some(page)) => return Ok(page),
         Err(Error::Cancelled) => return Err(Error::Cancelled),
-        Err(Error::PageTimeLimit) => {
-            if let Some(url) = &first_url {
-                fetcher.failures.add(
-                    ResourceKind::Stylesheet,
-                    url,
-                    ResourceFailureReason::PageTimeLimit,
-                );
-            }
-            ResourceFailureReason::PageTimeLimit
-        }
-        Ok(None) | Err(_) => ResourceFailureReason::LeftAsWritten,
+        Err(Error::PageTimeLimit) => true,
+        Ok(None) | Err(_) => false,
     };
-    // The deferred links it would have written in stay as written.
-    let timed_out = reason == ResourceFailureReason::PageTimeLimit;
-    for url in &planned {
-        if !(timed_out && Some(url) == first_url.as_ref()) {
-            fetcher
-                .failures
-                .add(ResourceKind::Stylesheet, url, reason.clone());
-        }
+    // Every deferred link stays as written, each with its line in the
+    // report; out of time, so does the first import met.
+    let deferred = sheets.deferred_urls();
+    if timed_out
+        && let Some(url) = &first_url
+        && !deferred.contains(&url.as_str())
+    {
+        fetcher.failures.add(
+            ResourceKind::Stylesheet,
+            url,
+            ResourceFailureReason::PageTimeLimit,
+        );
+    }
+    let reason = if timed_out {
+        ResourceFailureReason::PageTimeLimit
+    } else {
+        ResourceFailureReason::LeftAsWritten
+    };
+    for url in deferred.iter().filter(|u| !refused.iter().any(|r| r == *u)) {
+        fetcher
+            .failures
+            .add(ResourceKind::Stylesheet, url, reason.clone());
     }
     Ok(plain)
 }

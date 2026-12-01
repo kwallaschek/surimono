@@ -44,11 +44,18 @@ fn page(css: &str, attrs: &str, sheet: &str) -> String {
 }
 
 fn alike(css: &str) {
-    assert_eq!(verdict(&page(css, "", "p{color:red}"), false, None), None, "{css}");
+    assert_eq!(
+        verdict(&page(css, "", "p{color:red}"), false, None),
+        None,
+        "{css}"
+    );
 }
 
 fn tells(css: &str) {
-    assert!(verdict(&page(css, "", "p{color:red}"), false, None).is_some(), "{css}");
+    assert!(
+        verdict(&page(css, "", "p{color:red}"), false, None).is_some(),
+        "{css}"
+    );
     // As well from the sheet written in.
     assert!(verdict(&page("", "", css), false, None).is_some(), "{css}");
 }
@@ -133,18 +140,39 @@ fn a_selector_sees_the_attributes_the_style_kept() {
         verdict(&page(".d-flex:empty{}", "", "p{}"), false, None),
         None
     );
-    assert!(verdict(&page(".d-flex:empty{}", "class='x D-FLEX'", "p{}"), false, None).is_some());
+    assert!(
+        verdict(
+            &page(".d-flex:empty{}", "class='x D-FLEX'", "p{}"),
+            false,
+            None
+        )
+        .is_some()
+    );
     assert!(verdict(&page("[data-x]:empty{}", "data-x", "p{}"), false, None).is_some());
     assert!(verdict(&page("#s:empty{}", "id=s", "p{}"), false, None).is_some());
     // A value doesn't count: more matches, never fewer.
-    assert!(verdict(&page("[media=x]:empty{}", "media=print", "p{}"), false, None).is_some());
+    assert!(
+        verdict(
+            &page("[media=x]:empty{}", "media=print", "p{}"),
+            false,
+            None
+        )
+        .is_some()
+    );
 }
 
 #[test]
 fn what_runs_or_cant_be_read_keeps_the_links() {
     let html = |extra: &str| page("p{}", "", "p{}").replace("<body>", &format!("<body>{extra}"));
-    assert_eq!(verdict(&html("<script>x()</script>"), false, None), None, "removed");
-    assert!(verdict(&html("<script>x()</script>"), true, None).is_some(), "kept");
+    assert_eq!(
+        verdict(&html("<script>x()</script>"), false, None),
+        None,
+        "removed"
+    );
+    assert!(
+        verdict(&html("<script>x()</script>"), true, None).is_some(),
+        "kept"
+    );
     assert_eq!(
         verdict(
             &html("<script type=application/vnd.surimono+json>{}</script>"),
@@ -154,7 +182,15 @@ fn what_runs_or_cant_be_read_keeps_the_links() {
         None,
         "an island isn't run"
     );
-    assert!(verdict(&html("<p onclick=x()>"), false, None).is_some());
+    // A handler only input fires doesn't run when Chromium prints.
+    assert_eq!(
+        verdict(&html("<p onclick=x() OnMouseOver=y()>"), false, None),
+        None
+    );
+    assert!(verdict(&html("<p onclick='javascript:x()'>"), false, None).is_some());
+    assert!(verdict(&html("<body onload=x()>"), false, None).is_some());
+    assert!(verdict(&html("<img src=x onerror=x()>"), false, None).is_some());
+    assert!(verdict(&html("<p onanimationend=x()>"), false, None).is_some());
     assert!(verdict(&html("<a href='javascript:x()'>"), false, None).is_some());
     assert!(verdict(&html("<iframe src=f.html></iframe>"), false, None).is_some());
     assert!(
@@ -175,7 +211,13 @@ fn what_runs_or_cant_be_read_keeps_the_links() {
     );
     // Nothing in a template runs or applies.
     assert_eq!(
-        verdict(&html("<template><script>x()</script><style>head,style{display:block}</style></template>"), false, None),
+        verdict(
+            &html(
+                "<template><script>x()</script><style>head,style{display:block}</style></template>"
+            ),
+            false,
+            None
+        ),
         None
     );
     // A link that stays: its sheet is read, or the page can't be shown alike.
@@ -185,10 +227,17 @@ fn what_runs_or_cant_be_read_keeps_the_links() {
     assert!(verdict(&link, false, Some("link + p{color:red}")).is_some());
     // One Chrome never applies doesn't count.
     assert_eq!(
-        verdict(&html("<link rel=stylesheet href=other.css disabled>"), false, None),
+        verdict(
+            &html("<link rel=stylesheet href=other.css disabled>"),
+            false,
+            None
+        ),
         None
     );
-    assert_eq!(verdict(&html("<link rel=icon href=i.png>"), false, None), None);
+    assert_eq!(
+        verdict(&html("<link rel=icon href=i.png>"), false, None),
+        None
+    );
 }
 
 /// Hostile CSS: the walk stops at its bounds with an answer, in time.
@@ -219,7 +268,10 @@ fn the_walk_is_bounded() {
         steps: 0,
         gate: &gate,
     };
-    assert!(matches!(walk(&tree, &written, false, &none, &mut work), Ok(None)));
+    assert!(matches!(
+        walk(&tree, &written, false, &none, &mut work),
+        Ok(None)
+    ));
     assert!(work.steps < 10_000 * 16, "{}", work.steps);
 
     // A cancel ends it with the gate's error.
@@ -236,12 +288,68 @@ fn the_walk_is_bounded() {
 #[test]
 fn hostile_css_gets_an_answer() {
     const PIECES: &[&str] = &[
-        "p", "style", "link", ":", "::", ".", "#x", "[", "]", "(", ")", "{", "}", ";", ",", " ",
-        ">", "+", "~", "|", "*", "&", "@media", "@scope", "@keyframes", "@page", ":is(",
-        ":nth-child(", " of ", ":empty", "display:block", "all:x", "\\", "\"", "'", "/*",
-        "*/", "<!--", "-->", "%", "!important", "url(", "--x:", "@import", "\n",
+        "p",
+        "style",
+        "link",
+        ":",
+        "::",
+        ".",
+        "#x",
+        "[",
+        "]",
+        "(",
+        ")",
+        "{",
+        "}",
+        ";",
+        ",",
+        " ",
+        ">",
+        "+",
+        "~",
+        "|",
+        "*",
+        "&",
+        "@media",
+        "@scope",
+        "@keyframes",
+        "@page",
+        ":is(",
+        ":nth-child(",
+        " of ",
+        ":empty",
+        "display:block",
+        "all:x",
+        "\\",
+        "\"",
+        "'",
+        "/*",
+        "*/",
+        "<!--",
+        "-->",
+        "%",
+        "!important",
+        "url(",
+        "--x:",
+        "@import",
+        "\n",
     ];
-    for css in ["p:{", "p::{}", ".{}", "[{]", ":is({)", "@scope ({){}", ":nth-child(of {)", "p:", "::", "@media{", "a{b{c{", "[a|", "[*|", "[|"] {
+    for css in [
+        "p:{",
+        "p::{}",
+        ".{}",
+        "[{]",
+        ":is({)",
+        "@scope ({){}",
+        ":nth-child(of {)",
+        "p:",
+        "::",
+        "@media{",
+        "a{b{c{",
+        "[a|",
+        "[*|",
+        "[|",
+    ] {
         let _ = verdict(&page(css, "", "p{}"), false, None);
         let _ = verdict(&page("", "", css), false, None);
     }
@@ -249,7 +357,9 @@ fn hostile_css_gets_an_answer() {
     for _ in 0..2_000 {
         let mut css = String::new();
         for _ in 0..24 {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             css.push_str(PIECES[(seed >> 33) as usize % PIECES.len()]);
         }
         let _ = verdict(&page(&css, "", "p{}"), false, None);
