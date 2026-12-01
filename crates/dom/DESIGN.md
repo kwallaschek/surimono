@@ -1207,13 +1207,13 @@ The checkpoint comes before inner invoke reports the listener's exception and wi
 `window.event` still set, as WebIDL's order gives; an `error` event reported from such
 a listener has one after each of its listeners too. Chrome reports first (`L1, E1, E2,
 m, em, L2`, the spec gives `L1, m, E1, em, E2, L2`). The spec wins for DOM behaviour;
-the conflict is in `docs/DECISIONS.md`. A timer or an idle callback that throws
-follows the same order (`T, m, E1, em, E2`), where Chromium 153 reports first for
-both (measured again for P2-DOM-24: `error` before the callback's microtasks for a
-timer, an idle callback and an animation frame callback); a string handler is a
-classic script, reported before its cleanup (`T, E1, E2, m, em`), as in Chrome.
-`requestAnimationFrame` and `queueMicrotask` callbacks don't yet: they report
-first, as Chromium does.
+the conflict is in `docs/DECISIONS.md`. A timer, an idle callback or an animation
+frame callback that throws follows the same order (`T, m, E1, em, E2`; the animation
+frame since P2-DOM-25), where Chromium 153 reports first for all three (measured
+again for P2-DOM-24: `error` before the callback's microtasks); a string handler is a
+classic script, reported before its cleanup (`T, E1, E2, m, em`), as in Chrome. A
+`queueMicrotask` callback runs inside the checkpoint already, so its exception is
+reported where it is thrown and the checkpoint goes on.
 
 **Gaps** (each for docs/COMPAT.md): a
 handler's scope has no form owner; MathML elements have no `on*` attributes (no

@@ -146,7 +146,10 @@
           }
           apply(callback, undefined, [time]);
         } catch (x) {
-          reportException(x);
+          // WebIDL "invoke a callback function", as for a timer: the
+          // checkpoint, then the report (P2-DOM-25).
+          if (!n.limit(x)) n.checkpoint();
+          reportException(x, true);
         }
       });
     },
