@@ -366,7 +366,7 @@ CSSOM View takes from the viewport: `innerWidth`/`innerHeight`, `outerWidth`/
 `availHeight` (the screen is the window, as in headless Chromium; 24 bits),
 `visualViewport` (`width`/`height`, scale 1, offsets 0; no event handlers, nothing
 resizes or scrolls), the root's `clientWidth`/`clientHeight` (the body's in quirks
-mode; CSSOM View §7), and `matchMedia`'s `width`, `height`, `aspect-ratio`,
+mode instead; CSSOM View §7), and `matchMedia`'s `width`, `height`, `aspect-ratio`,
 `orientation` and `device-*`. `devicePixelRatio` is 1. One operation, `windowNumber`,
 reads it. It is the caller's setting, not a measurement, so it answers under every
 policy, `Throw` included. Under `Real` the page's numbers are the viewport the layout
@@ -381,36 +381,88 @@ whole pixels as fulgur 0.40 (Blitz's viewport) and 0.41 (Raikiri's media context
 it. `WindowSize::page_area` gives it for any page and margins. A page laid out for this
 size is the one the printer prints.
 
-**What Chromium gives** (153.0.8010.12, headless `page.pdf()`, measured for this task):
+**What Chromium gives** (153.0.8010.12, headless `page.pdf()`, Playwright 1.63 and
+Puppeteer 25.8 on the same binary; measured for #218 and again by its reviewer):
 
 | | at load, `DOMContentLoaded`, `load`, `beforeprint`, `afterprint` | in a `matchMedia('print')` change listener (print layout) |
 |---|---|---|
 | `innerWidth`/`innerHeight` | the window | the window |
 | `outerWidth`/`outerHeight` | the window (Playwright); 780 by 580 in Puppeteer's 800 by 600 | unchanged |
-| `screen.*`, `visualViewport` | the window; scale 1 | unchanged |
+| `screen.*`, `visualViewport` | the window; scale 1, offsets 0 | unchanged |
 | `devicePixelRatio` | 1 | 1 |
-| root `clientWidth`/`clientHeight`, `100vw` | the window | the page area |
-| `matchMedia` width, height, orientation | the window, `screen` | the page area, `print`; `device-*` stay the window's |
-| printed CSS `@media (min-width)` | | the page area |
+| root `clientWidth`/`clientHeight`, `100vw` | the window | the print layout's area |
+| `matchMedia` width, height, orientation | the window, `screen` | the print layout's area, `print`; `device-*` stay the window's |
+| printed CSS `@media (min-width)` | | the print layout's area |
 
 The window: Playwright's default 1280 by 720; Puppeteer's 800 by 600
-(`defaultViewport`, pptr.dev); Grover sets no viewport unless given one, so Puppeteer's.
-The page area Chromium prints in is a little larger than 96 dpi arithmetic: Letter 824
-by 1,066, A4 801 by 1,133, A4 with 20 mm margins 652 by 985, A4 landscape 1,132 by 800.
-Width-query listeners fire as print layout begins and again after it. So in Chromium a
-script that runs at load sees the *window* and picks a layout for it, and the print is
-laid out at the *page*: a chart sized at load to an 800 px window prints in a 652 px
-area. surimono gives scripts the page area instead, so the layout they choose is the one
-printed. The difference (for COMPAT): `innerWidth` and the size queries at load are the
-page's content area and not 800 by 600 or 1280 by 720; `outerWidth` equals
-`innerWidth`; `print` stays false and nothing re-evaluates, since there is one layout.
+(`defaultViewport`, pptr.dev); Grover sets no viewport unless given one
+(`lib/grover/js/processor.cjs`), so Puppeteer's. The print layout's area, the root's
+client size in the listener, for a page whose content fits:
+
+| page | `page.pdf` options | `@page` rule with `preferCSSPageSize` |
+|---|---|---|
+| A4, no margins | 794 by 1,124 (Playwright), 794 by 1,122 (Puppeteer) | |
+| A4 landscape, no margins | 1,124 by 794 (Playwright), 1,122 by 794 (Puppeteer) | |
+| A4, 20 mm margins | 645 by 974 (Playwright), 645 by 973 (Puppeteer) | 642 by 971 |
+| Letter, no margins (Puppeteer's default) | 816 by 1,056 | |
+| A5, 10 mm margins | | 483 by 718 |
+
+Content wider than the page makes the print layout wider, up to 1.5 times the area, and
+Chromium shrinks the result onto the page: on A4 with 20 mm margins a `100vw` block
+(800 px plus the body's margin) gives a layout of 652 by 985, an 800 px block 807 by
+1,219, a 3,000 px block 968 by 1,462. Width-query listeners fire as print layout begins
+and again after it. So in Chromium a script that runs at load sees the *window* and
+picks a layout for it, and the print is laid out at the page, shrunk to fit what is
+wider: a chart sized at load to 760 px of an 800 px window prints whole on A4 with 20
+mm margins, at about 84 %.
+
+**Why the page area, and what it changes.** The page's content area is what the
+printer's CSS media queries see, it equals Chromium's own area for A4 with 20 mm
+`@page` margins (642 by 971), and fulgur has no shrink-to-fit: a chart sized for an
+800 px window would run past the right margin. The cost is that a page whose script
+picks a layout at load picks it for 642 px, where a Chromium-based tool picks it for
+its window. The reviewer's pages for #218 (Puppeteer's 800 by 600 window, printed on
+Letter, A4 and A4 with 20 mm margins; measured again for the fix):
+
+| page | Chromium prints | here at 642 by 971 (the default) | here at 800 by 600 |
+|---|---|---|---|
+| `innerWidth >= 768` gives two columns | two columns (all three) | one column | two columns |
+| a table turns into cards when `matchMedia('(max-width: 699px)')` at load | table (all three) | cards | table |
+| `matchMedia('(min-width: 768px)')` with a `change` listener | wide, wide, narrow (the listener fires in print) | narrow | wide |
+| font size `innerWidth / 40` | 20 px | 16.05 px | 20 px |
+| chart `innerWidth * 0.95` wide | 760 px; on A4 with 20 mm margins shrunk to fit (layout 767, about 84 %) | 610 px, fits the 642 px area at 100 % | 760 px: past fulgur's 642 px area, which doesn't shrink |
+| chart sized to its container's `clientWidth` | 784 px | 300 px (the container reads 0 under `Zeros`) | 300 px |
+
+800 by 600 picks Chromium's branch in four of the five pages that read the window; 642
+by 971 prints what it picks at 100 % on the page. The default is one constant
+(`WindowSize::A4_CONTENT`) for the owner to overturn; a caller printing another page
+passes `WindowSize::page_area` (a facade option is to come). The difference (for
+COMPAT): at load `innerWidth` and the size queries are the page's content area and not
+800 by 600 or 1280 by 720; `outerWidth` equals `innerWidth`; `print` stays false and
+nothing re-evaluates or fires, since there is one layout.
+
+**No browsing context, no viewport.** A document made by `createHTMLDocument`,
+`DOMParser` or `createDocument` answers 0 for its root's `clientWidth`, as a removed
+frame's window does for every size (CSSOM View §5, "if there is no viewport, return
+zero", and §7 step 1); Chromium 153 agrees.
+
+**Quirks mode.** §7 step 2 makes the body the viewport's element in quirks mode; the
+root is then an ordinary element (step 3), its padding box (Chromium 153: 800 by 3,000
+for a 3,000 px page, 310 by 210 for a styled root), so a layout query: 0 under `Zeros`,
+the render's end under `Throw`.
 
 **Frames.** A frame's window is its `<iframe>`'s size: the `width` and `height`
-attributes in pixels, rounded, else 300 by 150 (CSS 2 §10.3.2; Chromium's default).
-`innerWidth`, `innerHeight`, `matchMedia` and the frame's root `clientWidth` answer from
-it; `outerWidth`, `outerHeight` and `screen` are the top-level window's (CSSOM View §5),
-each frame window with a `Screen` of its own. Gaps: a percentage or the page's CSS
-(Chromium's is the frame's laid-out content box), and a frame's `visualViewport`.
+attributes parsed by HTML §2.3.4.4 and rounded a half up (`0` is 0, `0.5` is 1, `12.5`
+is 13, `  12abc` is 12, `-5`, `+5` and `.5` are errors), else 300 by 150 (CSS 2
+§10.3.2; Chromium's default), capped at 1,000,000 where Chromium stops at 33,554,428.
+`innerWidth`, `innerHeight`, `matchMedia`, `visualViewport` and the body's
+`clientWidth` (a frame's `about:blank` is in quirks mode) answer from it; `outerWidth`,
+`outerHeight` and `screen` are the top-level window's (CSSOM View §5), each frame window
+with a `Screen` and a `VisualViewport` of its own and its members `[Replaceable]`. Out
+of the page every size is 0, `devicePixelRatio` too, and no query matches (Chromium 153
+also returns `null` from `matchMedia` there, which WebIDL's non-nullable return
+doesn't allow). Gaps: a percentage or the page's CSS (Chromium's is the frame's
+laid-out content box).
 
 **Conflict, spec kept:** the root with no box (`display: none`) has `clientWidth` 0 by
 CSSOM View §7's first step; Chromium 153 answers the viewport.
