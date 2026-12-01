@@ -245,6 +245,22 @@ deliberate Chromium upgrade only. `reference.sh` runs it in check mode, with a C
 builds when cargo is there (into `$CARGO_TARGET_DIR`: on the fleet's machine run it with
 `scripts/fleet/wcargo.sh`'s environment, so no `target/` appears in a worktree).
 
+**Fonts.** The print a reference holds (the page in the case's first load) may embed only
+the fixture fonts: `neutrality.mjs` lists its fonts with `pdffonts` and compares their
+names with the fixture fonts' PostScript names (`lib/pdffonts.mjs`). Any other font is
+one the machine chose, and the case fails, in `--update` mode too (no reference is
+written then): a UA default such as a `<pre>`'s `monospace` the page never overrides, or a
+glyph the fixture fonts lack. Such a reference held on the fleet machine and changed on
+GitHub's runner (Q-CF-07: three `enc-ja-*` pages, whose `<pre>` printed in the machine's
+DejaVu Sans Mono and Noto Sans CJK JP). In the other prints (later loads, the outputs) a
+machine font is recorded (`foreign_fonts_elsewhere` in `neutrality.json`), not failed:
+they are compared only with a print of the same run, and a page that decodes as mojibake
+or U+FFFD there has glyphs no fixture font has (on 1 Dec: `enc-a-kr` in `file` and
+`http-no-charset`, DejaVu Sans for U+FFFD; `enc-long-mixed` in the same two and
+`enc-ja-rails-no-meta` in `http-no-charset`, Unifont). The format test also requires a
+rule giving a font family to any element whose UA default family is generic (`pre`,
+`code`, form controls and the like) that a page contains.
+
 **Loads.** `loads` (default `["http"]`) lists how Chromium gets the page and the output:
 `http` serves them as `text/html; charset=utf-8` from the fixtures origin; `file` opens
 them from `file://` URLs (a copy of the case folder beside a link to `fixtures/fonts`,

@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Tue 1 Dec 2026, 20:40)
+## Now (Tue 1 Dec 2026, 21:15)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -39,16 +39,23 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   nested about 36,000 deep. Tests in `crates/dom/tests/` hold it at 400,000. The new version
   also follows the URL Standard where Chromium doesn't (DECISIONS); WPT's `url` slice gains
   23 subtests. Follow-ups in P2-DOM-24 and Q-CF-07.
-- **Waiting for #216 on main:** #215 (`q-cf-07`, the red reference job: the three pages end in
-  a `<pre>` that fell back to the machine's monospace fonts; the fix gives it the fixture fonts
-  and adds a font check on reference prints; 78 of 78 locally). Its `linux` check was red on the
-  advisory alone. Next: merge `origin/main` into `q-cf-07`, CI, a fresh reviewer, merge, then
-  read the first `reference` run on main (it runs on main only).
-- **Running:** the Q-PKG-07 engineer, resumed 18:35.
-- **Disk:** it filled during a build on 1 Dec (200 MB free); `scripts/fleet/prune-target.sh`
-  under the lock freed 6 GB, and it is at 3.3 GB again. About 7 GB of `target/debug/deps` are
-  dependency builds older than a week, stale after #216: delete them under the build lock once
-  `q-cf-07` and `q-pkg-07` have merged main.
+- **Merged 1 Dec 21:15:** #215 Q-CF-07's first item, the red reference job. The three pages
+  ended in a `<pre>` that fell back to the machine's monospace fonts; it gets the fixture fonts,
+  and a reference print that embeds a machine font now fails the case and `--update`. Approved
+  at the first review at 311f1d7f: the reviewer reproduced the runner's failure with the
+  runner's font set and got 78 of 78 with the fix under both font sets. **The proof is the
+  `reference` run (check run `chrome`) on this merge;** it runs on main only. If a case still
+  fails: its `check-1.png`, then the runner's fontconfig antialias setting and poppler version.
+- **In review:** #217 (`q-pkg-07`, Q-PKG-07 with Q-PKG-11: printer-safe output follows `@import`
+  through the loader), a fresh reviewer since 21:05 at a1b2f096 (main merged in). The engineer's
+  local `wci.sh` didn't finish on the final head (disk), so GitHub CI is the gate. Open with it,
+  for the orchestrator after the reviewer's measurement: on main an inlined `<link>`'s text is
+  printed where the page's CSS shows `<style>` elements (a hole in the print promise; if
+  confirmed, its own task next, with a neutrality case); relative `url()`s in a linked sheet are
+  now rewritten to resolve as against the sheet.
+- **Disk:** it filled twice on 1 Dec. 7.2 GB free after deleting, under the lock, the dependency
+  builds made against `url` 2.5.8 (Stylo, Blitz, Raikiri; 4 GB). `scripts/fleet/prune-target.sh`
+  under the lock frees the workspace crates' old copies.
 - **Asked Kay on 1 Dec:** turn the scheduled resume task back on (it is his to enable); the
   window size default (P2-DOM-23); P2-MOD-01 as before.
 
@@ -313,10 +320,10 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
   review; third-party printers on the fleet machine; history rewrite to his GitHub noreply
   address at a time the orchestrator picks (Q-ORC-03, when no PR is open); branches stay.
 
-Next session, first: `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and read the full
-run on the #216 merge (the #214 run was green but for cargo-deny in `linux`); #215 (`q-cf-07`):
-if not merged, merge `origin/main` into it, CI, a fresh reviewer, merge, then read the
-`reference` run on main; look for a PR from `q-pkg-07`; check whether Kay
+Next session, first: `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and read the
+`chrome` check run on the #215 merge (78 of 78 expected) and the full run; #217 (`q-pkg-07`):
+read the review comment, send a block back to the packaging engineer or merge on approval and
+green checks at the exact head; check whether Kay
 answered the checkpoint-3 message, and on the scheduled task, the window size and P2-MOD-01.
 Then P2-DOM-23 (the window size), then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
