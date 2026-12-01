@@ -94,10 +94,10 @@ fn the_size_answers_under_every_policy_and_scrolling_stays_a_query() {
             all(1280, 720),
             "{policy:?}"
         );
-        assert_eq!(
+        assert!(
             rt.eval::<bool>("matchMedia('(min-width: 1000px)').matches")
                 .unwrap(),
-            true
+            "{policy:?}"
         );
     }
     // What is still measured: an element's client size, and scrolling.
