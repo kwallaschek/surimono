@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Wed 2 Dec 2026, 04:23)
+## Now (Wed 2 Dec 2026, 06:03)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -73,23 +73,32 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   local `wci.sh` reliably. `wcargo.sh` and `wci.sh` now give the build an empty file as stdin
   while the node isn't a device, which got one full run through. **GitHub's check runs are the
   gate.** Repairing the node needs Kay's word (the permission check refused `mknod` on 16 Nov)
-  or a machine restart. Agents are told never to pass a device path to `-o`.
-- **Disk:** it filled twice on 1 Dec; about 2.3 GB free on 2 Dec 04:10. `scripts/fleet/prune-target.sh` under the
+  or a machine restart. Since #220 the CLI can no longer
+  cause it; the node on the machine is still broken.
+- **Disk:** it filled twice on 1 Dec; about 4.7 GB free on 2 Dec 06:02. `scripts/fleet/prune-target.sh` under the
   lock frees the workspace crates' old copies; dependency builds made against `url` 2.5.8 were
   deleted on 1 Dec.
-- **In review:** #219 (`p2-dom-24`, P2-DOM-24 parts A to C: one insertion walk, so a frame on
-  the page costs an insertion nothing again; frame-table work counted in the cost tests;
-  `document.hidden`/`visibilityState`; generated operations are no longer constructors). Handed
-  back at f965de61 with `linux` and `publish` green; main is merged into the branch before the
-  review, which a fresh reviewer starts on 2 Dec about 04:40. Three DECISIONS lines are in the
-  engineer's report (scratchpad `p2-dom-24-notes.md`, PR body). Not changed by it and still
-  open: a throwing idle callback's order (ours is WebIDL's, Chromium 153 reports first for
-  timers, idle and animation-frame callbacks alike; `crates/dom/DESIGN.md`), and `timers_left`
-  saturating, which is in `crates/core` (runtime engineer, P2-RT-13).
-- **Running:** the packaging engineer on Q-PKG-12 (branch `q-pkg-12`, the `<link>` holes in the
-  print promise), started after the #217 merge.
-- **Next engineering, in this order:** P2-PKG-15 (small), Q-PKG-13 (CSS memory and the second
-  pass's time), P2-PKG-16 (`viewport:`), then the older list below.
+- **Merged 2 Dec 04:52:** #219 P2-DOM-24, the DOM leftovers. Approved at the first review at
+  73e616a7. A frame on the page costs an insertion nothing again (735 ms to 452 ms on the worst
+  case; #218's known cost is gone), frame-table work is counted and the count tests fail with
+  either old walk put back, `document.hidden`/`visibilityState` exist, generated operations are
+  no longer constructors. 73 frame probes agree with main on all but the 4 new visibility pages;
+  the WPT slice has no status change; 144 real-world outputs are byte-identical to main. Four
+  DECISIONS lines; what is left is P2-DOM-25 (first: two untested paths of the frame table).
+- **Main is green on every job of the full run at ab3cb7f5** (2 Dec 05:35), which holds #217
+  and #219: `linux`, ASan, the soak, macOS, arm64, the four native gems, Ruby 3.2 to 4.0, the
+  Grover benchmark. (The run on the #217 merge alone was cancelled by the #219 push: full.yml
+  cancels a run in progress.)
+- **Merged 2 Dec 06:02:** #220 P2-PKG-15, the CLI's `-o` writes a device, FIFO or socket in
+  place and no longer renames a file over it, the cause of the broken `/dev/null`. Approved at
+  the first review at 8e7e9a46: the reviewer's own character device stays a device where main's
+  CLI replaced it; ordinary files behave byte-identically to main's CLI in 17 cases. One
+  DECISIONS line; small follow-ups in the TASKS line; CHANGELOG wording in P2-DX-10.
+- **Running:** a packaging engineer on Q-PKG-12 (branch `q-pkg-12`, the `<link>` holes in the
+  print promise), since 2 Dec 04:28. It gets a fresh reviewer.
+- **Next engineering, in this order:** Q-PKG-13 (CSS memory and the second
+  pass's time), P2-PKG-16 (`viewport:`), P2-DOM-25 (first item), P2-RT-13, then the older list
+  below.
 - **Asked Kay on 1 and 2 Dec:** his checkpoint-3 results; turn the scheduled resume task back
   on (it is his to enable); the window size default (642 by 971 or Chromium's 800 by 600; the
   evidence table is in `crates/dom/DESIGN.md`); repairing `/dev/null`; P2-MOD-01 as before.
@@ -357,10 +366,9 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
 
 Next session, first: `ls -la /dev/null` (a regular file means local builds are unreliable: see
 above); `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and read the full run on the
-#217 merge; #219 (`p2-dom-24`): read the last review comment and merge on an approval at the
-exact head with green checks; Q-PKG-12: continue from the pushed branch `q-pkg-12`; check
+#220 merge; Q-PKG-12: continue from the pushed branch `q-pkg-12`; check
 whether Kay answered (checkpoint-3 results, the scheduled task, the window size, `/dev/null`,
-P2-MOD-01). Then P2-PKG-15, Q-PKG-13, P2-PKG-16, P2-RT-13 (small), then
+P2-MOD-01). Then Q-PKG-13, P2-PKG-16, P2-DOM-25 (first item), P2-RT-13 (small), then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
 Q-PKG-07, P2-MOD-06, P2-MOD-05 (`page_url`), P2-DOM-20, Q-CF-05, Q-PKG-09, E3-R7, P2-PKG-13, P2-DOM-18, P2-CF-09, P2-PKG-05, P2-DOM-15 (the 757 URL hosts), P2-DOM-14, P2-DOM-11,
 P2-DOM-10, Q-PKG-05, Q-CF-03 part 2, Q-GFX-04, P2-CF-08, P2-CF-11 to 13, P2-RT-11, P2-PKG-06,

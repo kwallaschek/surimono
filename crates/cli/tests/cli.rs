@@ -531,6 +531,58 @@ fn resources_are_files_named_on_the_command_line() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `-o` naming a FIFO writes the output into it and leaves it a FIFO: the
+/// rename used for files would replace it, which is how `-o /dev/null` as
+/// root turned the fleet machine's /dev/null into a regular file. This
+/// never touches a real device.
+#[cfg(unix)]
+#[test]
+fn output_to_a_fifo_is_written_in_place() {
+    use std::io::Read;
+    use std::os::unix::fs::FileTypeExt;
+    let dir = temp_dir("fifo");
+    let fifo = dir.join("out.fifo");
+    let made = Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap_or_else(|e| panic!("mkfifo: {e}"));
+    assert!(made.success());
+    let (tx, rx) = std::sync::mpsc::channel();
+    let reading = fifo.clone();
+    std::thread::spawn(move || {
+        let read = std::fs::File::open(&reading).and_then(|mut f| {
+            let mut got = Vec::new();
+            f.read_to_end(&mut got).map(|_| got)
+        });
+        let _ = tx.send(read);
+    });
+    let html = "<!doctype html><p>into a pipe</p>";
+    let o = run(
+        &[
+            "render",
+            "-",
+            "--font",
+            &font(),
+            "-o",
+            &fifo.display().to_string(),
+        ],
+        html,
+    );
+    assert_eq!(code(&o), 0, "{}", text(&o.stderr));
+    let got = match rx.recv_timeout(std::time::Duration::from_secs(60)) {
+        Ok(Ok(got)) => got,
+        other => panic!("the reader got nothing: {other:?}"),
+    };
+    assert_eq!(text(&got), html);
+    assert!(
+        std::fs::symlink_metadata(&fifo)
+            .map(|m| m.file_type().is_fifo())
+            .unwrap_or(false),
+        "the FIFO was replaced"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Q-PKG-12: a link left as written says so, and why, and the page renders.
 #[test]
 fn a_link_left_as_written_is_a_warning() {

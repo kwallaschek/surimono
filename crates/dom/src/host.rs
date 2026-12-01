@@ -2200,6 +2200,25 @@ impl idl::Document for Document {
         .to_owned())
     }
 
+    /// HTML "Page visibility": the page and a frame in it are
+    /// visible, as the page is to the printer (Chromium 153's headless
+    /// print: `false`, `"visible"`); a document with no browsing context
+    /// keeps its initial "hidden" (`createHTMLDocument`, `DOMParser`), and so
+    /// does a removed frame's, which unloading made hidden.
+    fn hidden(&mut self, this: ObjectId) -> BindingResult<bool> {
+        Ok(self.visibility_state(this)? == "hidden")
+    }
+
+    fn visibility_state(&mut self, this: ObjectId) -> BindingResult<String> {
+        let id = self.node_of(this)?;
+        Ok(if self.frame_is_attached(id) {
+            "visible"
+        } else {
+            "hidden"
+        }
+        .to_owned())
+    }
+
     fn compat_mode(&mut self, _this: ObjectId) -> BindingResult<String> {
         Ok(if self.is_quirks() {
             "BackCompat"

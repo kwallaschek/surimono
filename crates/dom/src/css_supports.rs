@@ -95,8 +95,10 @@ pub(crate) fn supports_condition(text: &str) -> bool {
     eval(text) || eval(&format!("({text})"))
 }
 
-/// Whether `text` nests at most [`MAX_NESTING`] blocks deep and tokenizes
-/// with no error token. Recursion here stops at the cap.
+/// Whether `text` nests at most [`MAX_NESTING`] blocks deep. Error tokens
+/// (a bad string or URL, an unmatched closing bracket) pass: they cost stylo
+/// nothing more, and its parse gives them the answer CSS Syntax does.
+/// Recursion here stops at the cap.
 fn shallow(text: &str) -> bool {
     fn walk<'i>(p: &mut Parser<'i, '_>, depth: usize) -> Result<(), ParseError<'i, ()>> {
         loop {
@@ -207,6 +209,16 @@ mod tests {
         ] {
             assert_eq!(supports_condition(c), want, "{c:?}");
         }
+    }
+
+    /// `shallow` bounds the work and nothing else: text with an error token
+    /// in it is stylo's to answer.
+    #[test]
+    fn error_tokens_pass_the_bound() {
+        for text in ["\"a\nb", "url(a b)", "a)", "a]", "a}", "(a))"] {
+            assert!(shallow(text), "{text:?}");
+        }
+        assert!(!shallow(&"(".repeat(MAX_NESTING)));
     }
 
     #[test]

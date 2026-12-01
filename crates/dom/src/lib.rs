@@ -12,6 +12,7 @@ mod css_supports;
 mod document;
 mod error;
 mod focus;
+mod frame_table;
 mod host;
 mod html;
 mod layout;

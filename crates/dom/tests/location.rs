@@ -579,7 +579,8 @@ fn a_deeply_nested_blob_document_urls_origin_returns() {
 /// "can have its URL rewritten": the schemes differ), navigation to another
 /// document stops in the page (see `navigation_stops_in_the_page`), and
 /// `<base href>` changes the base URL, not the document's (HTML §2.4.1).
-/// `document.open` isn't here.
+/// `document.open`, which can change the URL too (HTML's document open steps: to
+/// the entry document's), isn't bound yet, so it isn't tried here; Chromium has it.
 #[test]
 fn a_script_cant_give_an_http_document_a_nested_blob_url() {
     let l = limits();
@@ -600,7 +601,6 @@ fn a_script_cant_give_an_http_document_a_nested_blob_url() {
                  const base = document.createElement('base');
                  base.href = s;
                  document.head.append(base);
-                 log.push(typeof document.open);
                  undefined",
             )
             .unwrap();
@@ -614,7 +614,7 @@ fn a_script_cant_give_an_http_document_a_nested_blob_url() {
     });
     assert_eq!(
         got,
-        format!("SecurityError|SecurityError|undefined|{URL}|http://example.test:8080|1|0|null")
+        format!("SecurityError|SecurityError|{URL}|http://example.test:8080|1|0|null")
     );
 }
 

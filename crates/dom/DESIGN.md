@@ -248,6 +248,12 @@ page's resolver, the one external scripts use, and no resolver means no frame.
   frames to the page. A string handler does nothing and returns 0, since no script
   runs in a frame. Its other timers are the page's.
 - `frames` is a list built per read, not the window, and `window[0]` doesn't exist.
+- `document.hidden` and `visibilityState` (HTML "Page visibility") say `false` and
+  `"visible"` for the page and for a frame's document while the frame is fully
+  active, as in Chromium 153's headless print; any other document is `"hidden"`:
+  one with no browsing context keeps the initial state, and a removed frame's was
+  made hidden by unloading. Nothing changes it during a render, so
+  `visibilitychange` never fires and `onvisibilitychange` isn't bound.
 - `__surimonoFrameLoads` is a global, non-enumerable and fixed, because Rust has no
   other way into the glue between settles that survives a sandbox rebuild. A script
   calling it fires only what was due.
@@ -1183,10 +1189,13 @@ The checkpoint comes before inner invoke reports the listener's exception and wi
 `window.event` still set, as WebIDL's order gives; an `error` event reported from such
 a listener has one after each of its listeners too. Chrome reports first (`L1, E1, E2,
 m, em, L2`, the spec gives `L1, m, E1, em, E2, L2`). The spec wins for DOM behaviour;
-the conflict is in `docs/DECISIONS.md`. A timer that throws follows the same order
-(`T, m, E1, em, E2`); a string handler is a classic script, reported before
-its cleanup (`T, E1, E2, m, em`), as in Chrome. `requestAnimationFrame` and
-`queueMicrotask` callbacks don't yet.
+the conflict is in `docs/DECISIONS.md`. A timer or an idle callback that throws
+follows the same order (`T, m, E1, em, E2`), where Chromium 153 reports first for
+both (measured again for P2-DOM-24: `error` before the callback's microtasks for a
+timer, an idle callback and an animation frame callback); a string handler is a
+classic script, reported before its cleanup (`T, E1, E2, m, em`), as in Chrome.
+`requestAnimationFrame` and `queueMicrotask` callbacks don't yet: they report
+first, as Chromium does.
 
 **Gaps** (each for docs/COMPAT.md): a
 handler's scope has no form owner; MathML elements have no `on*` attributes (no

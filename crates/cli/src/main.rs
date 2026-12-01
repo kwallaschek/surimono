@@ -97,7 +97,10 @@ Options:
   It keeps an existing file's permissions; if it is a symbolic link, the
   file it points to is replaced. Because the file is replaced rather than
   rewritten, a read-only output is replaced too (the directory must be
-  writable), and the new file belongs to the user running surimono.
+  writable), and the new file belongs to the user running surimono. An
+  output that exists and isn't a regular file or a directory (a device such
+  as /dev/null, a FIFO or a socket) is written in place, never replaced; a
+  FIFO waits for its reader.
 
 Exit codes:
   0  success
@@ -491,7 +494,7 @@ fn render(args: &RenderArgs) -> Result<(), Failure> {
                 .map_err(|e| Failure::io("standard output", &e))
         }
         Some(path) => {
-            write_atomically(Path::new(path), output.as_bytes()).map_err(|e| Failure::io(path, &e))
+            write_output(Path::new(path), output.as_bytes()).map_err(|e| Failure::io(path, &e))
         }
     }
 }
@@ -551,20 +554,17 @@ fn warn(report: &PageReport) {
     }
 }
 
-/// Writes `bytes` to `path` through a temporary file in the same directory,
-/// synced and then renamed over `path`, so `path` ends up either complete or
-/// as it was (a full disk or a quota leaves no truncated file). The
-/// temporary file is removed on any failure.
+/// Writes the output to `path`, the file `-o` names.
 ///
-/// An existing file keeps its permissions. A symbolic link is followed, so
-/// the file it points to is replaced and the link stays, as with shell
-/// redirection; a dangling link is replaced by the file. The directory is
-/// synced after the rename where the platform allows it.
-///
-/// Because `path` is replaced by a rename, not opened for writing, a
-/// read-only file is replaced too (only the directory's permissions matter),
-/// and the new file is owned by the running user, not the old file's owner.
-fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// A symbolic link is followed, so what it points to is written and the link
+/// stays, as with shell redirection; a dangling link is replaced by the file.
+/// A regular file, or a path that doesn't exist yet, is written by
+/// [`write_atomically`]. Anything else that exists and isn't a directory (a
+/// device such as `/dev/null`, a FIFO or a socket) is written in place by
+/// [`write_in_place`] and never replaced: renaming over `/dev/null` as root
+/// turns it into a regular file and breaks the machine (P2-PKG-15). A
+/// directory stays an error.
+fn write_output(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let resolved;
     let path = match fs::symlink_metadata(path) {
         Ok(m) if m.file_type().is_symlink() => match fs::canonicalize(path) {
@@ -576,6 +576,126 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
         },
         _ => path,
     };
+    if let Ok(m) = fs::metadata(path) {
+        let node = Node::of(m.file_type());
+        if node.written_in_place()
+            && let Some(written) = write_in_place(path, node, bytes)
+        {
+            return written;
+        }
+    }
+    // Racy, and accepted: a device, FIFO or socket created at `path` after
+    // the look above is still renamed over. Closing that window needs a
+    // rename that refuses to replace a non-file, which no platform offers;
+    // and whoever can create such a node in that directory can replace the
+    // node themselves.
+    write_atomically(path, bytes)
+}
+
+/// What an existing output path is, as far as writing it goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(unix), allow(dead_code))]
+enum Node {
+    Regular,
+    Directory,
+    CharDevice,
+    BlockDevice,
+    Fifo,
+    Socket,
+    Other,
+}
+
+impl Node {
+    /// The kind of `file_type`, which comes from metadata that followed
+    /// symbolic links, so it is never a link.
+    fn of(file_type: fs::FileType) -> Node {
+        if file_type.is_file() {
+            return Node::Regular;
+        }
+        if file_type.is_dir() {
+            return Node::Directory;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::FileTypeExt;
+            if file_type.is_char_device() {
+                return Node::CharDevice;
+            }
+            if file_type.is_block_device() {
+                return Node::BlockDevice;
+            }
+            if file_type.is_fifo() {
+                return Node::Fifo;
+            }
+            if file_type.is_socket() {
+                return Node::Socket;
+            }
+        }
+        Node::Other
+    }
+
+    /// Whether the output is written into this node as it is, rather than
+    /// through a temporary file renamed over it. A directory isn't: the
+    /// rename fails on it, which is the error the caller should see.
+    fn written_in_place(self) -> bool {
+        !matches!(self, Node::Regular | Node::Directory)
+    }
+}
+
+/// Writes `bytes` into the existing non-file `path` (a device, FIFO or
+/// socket) as shell redirection would: no temporary file, no rename, no
+/// truncation (which means nothing for these). A FIFO waits for its reader;
+/// a socket is connected to as a stream and written.
+///
+/// The kind was seen by a look at `path` before opening it; the opened
+/// handle's own metadata decides. It is opened without creating or
+/// truncating, so if a regular file took the node's place in between,
+/// opening it changed nothing, and `None` sends the caller back to the
+/// atomic rename. A directory in between can't be opened for writing and
+/// fails, as a directory should.
+fn write_in_place(path: &Path, node: Node, bytes: &[u8]) -> Option<io::Result<()>> {
+    #[cfg(unix)]
+    if node == Node::Socket {
+        // A socket can't be open()ed; a stream socket is connected to. A
+        // regular file in its place fails to connect rather than being
+        // written, which is safe.
+        return Some(
+            std::os::unix::net::UnixStream::connect(path).and_then(|mut s| s.write_all(bytes)),
+        );
+    }
+    let _ = node;
+    let mut file = match fs::OpenOptions::new().write(true).open(path) {
+        Ok(f) => f,
+        Err(e) => return Some(Err(e)),
+    };
+    let opened = match file.metadata() {
+        Ok(m) => Node::of(m.file_type()),
+        Err(e) => return Some(Err(e)),
+    };
+    if !opened.written_in_place() {
+        return None;
+    }
+    let written = file.write_all(bytes).and_then(|()| file.flush());
+    if written.is_ok() && opened == Node::BlockDevice {
+        // Best effort, as for the rename's directory sync.
+        let _ = file.sync_all();
+    }
+    Some(written)
+}
+
+/// Writes `bytes` to the regular or missing file `path` (links already
+/// followed by [`write_output`]) through a temporary file in the same
+/// directory, synced and then renamed over `path`, so `path` ends up either
+/// complete or as it was (a full disk or a quota leaves no truncated file).
+/// The temporary file is removed on any failure.
+///
+/// An existing file keeps its permissions. The directory is synced after
+/// the rename where the platform allows it.
+///
+/// Because `path` is replaced by a rename, not opened for writing, a
+/// read-only file is replaced too (only the directory's permissions matter),
+/// and the new file is owned by the running user, not the old file's owner.
+fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = match path.parent() {
         Some(d) if !d.as_os_str().is_empty() => d,
         _ => Path::new("."),
@@ -848,13 +968,13 @@ mod tests {
         fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
         let out = dir.join("out.html");
         fs::write(&out, "old").unwrap_or_else(|e| panic!("{e}"));
-        write_atomically(&out, b"new").unwrap_or_else(|e| panic!("{e}"));
+        write_output(&out, b"new").unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(fs::read_to_string(&out).ok().as_deref(), Some("new"));
         // A target that can't be replaced (a directory) fails, leaves it as it
         // was and leaves no temporary file behind.
         let blocked = dir.join("blocked");
         fs::create_dir_all(blocked.join("inside")).unwrap_or_else(|e| panic!("{e}"));
-        assert!(write_atomically(&blocked, b"x").is_err());
+        assert!(write_output(&blocked, b"x").is_err());
         assert!(blocked.join("inside").is_dir());
         let left: Vec<_> = fs::read_dir(&dir)
             .unwrap_or_else(|e| panic!("{e}"))
@@ -876,7 +996,7 @@ mod tests {
         fs::write(&out, "old").unwrap_or_else(|e| panic!("{e}"));
         fs::set_permissions(&out, fs::Permissions::from_mode(0o640))
             .unwrap_or_else(|e| panic!("{e}"));
-        write_atomically(&out, b"new").unwrap_or_else(|e| panic!("{e}"));
+        write_output(&out, b"new").unwrap_or_else(|e| panic!("{e}"));
         let mode = fs::metadata(&out)
             .map(|m| m.permissions().mode() & 0o777)
             .unwrap_or(0);
@@ -895,7 +1015,7 @@ mod tests {
                  shows it is replaced rather than written in place"
             );
         }
-        write_atomically(&out, b"read-only replaced").unwrap_or_else(|e| panic!("{e}"));
+        write_output(&out, b"read-only replaced").unwrap_or_else(|e| panic!("{e}"));
         assert_ne!(inode(), before, "the read-only output was not replaced");
         assert_eq!(
             fs::read_to_string(&out).ok().as_deref(),
@@ -910,12 +1030,186 @@ mod tests {
         // Through a link: the target is replaced, the link stays a link.
         let link = dir.join("link.html");
         symlink(&out, &link).unwrap_or_else(|e| panic!("{e}"));
-        write_atomically(&link, b"via link").unwrap_or_else(|e| panic!("{e}"));
+        write_output(&link, b"via link").unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(fs::read_to_string(&out).ok().as_deref(), Some("via link"));
         assert!(
             fs::symlink_metadata(&link)
                 .map(|m| m.file_type().is_symlink())
                 .unwrap_or(false)
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_a_regular_file_or_a_directory_is_renamed_over() {
+        // The decision for a device, tested without a device node: the
+        // fleet machine must never have one written, made or replaced.
+        for (node, in_place) in [
+            (Node::Regular, false),
+            (Node::Directory, false),
+            (Node::CharDevice, true),
+            (Node::BlockDevice, true),
+            (Node::Fifo, true),
+            (Node::Socket, true),
+            (Node::Other, true),
+        ] {
+            assert_eq!(node.written_in_place(), in_place, "{node:?}");
+        }
+        let dir = std::env::temp_dir().join(format!("surimono-cli-kind-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let file = dir.join("f");
+        fs::write(&file, "x").unwrap_or_else(|e| panic!("{e}"));
+        let kind = |p: &Path| fs::metadata(p).map(|m| Node::of(m.file_type())).ok();
+        assert_eq!(kind(&file), Some(Node::Regular));
+        assert_eq!(kind(&dir), Some(Node::Directory));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_write_leaves_the_old_file_alone() {
+        let dir = std::env::temp_dir().join(format!("surimono-cli-fail-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let out = dir.join("out.html");
+        fs::write(&out, "old").unwrap_or_else(|e| panic!("{e}"));
+        // Every temporary name this process would try is taken (by a
+        // directory, so even root can't write it), so no temporary file
+        // can be made: the write fails and the old content stays.
+        let taken: Vec<PathBuf> = (0..=100)
+            .map(|n| dir.join(format!(".out.html.surimono-{}-{n}.tmp", std::process::id())))
+            .collect();
+        for t in &taken {
+            fs::create_dir_all(t).unwrap_or_else(|e| panic!("{e}"));
+        }
+        assert!(write_output(&out, b"new").is_err());
+        assert_eq!(fs::read_to_string(&out).ok().as_deref(), Some("old"));
+        assert!(taken.iter().all(|t| t.is_dir()));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_regular_file_found_on_opening_is_left_to_the_rename() {
+        // The race write_in_place closes: the path looked like a device, but
+        // the opened handle is a regular file. Nothing is truncated or
+        // written, and the caller goes on to the rename.
+        let dir = std::env::temp_dir().join(format!("surimono-cli-race-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let out = dir.join("out.html");
+        fs::write(&out, "old content").unwrap_or_else(|e| panic!("{e}"));
+        assert!(write_in_place(&out, Node::CharDevice, b"new").is_none());
+        assert_eq!(
+            fs::read_to_string(&out).ok().as_deref(),
+            Some("old content")
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Makes a FIFO at `path` with the system's mkfifo (no libc dependency).
+    #[cfg(unix)]
+    fn mkfifo(path: &Path) {
+        let status = std::process::Command::new("mkfifo")
+            .arg(path)
+            .status()
+            .unwrap_or_else(|e| panic!("mkfifo: {e}"));
+        assert!(status.success(), "mkfifo {}", path.display());
+    }
+
+    #[cfg(unix)]
+    fn is_fifo(path: &Path) -> bool {
+        use std::os::unix::fs::FileTypeExt;
+        fs::symlink_metadata(path)
+            .map(|m| m.file_type().is_fifo())
+            .unwrap_or(false)
+    }
+
+    /// Reads `path` to its end on another thread; the result arrives on the
+    /// returned channel. If the FIFO were wrongly replaced, the reader would
+    /// wait forever, so the test waits for it with a timeout.
+    #[cfg(unix)]
+    fn read_on_a_thread(path: &Path) -> std::sync::mpsc::Receiver<io::Result<Vec<u8>>> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let path = path.to_path_buf();
+        std::thread::spawn(move || {
+            let read = fs::File::open(&path).and_then(|mut f| {
+                let mut got = Vec::new();
+                f.read_to_end(&mut got).map(|_| got)
+            });
+            let _ = tx.send(read);
+        });
+        rx
+    }
+
+    #[cfg(unix)]
+    fn received(rx: &std::sync::mpsc::Receiver<io::Result<Vec<u8>>>) -> Vec<u8> {
+        match rx.recv_timeout(Duration::from_secs(60)) {
+            Ok(Ok(got)) => got,
+            Ok(Err(e)) => panic!("reader: {e}"),
+            Err(e) => panic!("the reader got nothing: {e}"),
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_is_written_in_place_and_stays_a_fifo() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("surimono-cli-fifo-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let fifo = dir.join("out.fifo");
+        mkfifo(&fifo);
+        // More than a pipe's buffer, so the write has to wait on the reader.
+        let bytes: Vec<u8> = (0..300_000u32).map(|n| (n % 251) as u8).collect();
+        let rx = read_on_a_thread(&fifo);
+        write_output(&fifo, &bytes).unwrap_or_else(|e| panic!("{e}"));
+        assert!(is_fifo(&fifo), "the FIFO was replaced");
+        assert!(received(&rx) == bytes, "the reader got other bytes");
+        // Through a link: the FIFO it points to is written, both stay.
+        let link = dir.join("link");
+        symlink(&fifo, &link).unwrap_or_else(|e| panic!("{e}"));
+        let rx = read_on_a_thread(&fifo);
+        write_output(&link, b"via link").unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(received(&rx), b"via link");
+        assert!(is_fifo(&fifo), "the FIFO was replaced");
+        assert!(
+            fs::symlink_metadata(&link)
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false)
+        );
+        // No temporary file was made next to it.
+        let mut names: Vec<String> = fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["link", "out.fifo"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_socket_is_written_through_a_connection_and_stays_a_socket() {
+        use std::os::unix::fs::FileTypeExt;
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("surimono-cli-sock-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        let sock = dir.join("out.sock");
+        let listener = UnixListener::bind(&sock).unwrap_or_else(|e| panic!("{e}"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let read = listener.accept().and_then(|(mut s, _)| {
+                let mut got = Vec::new();
+                s.read_to_end(&mut got).map(|_| got)
+            });
+            let _ = tx.send(read);
+        });
+        write_output(&sock, b"to a socket").unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(received(&rx), b"to a socket");
+        assert!(
+            fs::symlink_metadata(&sock)
+                .map(|m| m.file_type().is_socket())
+                .unwrap_or(false),
+            "the socket was replaced"
         );
         let _ = fs::remove_dir_all(&dir);
     }
