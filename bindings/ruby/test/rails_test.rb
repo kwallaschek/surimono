@@ -786,7 +786,7 @@ class RailsAssetsTest < Minitest::Test
     refute_includes page.html, ".p { color: red }"
     assert_includes page.html, "@media all { .a { color: red } }"
     assert_equal 1, page.report.failed_count, page.report.failed.inspect
-    assert_equal "/assets/plain.css", page.report.failed.first.url
+    assert_equal "/assets/plain.css", page.report.failed.first[:url]
 
     # Sprockets serves the undigested logical path, as its server does.
     write("app/assets/stylesheets/other.css", ".o { color: green }\n")
