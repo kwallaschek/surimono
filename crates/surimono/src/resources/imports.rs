@@ -642,7 +642,7 @@ fn parse_import(prelude: &str) -> Option<Import<'_>> {
     };
     let mut rest = p.position().byte_index();
     let state = p.state();
-    match p.next().map(Token::clone) {
+    match p.next().cloned() {
         Ok(Token::Ident(name)) if name.eq_ignore_ascii_case("layer") => {
             import.layer = Some(None);
             rest = p.position().byte_index();
@@ -654,7 +654,7 @@ fn parse_import(prelude: &str) -> Option<Import<'_>> {
         _ => p.reset(&state),
     }
     let state = p.state();
-    match p.next().map(Token::clone) {
+    match p.next().cloned() {
         Ok(Token::Function(name)) if name.eq_ignore_ascii_case("supports") => {
             let start = p.position().byte_index();
             let end = p
@@ -919,7 +919,7 @@ fn decodes_as_utf8(text: &str) -> bool {
     let Some(end) = rest.find("\";") else {
         return true;
     };
-    let Some(encoding) = Encoding::for_label(rest[..end].as_bytes()) else {
+    let Some(encoding) = Encoding::for_label(&rest.as_bytes()[..end]) else {
         return true;
     };
     if encoding == encoding_rs::UTF_8
