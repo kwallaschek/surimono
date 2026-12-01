@@ -10,7 +10,7 @@
 //! place that decides it, so a later kind (module scripts, P2-RT-12) changes
 //! one function.
 
-use html5ever::{QualName, ns};
+use html5ever::{QualName, local_name, ns};
 
 use crate::document::{ASCII_WHITESPACE, Document, is_javascript_mime_essence};
 
@@ -227,15 +227,32 @@ impl Document {
     /// changed steps of a script `parent`, then the post-connection steps of
     /// each script among the inserted nodes and their descendants, in tree
     /// order. Queued, and run when the operation returns.
+    ///
+    /// The same walk discards the browsing context of each `<iframe>` it
+    /// connects ([`Document::iframe_connected`]), so that an insertion walks
+    /// what it inserts once, frames or not.
     pub(crate) fn scripts_inserted(&mut self, parent: usize, nodes: &[usize]) {
         self.script_children_changed(parent);
         if !self.is_connected(parent) {
             return;
         }
+        let mut stack = Vec::new();
         for &n in nodes {
-            // Not template contents: those aren't connected.
-            let found = self.scripts_under(n, false);
-            self.to_prepare.extend(found);
+            // In tree order, as `scripts_under` without template contents:
+            // those aren't connected.
+            stack.push(n);
+            while let Some(m) = stack.pop() {
+                if let Some(e) = self.node(m).element_data()
+                    && e.name.ns == ns!(html)
+                {
+                    if e.name.local == local_name!("script") {
+                        self.to_prepare.push(m);
+                    } else if e.name.local == local_name!("iframe") {
+                        self.iframe_connected(m);
+                    }
+                }
+                stack.extend(self.children(m).iter().rev().copied());
+            }
         }
     }
 
