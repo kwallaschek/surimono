@@ -421,6 +421,13 @@
   let scriptsRunning = false;
   // The rest of the page's lifecycle, while scripts delay it.
   let held = null;
+  // HTML "Page visibility": a frame document a script listens to, unloaded
+  // by the operation that just returned (its iframe removed, or another
+  // document loaded into it), is hidden now: one `visibilitychange` at it,
+  // bubbling, at once, as Chromium 153 fires it (P2-DOM-25).
+  D.v = function unloaded(h) {
+    fire(stateOf(wrap(current(), h)), 'visibilitychange', true, false, false);
+  };
   D.p = function prepare(h) {
     const kind = n.prepareScript(h);
     if (kind === 0) return;

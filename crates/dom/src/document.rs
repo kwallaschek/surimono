@@ -511,6 +511,9 @@ pub struct Document {
     /// the load gave it). A load whose document the element no longer has
     /// fires nothing ([`Document::next_frame`]).
     frame_loads: VecDeque<(usize, Handle, usize)>,
+    /// Watched frame documents the operation running unloaded, in order:
+    /// each gets its `visibilitychange` when the operation returns.
+    unloaded: Vec<usize>,
     /// HTML §4.12.1 script element state by node id (`src/script.rs`):
     /// already started, parser-inserted, force async. Only looked up.
     pub(crate) script_states: HashMap<usize, u8>,
@@ -718,6 +721,7 @@ impl Document {
             frame_count: 0,
             frame_sources: VecDeque::new(),
             frame_loads: VecDeque::new(),
+            unloaded: Vec::new(),
             script_states: HashMap::new(),
             to_prepare: Vec::new(),
             unclosed_scripts: Vec::new(),
@@ -1396,6 +1400,11 @@ impl Document {
                 info.frame = true;
                 info.frame_element = Some(id);
             }
+            // The document it had is unloaded (its initial `about:blank`, or
+            // the last load's).
+            if self.frames.watching() && self.frames.get(id) != Some(d) {
+                self.frames_leaving(id);
+            }
             self.frames.insert(id, d);
         }
         // What `frame_document` gave or kept: the document `load` is for.
@@ -1403,6 +1412,100 @@ impl Document {
             self.frame_loads.push_back((id, h, d));
         }
         Ok(Some(true))
+    }
+
+    /// HTML "Page visibility": a script listens to document `d` for
+    /// `visibilitychange`. A frame's document that is fully active is
+    /// watched from then on, until it is unloaded: its `<iframe>` leaves the
+    /// page, by any path, or a load gives that iframe another document
+    /// ([`frames_leaving`](Self::frames_leaving)). The page's document and
+    /// one with no browsing context never change state, so they aren't. Each
+    /// node from the frame's `<iframe>` up to the page is marked, so that a
+    /// removal finds out with one lookup of its own top node whether it
+    /// unloads a watched frame, whatever the page's frames.
+    pub(crate) fn watch_frame_visibility(&mut self, d: usize) {
+        if d == self.root()
+            || self.kind(d) != Some(Kind::Document)
+            || !self.info(d).frame
+            || !self.frame_is_attached(d)
+        {
+            return;
+        }
+        if self.frames.watch(d) {
+            self.mark_way(d, true);
+        }
+    }
+
+    /// Marks (`up`) or unmarks the way from fully active frame document `d`
+    /// to the page: its `<iframe>` and the iframe's ancestors, up to their
+    /// document, then that document's iframe, and so on. Linear in the way,
+    /// which `max_nodes` bounds.
+    fn mark_way(&mut self, d: usize, up: bool) {
+        let mut at = d;
+        for _ in 0..=self.frames.len() {
+            if at == self.root() {
+                return;
+            }
+            let Some(mut n) = self.info(at).frame_element else {
+                return;
+            };
+            loop {
+                self.frames.mark(n, up);
+                match self.parent(n) {
+                    Some(p) => n = p,
+                    None => break,
+                }
+            }
+            at = n;
+        }
+    }
+
+    /// Node `top` is about to leave its tree, or `<iframe>` `top` to get
+    /// another document: the watched frame documents that unloads (HTML
+    /// "unload a document" makes a visible one hidden, which fires
+    /// `visibilitychange`; Chromium 153 does so for every removal path), in
+    /// tree order, a frame before the frames inside it, are queued for the
+    /// operation's end and no longer watched. Nothing when no document is
+    /// watched; otherwise one lookup unless a watched way passes through
+    /// `top`, and then a walk of the marked nodes under it.
+    pub(crate) fn frames_leaving(&mut self, top: usize) {
+        if !self.frames.watching() || !self.frames.marked(top) {
+            return;
+        }
+        let mut gone = Vec::new();
+        let mut stack = vec![top];
+        while let Some(n) = stack.pop() {
+            if n != top && !self.frames.marked(n) {
+                continue;
+            }
+            stack.extend(self.children(n).iter().rev().copied());
+            if self.is_html_element(n, &["iframe"])
+                && let Some(d) = self.frames.get(n)
+            {
+                if self.frames.is_watched(d) {
+                    gone.push(d);
+                }
+                stack.push(d);
+            }
+        }
+        for d in gone {
+            // The way is still whole: nothing has been cut yet.
+            self.mark_way(d, false);
+            self.frames.unwatch(d);
+            self.unloaded.push(d);
+        }
+    }
+
+    /// The watched frame documents the operation unloaded, in order, and
+    /// none left.
+    pub(crate) fn take_unloaded(&mut self) -> Vec<usize> {
+        std::mem::take(&mut self.unloaded)
+    }
+
+    /// Forgets them, before an operation starts: an operation that failed
+    /// after unloading one fires nothing for it.
+    pub(crate) fn clear_unloaded(&mut self) {
+        self.unloaded.clear();
     }
 
     /// The next `<iframe>` whose `load` is due, 0 for none. A load is due
@@ -2832,6 +2935,11 @@ impl Document {
     /// children, as [`remove_children_quietly`](Self::remove_children_quietly)
     /// does: one pass, however wide the list.
     pub(crate) fn replace_child_list(&mut self, id: usize, kept: Vec<usize>, gone: Vec<usize>) {
+        if self.frames.watching() {
+            for &c in &gone {
+                self.frames_leaving(c);
+            }
+        }
         self.style_changed(id);
         self.iterators_removing(id, &gone);
         self.ranges_removing(id, &gone);
@@ -3085,6 +3193,7 @@ impl Document {
     /// §4.2.3 "remove".
     pub(crate) fn detach_quietly(&mut self, id: usize) {
         if let Some(parent) = self.node(id).parent {
+            self.frames_leaving(id);
             self.focus_removing(id);
             self.style_changed(parent);
             self.iterators_removing(parent, &[id]);
