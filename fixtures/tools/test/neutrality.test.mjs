@@ -7,7 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { PNG } from "pngjs";
-import { judgeLoad, judgePage, judgePrinterSafe, listCases, metaOf, printerSafeChange, resourcesOf, samePixels } from "../neutrality.mjs";
+import { foreignFontsMessage, judgeLoad, judgePage, judgePrinterSafe, listCases, metaOf, noteForeignFonts, printerSafeChange, resourcesOf, samePixels } from "../neutrality.mjs";
+import { fixtureFontNames, foreignFonts, parsePdffonts, postScriptName } from "../lib/pdffonts.mjs";
 
 const toml = (dir) => fs.readFileSync(path.join(dir, "meta.toml"), "utf8");
 
@@ -29,7 +30,55 @@ test("every case says what it tests and where it comes from, and names only file
     // The print may need no system font: every family named is a fixture font.
     for (const m of input.matchAll(/font(?:-family)?\s*:[^;}"]*?(\b(?:serif|sans-serif|monospace|cursive|fantasy|system-ui)\b)/g)) assert.fail(`${c.name}: names the generic family ${m[1]}`);
     assert.match(input, /@font-face\{font-family:"Noto Sans";src:url\("\.\.\/\.\.\/fonts\/NotoSans-Regular\.ttf"\)\}/, `${c.name}: no fixture font`);
+    // Nor through a UA default: an element whose UA style names a generic family (a <pre>'s
+    // monospace, Q-CF-07) is given a family by a rule of the page.
+    const rules = [...input.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\bfont(?:-family)?\s*:/.test(m[2])).map((m) => m[1].split(",").map((x) => x.trim()));
+    for (const tag of UA_GENERIC) {
+      if (!new RegExp(`<${tag}\\b`, "i").test(input)) continue;
+      assert.ok(rules.some((sel) => sel.some((x) => new RegExp(`(^|[\\s>+~])${tag}$`, "i").test(x))), `${c.name}: has a <${tag}> but no rule gives it a font family (its UA default is a generic one)`);
+    }
   }
+});
+
+// Elements whose UA style sets a generic font family (HTML's rendering section: pre, listing,
+// xmp, plaintext, code, kbd, samp, tt are monospace; form controls take the system's).
+const UA_GENERIC = ["pre", "listing", "xmp", "plaintext", "code", "kbd", "samp", "tt", "textarea", "input", "select", "button"];
+
+// What `pdffonts` printed for enc-ja-meta-in-body's print before Q-CF-07 (fleet machine,
+// Chromium 153, poppler 24): the <pre> fell back to two system fonts.
+const PDFFONTS_PRE = `name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+AAAAAA+NotoSansJP-Regular            Type 3            Custom           yes yes yes      4  0
+AAAAAA+NotoSansJP-Regular            Type 3            Custom           yes yes yes      5  0
+BAAAAA+NotoSans-Bold                 CID TrueType      Identity-H       yes yes yes      9  0
+CAAAAA+NotoSans-Regular              CID TrueType      Identity-H       yes yes yes     11  0
+DAAAAA+NotoSansCJKjp-Regular         Type 3            Custom           yes yes yes     19  0
+EAAAAA+DejaVuSansMono                CID TrueType      Identity-H       yes yes yes     21  0
+`;
+
+test("the fixture fonts' PostScript names are read from the files", () => {
+  assert.deepEqual(fixtureFontNames(), ["NotoSans-Bold", "NotoSans-Regular", "NotoSansJP-Bold", "NotoSansJP-Regular"]);
+  assert.equal(postScriptName(Buffer.alloc(4)), null, "too short for an sfnt");
+  assert.equal(postScriptName(Buffer.from("00010000000000000000000000", "hex")), null, "no name table");
+});
+
+test("pdffonts' names lose their subset tag, each once; the ones that aren't fixture fonts are foreign", () => {
+  const used = parsePdffonts(PDFFONTS_PRE);
+  assert.deepEqual(used, ["NotoSansJP-Regular", "NotoSans-Bold", "NotoSans-Regular", "NotoSansCJKjp-Regular", "DejaVuSansMono"]);
+  assert.deepEqual(foreignFonts(used, fixtureFontNames()), ["NotoSansCJKjp-Regular", "DejaVuSansMono"]);
+  assert.deepEqual(parsePdffonts(PDFFONTS_PRE.split("\n").slice(0, 2).join("\n")), [], "a print with no text embeds no font");
+  assert.deepEqual(parsePdffonts(""), []);
+});
+
+test("a machine font in the reference's print fails the case; in another print it is recorded", () => {
+  const row = {};
+  noteForeignFonts(row, "http page", [], true);
+  assert.deepEqual(row, {}, "no foreign font, nothing recorded");
+  noteForeignFonts(row, "file page", ["Unifont"], false);
+  assert.deepEqual(row, { foreign_fonts_elsewhere: { "file page": ["Unifont"] } });
+  noteForeignFonts(row, "http page", ["NotoSansCJKjp-Regular", "DejaVuSansMono"], true);
+  assert.deepEqual(row.foreign_fonts, { "http page": ["NotoSansCJKjp-Regular", "DejaVuSansMono"] });
+  assert.match(foreignFontsMessage(row.foreign_fonts), /http page: NotoSansCJKjp-Regular, DejaVuSansMono.*depends on the machine's fonts.*<pre>'s monospace/);
 });
 
 test("listCases refuses an unknown case and resourcesOf a meta.toml without the line", () => {
