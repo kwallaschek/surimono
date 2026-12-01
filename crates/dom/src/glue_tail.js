@@ -236,9 +236,38 @@
       const t = create(null);
       t.value = frameTimeout(s); t.writable = true; t.configurable = true;
       defineProperty(w, 'setTimeout', t);
+      frameViewport(w, s);
       s.frameWindow = w;
     }
     return s.frameWindow;
+  }
+  // A frame's viewport is its iframe's size (window.rs, `frame_size`):
+  // `innerWidth`, `innerHeight`, `matchMedia` and its root's `clientWidth`
+  // answer from it. CSSOM View §5 gives `outerWidth`, `outerHeight` and
+  // `screen` the top-level window's, as Chromium does in a frame. Own
+  // members, since the page's need a `this` of the page; a frame's
+  // `visualViewport` isn't one (Chromium's is the frame's size).
+  function frameViewport(w, s) {
+    const size = (which) => viewportOf(s.g, s.h, which);
+    const getter = (k, get) => {
+      const d = create(null);
+      d.get = { [k]() { return get(); } }[k];
+      d.enumerable = true; d.configurable = true;
+      defineProperty(w, k, d);
+    };
+    getter('innerWidth', () => size(0));
+    getter('innerHeight', () => size(1));
+    getter('outerWidth', () => windowSize(0));
+    getter('outerHeight', () => windowSize(1));
+    // Each window its own Screen (CSSOM View §4.1 [SameObject] per window),
+    // over the one screen.
+    const frameScreen = make(I_Screen).w;
+    getter('screen', () => frameScreen);
+    getter('devicePixelRatio', () => 1);
+    own(w, 'matchMedia', { matchMedia(query) {
+      need(arguments.length, 1, 'matchMedia');
+      return mediaList(str(query), size);
+    } }.matchMedia);
   }
   // A frame's timers are the page's, on one clock, but they are the frame's
   // to lose: HTML §8.6 runs nothing for a document that isn't fully active.

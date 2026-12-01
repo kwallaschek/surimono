@@ -20,17 +20,15 @@ use crate::document::{Document, LayoutPolicy};
 use crate::layout_blitz::Blitz;
 #[cfg(feature = "raikiri")]
 use crate::layout_raikiri::Raikiri;
+use crate::window::WindowSize;
 
-/// What a real layout is run against. Internal: the phase-3 public API waits
+/// What a real layout is run against, apart from the viewport, which is the
+/// window (`DomRuntime::set_window_size`, `window.rs`): one size for the
+/// layout and for what scripts read. Internal: the phase-3 public API waits
 /// for checkpoint 3, and the facade doesn't hand this out.
 #[doc(hidden)]
 #[derive(Clone)]
 pub struct LayoutSetup {
-    /// The viewport's width in CSS pixels: for print, the page's width less
-    /// its side margins at 96 dpi.
-    pub width: u32,
-    /// The viewport's height in CSS pixels.
-    pub height: u32,
     /// Which engine lays the page out, with its fonts.
     pub engine: LayoutEngine,
 }
@@ -82,8 +80,6 @@ impl LayoutSetup {
 impl std::fmt::Debug for LayoutSetup {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LayoutSetup")
-            .field("width", &self.width)
-            .field("height", &self.height)
             .field("engine", &self.engine)
             .finish_non_exhaustive()
     }
@@ -234,6 +230,13 @@ pub(crate) trait Laid {
     fn offset_size(&self, _node: usize) -> Option<(f64, f64)> {
         None
     }
+
+    /// The viewport laid out in, in whole CSS px, where it isn't the window:
+    /// Raikiri's page area, which an author `@page` can change. `None`: the
+    /// window. Blitz lays out in the window.
+    fn viewport(&self) -> Option<(f64, f64)> {
+        None
+    }
 }
 
 /// A length as the whole number of pixels `offsetLeft` and its like answer,
@@ -254,8 +257,8 @@ fn whole(v: f64) -> f64 {
 
 /// The last layout and what it was made from.
 pub(crate) struct Current {
-    /// The page's `(version, layout_epoch)` then.
-    stamp: (u64, u64),
+    /// The page's `(version, layout_epoch)` and window then.
+    stamp: (u64, u64, WindowSize),
     /// `None` if the engine refused the page or had nothing to lay out.
     laid: Option<Box<dyn Laid>>,
 }
@@ -301,6 +304,77 @@ impl Document {
         })
     }
 
+    /// The size of the viewport of document `this`'s window, for the glue:
+    /// `which` 0 is the width, 1 the height, in CSS px (`window.rs`). The
+    /// page's is the window, or under [`LayoutPolicy::Real`] the viewport
+    /// the layout ran in, which runs a layout if the last one is stale; a
+    /// frame's is its `<iframe>`'s size from its attributes.
+    pub(crate) fn window_number(&mut self, this: ObjectId, which: u32) -> BindingResult<f64> {
+        let doc = self.node_of(this)?;
+        let (width, height) = self.viewport_of(doc)?;
+        Ok(if which == 0 { width } else { height })
+    }
+
+    /// The viewport size of document `doc` (see [`Document::window_number`]).
+    fn viewport_of(&mut self, doc: usize) -> BindingResult<(f64, f64)> {
+        if doc != self.root() {
+            let frame = self.info(doc).frame_element;
+            let attr = |name| frame.and_then(|e| self.attribute(e, name));
+            let (w, h) =
+                crate::window::frame_size(attr("width").as_deref(), attr("height").as_deref());
+            return Ok((f64::from(w), f64::from(h)));
+        }
+        let window = (
+            f64::from(self.window.width()),
+            f64::from(self.window.height()),
+        );
+        if self.layout != LayoutPolicy::Real {
+            return Ok(window);
+        }
+        self.ensure_layout()?;
+        Ok(self
+            .current_layout
+            .as_ref()
+            .and_then(|c| c.laid.as_ref())
+            .and_then(|l| l.viewport())
+            .unwrap_or(window))
+    }
+
+    /// `clientWidth` (`which` 0) or `clientHeight` (1) of element `this` if
+    /// it is the viewport's: the root element, or the body element in quirks
+    /// mode (CSSOM View §7). -1 for any other element, whose answer is a
+    /// layout query. For the root in quirks mode §7 asks for its padding
+    /// box, which with no author style is the viewport (the root fills the
+    /// viewport in quirks mode, Quirks Mode §3.6), and Chromium 153 answers
+    /// the viewport there whatever the style: so does this. Under
+    /// [`LayoutPolicy::Real`] such an element with no box answers 0, as §7's
+    /// first step says.
+    pub(crate) fn client_viewport(&mut self, this: ObjectId, which: u32) -> BindingResult<f64> {
+        let id = self.node_of(this)?;
+        let doc = self.owner_of_node(id);
+        let quirks = self.info(doc).quirks;
+        // CSSOM View §1.1 "the HTML body element": the root's first `body`
+        // child, a `frameset` not being one.
+        let viewport_element = self.document_element_of(doc) == Some(id)
+            || (quirks && self.html_child(doc, &["body"]) == Some(id));
+        if !viewport_element {
+            return Ok(-1.0);
+        }
+        if self.layout == LayoutPolicy::Real && doc == self.root() {
+            self.ensure_layout()?;
+            let has_box = self
+                .current_layout
+                .as_ref()
+                .and_then(|c| c.laid.as_ref())
+                .is_none_or(|l| l.border_box(id).is_some());
+            if !has_box {
+                return Ok(0.0);
+            }
+        }
+        let (width, height) = self.viewport_of(doc)?;
+        Ok(if which == 0 { width } else { height })
+    }
+
     /// Layouts run on this document so far.
     pub(crate) fn layouts_run(&self) -> u64 {
         self.layouts_run
@@ -315,7 +389,7 @@ impl Document {
     /// to the tree, an attribute, text or a sheet makes it stale: one flag
     /// for the whole document.
     fn ensure_layout(&mut self) -> BindingResult<()> {
-        let stamp = (self.version, self.layout_epoch);
+        let stamp = (self.version, self.layout_epoch, self.window);
         if self
             .current_layout
             .as_ref()

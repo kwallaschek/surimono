@@ -23,7 +23,8 @@ use crate::dispatch::dispatch;
 use crate::document::Handle;
 use crate::script::Prepared;
 use crate::{
-    Document, DomError, LayoutPolicy, LayoutRefusals, LayoutSetup, css_supports, media, sheet, web,
+    Document, DomError, LayoutPolicy, LayoutRefusals, LayoutSetup, WindowSize, css_supports, media,
+    sheet, web,
 };
 
 /// The JavaScript half of the bindings; see `glue_head.js`.
@@ -75,9 +76,11 @@ struct Host {
     fault: Option<DomError>,
     /// What layout queries do; survives resets and documents.
     layout: LayoutPolicy,
-    /// What [`LayoutPolicy::Real`] lays out against; survives resets and
+    /// What [`LayoutPolicy::Real`] lays out with; survives resets and
     /// documents.
     layout_setup: Option<Rc<LayoutSetup>>,
+    /// The window's size (`window.rs`); survives resets and documents.
+    window: WindowSize,
     /// The sandbox's cancel flag, raised by `limit`: a limit reported by the
     /// glue must stop the script like one the engine stops it for. Natives
     /// refuse to work while it is up, because the sandbox's watchdog sees it
@@ -308,7 +311,22 @@ impl DomRuntime {
         self.host.borrow_mut().layout = policy;
     }
 
-    /// Gives [`LayoutPolicy::Real`] its viewport and fonts, from the next
+    /// Sets the size of the window the page's scripts see, from the next
+    /// call on: `innerWidth`, `screen`, `matchMedia`'s width and height, the
+    /// root's `clientWidth` and the viewport real layout runs in all answer
+    /// from it. The default, [`WindowSize::A4_CONTENT`], is an A4 page's
+    /// content area with fulgur's default margins; a caller that prints on
+    /// another page passes that page's [`WindowSize::page_area`].
+    pub fn set_window_size(&mut self, size: WindowSize) {
+        self.host.borrow_mut().window = size;
+    }
+
+    /// The window's size, as [`DomRuntime::set_window_size`] set it.
+    pub fn window_size(&self) -> WindowSize {
+        self.host.borrow().window
+    }
+
+    /// Gives [`LayoutPolicy::Real`] its engine and fonts, from the next
     /// call on. Internal: the E3-00 prototype, not reachable from the facade.
     #[doc(hidden)]
     pub fn set_layout_setup(&mut self, setup: LayoutSetup) {
@@ -1468,6 +1486,7 @@ fn call_op<'js>(
     }
     doc.deadline.clone_from(&host.deadline);
     doc.layout = host.layout;
+    doc.window = host.window;
     if host.layout == LayoutPolicy::Real {
         doc.layout_setup.clone_from(&host.layout_setup);
     }

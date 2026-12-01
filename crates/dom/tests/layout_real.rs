@@ -119,16 +119,14 @@ fn setup(which: Which) -> LayoutSetup {
             .expect("the fixture fonts make a font set"),
         ),
     };
-    LayoutSetup {
-        width: 800,
-        height: 600,
-        engine,
-    }
+    LayoutSetup { engine }
 }
 
 fn runtime_with(which: Which, html: &str, limits_dom: DomLimits) -> DomRuntime {
     let mut rt = DomRuntime::new(limits()).unwrap();
     rt.set_layout_policy(LayoutPolicy::Real);
+    // Chrome's window in the probes.
+    rt.set_window_size(surimono_dom::WindowSize::new(800, 600).unwrap());
     rt.set_layout_setup(setup(which));
     rt.load(Document::parse_with_limits(html, limits_dom).unwrap());
     rt
@@ -1073,6 +1071,8 @@ fn layout_cost() {
             let mut rt =
                 DomRuntime::new(limits().with_time(std::time::Duration::from_secs(120))).unwrap();
             rt.set_layout_policy(LayoutPolicy::Real);
+            // Chrome's window in the probes.
+            rt.set_window_size(surimono_dom::WindowSize::new(800, 600).unwrap());
             rt.set_layout_setup(setup(which));
             let doc = Document::parse(&html).unwrap();
             let nodes = doc.node_count();
@@ -1142,4 +1142,61 @@ fn sheet_parse_cost() {
             );
         }
     });
+}
+
+/// P2-DOM-23: under real layout the window a script reads is the viewport the
+/// layout runs in, one size for both. CSSOM View §5 (`innerWidth` and
+/// `innerHeight` are the viewport's size), §4.3 and §8 (`screen` and
+/// `visualViewport`, the window here), §7 (the root's `clientWidth` is the
+/// viewport's), CSS Values 4 §6.1.2 (`100vw` is the initial containing
+/// block's width) and CSS 2.1 §10.3.3 (a block with `margin: 0` is as wide as
+/// its containing block), Media Queries 4 §4.1 and §4.2.
+#[test]
+fn the_window_a_script_reads_is_the_viewport_laid_out_in() {
+    const PAGE: &str = "<!doctype html><html><head><style>html, body { margin: 0 }\
+        #v { width: 100vw; height: 100vh }</style></head><body><div id=v></div></body></html>";
+    const READ: &str = "{ const v = document.getElementById('v').getBoundingClientRect();
+        [innerWidth, innerHeight, outerWidth, outerHeight, screen.width, screen.height,
+         visualViewport.width, visualViewport.height,
+         document.documentElement.clientWidth, document.documentElement.clientHeight,
+         v.width, v.height, document.body.getBoundingClientRect().width,
+         matchMedia('(width: ' + innerWidth + 'px) and (height: ' + innerHeight + 'px)').matches,
+         matchMedia('(orientation: portrait)').matches].join() }";
+    for &which in ENGINES {
+        eprintln!("engine: {which:?}");
+        let got: Vec<String> = on_layout_thread(move || {
+            let mut rt = runtime(which, PAGE);
+            let at_800 = rt.eval(READ).unwrap();
+            // The default, and a size set between calls: the next call lays
+            // out again in it.
+            rt.set_window_size(surimono_dom::WindowSize::default());
+            let at_default = rt.eval(READ).unwrap();
+            rt.set_window_size(surimono_dom::WindowSize::new(300, 2000).unwrap());
+            vec![at_800, at_default, rt.eval(READ).unwrap()]
+        });
+        assert_eq!(
+            got,
+            [
+                "800,600,800,600,800,600,800,600,800,600,800,600,800,true,false",
+                "642,971,642,971,642,971,642,971,642,971,642,971,642,true,true",
+                "300,2000,300,2000,300,2000,300,2000,300,2000,300,2000,300,true,true",
+            ]
+        );
+    }
+}
+
+/// CSSOM View §7 `clientWidth`, first step: the root element with no box
+/// answers 0, not the viewport. Raikiri, the engine phase 3 measures with.
+#[cfg(feature = "raikiri")]
+#[test]
+fn a_root_with_no_box_has_no_client_size() {
+    let got: String = on_layout_thread(|| {
+        let mut rt = runtime(
+            Which::Raikiri,
+            "<!doctype html><html style='display: none'><body>x</body></html>",
+        );
+        rt.eval("[document.documentElement.clientWidth, document.documentElement.clientHeight, innerWidth].join()")
+            .unwrap()
+    });
+    assert_eq!(got, "0,0,800");
 }

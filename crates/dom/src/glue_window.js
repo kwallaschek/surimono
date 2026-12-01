@@ -8,27 +8,29 @@
   // Parsed, serialized and evaluated in Rust (media.rs), once, when the list is
   // made: nothing changes during a render, so `change` never fires and
   // listeners only wait. Evaluated for `screen`, which is what scripts run
-  // under; print media is the printer's business. `width` and `height` are the
-  // window's, as `innerWidth` and `innerHeight` give them, and a query that
-  // reads them is a layout query, asked when `matches` is read.
+  // under; print media is the printer's business. `width` and `height` (and
+  // `device-*`, the screen being the window) are the window's, as
+  // `innerWidth` and `innerHeight` give them (glue_layout.js); a frame's list
+  // is evaluated at its frame's size.
   const MAX_QUERY = 65536;
-  H.Window_matchMedia = (s, query) => {
+  // `size(which)` gives the width (0) or height (1), asked only for a query
+  // that reads them: under real layout, the page's can cost a layout.
+  function mediaList(query, size) {
     const l = make(I_MediaQueryList);
     if (query.length > MAX_QUERY) {
-      l.media = 'not all'; l.matched = false; l.sized = false;
+      l.media = 'not all'; l.matched = false;
       return l.w;
     }
-    const r = n.matchMedia(query, windowMetrics.innerWidth, windowMetrics.innerHeight, 1);
+    let r = n.matchMedia(query, 0, 0, 1);
+    // The second flag: the answer read the size.
+    if (apply(charCodeAt, r, [1]) === 49) r = n.matchMedia(query, size(0), size(1), 1);
     l.matched = apply(charCodeAt, r, [0]) === 49;
-    l.sized = apply(charCodeAt, r, [1]) === 49;
     l.media = apply(slice, r, [2]);
     return l.w;
-  };
+  }
+  H.Window_matchMedia = (s, query) => mediaList(query, windowSize);
   H.MediaQueryList_media = (s) => s.media;
-  H.MediaQueryList_matches = (s) => {
-    if (s.sized) askDocument('matchMedia');
-    return s.matched;
-  };
+  H.MediaQueryList_matches = (s) => s.matched;
   // §4.2 "add a listener" and "remove a listener": `change` listeners with no
   // capture, null doing nothing.
   H.MediaQueryList_addListener = (s, callback) => {
