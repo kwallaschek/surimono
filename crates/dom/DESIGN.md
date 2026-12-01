@@ -347,14 +347,140 @@ so the default path pays nothing for the prototype), so phase 3 replaces one fil
 because `DOMRect` lives in the glue and a native can't return one.
 
 Bound as far as the policy goes: `getBoundingClientRect`, `getClientRects`,
-`client*`, `scroll*` (setters ask too, and scroll nothing), `offset*`,
-`elementFromPoint`, `getComputedStyle`, and the window's `innerWidth`, `innerHeight`,
-`outerWidth`, `outerHeight`, `scrollX`, `scrollY`, `pageXOffset`, `pageYOffset`.
+`client*` (but the root's `clientWidth` and `clientHeight`, which are the window's,
+next section), `scroll*` (setters ask too, and scroll nothing), `offset*`,
+`elementFromPoint`, `getComputedStyle`, and the window's `scrollX`, `scrollY`,
+`pageXOffset`, `pageYOffset`. The window's size is no layout query (P2-DOM-23).
 `scroll`, `scrollTo`, `scrollBy` and `scrollIntoView` on elements (the first three on
 the window too) move nothing, `elementsFromPoint` hits nothing, and `getBBox` is a zero
 `DOMRect`, on every SVG element where SVG 2 has it on graphics elements only. `Throw`
 applies to all of them. `pseudoElt` is converted and ignored.
 `DOMRectList` has `item` but no indexed properties, since it is always empty.
+
+## The window's size
+
+P2-DOM-23, `src/window.rs`. One value, `WindowSize`, set with
+`DomRuntime::set_window_size` and kept across resets and documents, answers everything
+CSSOM View takes from the viewport: `innerWidth`/`innerHeight`, `outerWidth`/
+`outerHeight` (no frame around the window), `screen.width`/`height`/`availWidth`/
+`availHeight` (the screen is the window, as in headless Chromium; 24 bits),
+`visualViewport` (`width`/`height`, scale 1, offsets 0; no event handlers, nothing
+resizes or scrolls), the root's `clientWidth`/`clientHeight` (the body's in quirks
+mode instead; CSSOM View §7), and `matchMedia`'s `width`, `height`, `aspect-ratio`,
+`orientation` and `device-*`. `devicePixelRatio` is 1. One operation, `windowNumber`,
+reads it. It is the caller's setting, not a measurement, so it answers under every
+policy, `Throw` included. Under `Real` the page's numbers are the viewport the layout
+ran in, so a script reads what its boxes are laid out in: Blitz lays out in the window;
+Raikiri in its page area, which is the window unless an author `@page` changes it
+(the E3-R1 deviation), and then the numbers follow the `@page`. That read runs a layout
+if the last one is stale; `matchMedia` asks only for a query on size.
+
+**The default is the printed page's content area: 642 by 971 CSS px**, an A4 page
+(793.70 by 1,122.52 px at 96 dpi) less fulgur's default 20 mm margins, truncated to
+whole pixels as fulgur 0.40 (Blitz's viewport) and 0.41 (Raikiri's media context) take
+it. `WindowSize::page_area` gives it for any page and margins. A page laid out for this
+size is the one the printer prints.
+
+**What Chromium gives** (153.0.8010.12, headless `page.pdf()`, Playwright 1.63 and
+Puppeteer 25.8 on the same binary; measured for #218 and again by its reviewer):
+
+| | at load, `DOMContentLoaded`, `load`, `beforeprint`, `afterprint` | in a `matchMedia('print')` change listener (print layout) |
+|---|---|---|
+| `innerWidth`/`innerHeight` | the window | the window |
+| `outerWidth`/`outerHeight` | the window (Playwright); 780 by 580 in Puppeteer's 800 by 600 | unchanged |
+| `screen.*`, `visualViewport` | the window; scale 1, offsets 0 | unchanged |
+| `devicePixelRatio` | 1 | 1 |
+| root `clientWidth`/`clientHeight`, `100vw` | the window | the print layout's area |
+| `matchMedia` width, height, orientation | the window, `screen` | the print layout's area, `print`; `device-*` stay the window's |
+| printed CSS `@media (min-width)` | | the print layout's area |
+
+The window: Playwright's default 1280 by 720; Puppeteer's 800 by 600
+(`defaultViewport`, pptr.dev); Grover sets no viewport unless given one
+(`lib/grover/js/processor.cjs`), so Puppeteer's. The print layout's area, the root's
+client size in the listener, for a page whose content fits:
+
+| page | `page.pdf` options | `@page` rule with `preferCSSPageSize` |
+|---|---|---|
+| A4, no margins | 794 by 1,124 (Playwright), 794 by 1,122 (Puppeteer) | |
+| A4 landscape, no margins | 1,124 by 794 (Playwright), 1,122 by 794 (Puppeteer) | |
+| A4, 20 mm margins | 645 by 974 (Playwright), 645 by 973 (Puppeteer) | 642 by 971 |
+| Letter, no margins (Puppeteer's default) | 816 by 1,056 | |
+| A5, 10 mm margins | | 483 by 718 |
+
+Content wider than the page makes the print layout wider, up to 1.5 times the area, and
+Chromium shrinks the result onto the page: on A4 with 20 mm margins a `100vw` block
+(800 px plus the body's margin) gives a layout of 652 by 985, an 800 px block 807 by
+1,219, a 3,000 px block 968 by 1,462. Width-query listeners fire as print layout begins
+and again after it. So in Chromium a script that runs at load sees the *window* and
+picks a layout for it, and the print is laid out at the page, shrunk to fit what is
+wider: a chart sized at load to 760 px of an 800 px window prints whole on A4 with 20
+mm margins, at about 84 %.
+
+**Why the page area, and what it changes.** The page's content area is what the
+printer's CSS media queries see, it equals Chromium's own area for A4 with 20 mm
+`@page` margins (642 by 971), and fulgur has no shrink-to-fit: a chart sized for an
+800 px window would run past the right margin. The cost is that a page whose script
+picks a layout at load picks it for 642 px, where a Chromium-based tool picks it for
+its window. The reviewer's pages for #218 (Puppeteer's 800 by 600 window, printed on
+Letter, A4 and A4 with 20 mm margins; measured again for the fix):
+
+| page | Chromium prints | here at 642 by 971 (the default) | here at 800 by 600 |
+|---|---|---|---|
+| `innerWidth >= 768` gives two columns | two columns (all three) | one column | two columns |
+| a table turns into cards when `matchMedia('(max-width: 699px)')` at load | table (all three) | cards | table |
+| `matchMedia('(min-width: 768px)')` with a `change` listener | wide, wide, narrow (the listener fires in print) | narrow | wide |
+| font size `innerWidth / 40` | 20 px | 16.05 px | 20 px |
+| chart `innerWidth * 0.95` wide | 760 px; on A4 with 20 mm margins shrunk to fit (layout 767, about 84 %) | 610 px, fits the 642 px area at 100 % | 760 px: past fulgur's 642 px area, which doesn't shrink |
+| chart sized to its container's `clientWidth` | 784 px | 300 px (the container reads 0 under `Zeros`) | 300 px |
+
+800 by 600 picks Chromium's branch in four of the five pages that read the window; 642
+by 971 prints what it picks at 100 % on the page. The default is one constant
+(`WindowSize::A4_CONTENT`) for the owner to overturn; a caller printing another page
+passes `WindowSize::page_area` (a facade option is to come). The difference (for
+COMPAT): at load `innerWidth` and the size queries are the page's content area and not
+800 by 600 or 1280 by 720; `outerWidth` equals `innerWidth`; `print` stays false and
+nothing re-evaluates or fires, since there is one layout.
+
+**No browsing context, no viewport.** A document made by `createHTMLDocument`,
+`DOMParser` or `createDocument` answers 0 for its root's `clientWidth`, as a removed
+frame's window does for every size (CSSOM View §5, "if there is no viewport, return
+zero", and §7 step 1); Chromium 153 agrees.
+
+**Quirks mode.** §7 step 2 makes the body the viewport's element in quirks mode; the
+root is then an ordinary element (step 3), its padding box (Chromium 153: 800 by 3,000
+for a 3,000 px page, 310 by 210 for a styled root), so a layout query: 0 under `Zeros`,
+the render's end under `Throw`.
+
+**Frames.** A frame's window is its `<iframe>`'s size: the `width` and `height`
+attributes parsed by HTML §2.3.4.4 and rounded a half up (`0` is 0, `0.5` is 1, `12.5`
+is 13, `  12abc` is 12, `-5`, `+5` and `.5` are errors), else 300 by 150 (CSS 2
+§10.3.2; Chromium's default), capped at 1,000,000 where Chromium stops at 33,554,428.
+`innerWidth`, `innerHeight`, `matchMedia`, `visualViewport` and the body's
+`clientWidth` (a frame's `about:blank` is in quirks mode) answer from it; `outerWidth`,
+`outerHeight` and `screen` are the top-level window's (CSSOM View §5), each frame window
+with a `Screen` and a `VisualViewport` of its own and its members `[Replaceable]`. Out
+of the page every size is 0, `devicePixelRatio` too, and no query matches (Chromium 153
+also returns `null` from `matchMedia` there, which WebIDL's non-nullable return
+doesn't allow). Gaps: a percentage or the page's CSS (Chromium's is the frame's
+laid-out content box). A known difference: a frame has no realm of its own (the
+"Frames" section), so `frames[0].visualViewport instanceof VisualViewport` is true here
+and false in Chromium.
+
+Removing an `<iframe>` by any path discards its browsing context (HTML §4.8.5), and a
+frame inside it goes too: its `contentWindow` and `contentDocument` are null, a kept
+window reads 0, and the iframe inserted again gets a new window, as in Chromium 153.
+The removal itself does no frame work: a frame whose iframe isn't connected has no
+viewport and no `contentDocument` already, and `place_quietly`, the one path that
+puts existing nodes into a tree, drops the old entry of each iframe it connects,
+visiting what it inserts while the document has frames (`Document::list_steps` counts
+it; `window_size.rs` checks that a removal costs the same with 200 frames as with
+2,000). What bounds the frames a page makes is the node limit: every
+`contentDocument` read of a connected iframe makes an `about:blank` document whose
+nodes count against `max_nodes` until the render ends, a discarded one's too, so
+making frames for ever ends in `DomError::NodeLimit`.
+
+**Conflict, spec kept:** the root with no box (`display: none`) has `clientWidth` 0 by
+CSSOM View §7's first step; Chromium 153 answers the viewport.
 
 ## Layout queries (phase 3)
 
@@ -1307,9 +1433,8 @@ namespace through the generator's `DOM_NAMESPACES`); bodies in the glue.
   Stylo's parser is reachable, but its Servo set has six features and turns the rest into
   `not all`. Evaluated once, when the list is made, for `screen`: scripts run under
   `screen`, so `print` is false; the printer resolves print media on its own. The window
-  is what `innerWidth` and `innerHeight` say (`windowMetrics` in `glue_layout.js`), 0 by 0
-  until layout gives a size, so `(max-width: 600px)` matches and `(min-width: 1px)` doesn't,
-  and a query on size is a layout query when `matches` is read (`askDocument`). No pointer
+  is what `innerWidth` and `innerHeight` say ("The window's size" below), asked only for a
+  query that reads it; a frame's list is evaluated at its frame's size. No pointer
   and no hover (no interactive capabilities, DECISIONS 15 Nov); `prefers-reduced-motion`
   is `no-preference`, as headless Chromium answers and as the reference renders saw; light,
   sRGB, 8 bits a channel, `scripting: enabled`. `change` never fires; listeners are kept.

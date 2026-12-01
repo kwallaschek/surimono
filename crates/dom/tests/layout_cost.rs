@@ -67,11 +67,7 @@ fn setup(which: Which) -> LayoutSetup {
             .expect("the fixture fonts make a font set"),
         ),
     };
-    LayoutSetup {
-        width: 800,
-        height: 600,
-        engine,
-    }
+    LayoutSetup { engine }
 }
 
 const HEAD: &str = "<!doctype html><html><head><style>body { margin: 0; font: 12px/1.4 'Noto Sans' }\
@@ -176,6 +172,8 @@ fn cost(which: Which, html: &str, rounds: usize) -> Cost {
         let before_load = live_bytes();
         let mut rt = DomRuntime::new(common::limits().with_time(Duration::from_secs(600))).unwrap();
         rt.set_layout_policy(LayoutPolicy::Real);
+        // Chrome's window in the probes.
+        rt.set_window_size(surimono_dom::WindowSize::new(800, 600).unwrap());
         rt.set_layout_setup(setup(which));
         let doc = Document::parse(html).unwrap();
         let nodes = doc.node_count();

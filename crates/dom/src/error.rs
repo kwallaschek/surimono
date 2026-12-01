@@ -74,6 +74,12 @@ pub enum DomError {
         /// Which limit and the allowed range.
         message: String,
     },
+    /// A [`WindowSize`](crate::WindowSize) is out of range.
+    #[error("invalid window size: {message}")]
+    InvalidWindow {
+        /// What is wrong and the allowed range.
+        message: String,
+    },
     /// The script asked for something the DOM Standard defines that this
     /// crate doesn't do yet. Fatal, not a DOM exception, so a script can't
     /// take it for the standard's answer.

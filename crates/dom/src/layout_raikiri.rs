@@ -101,16 +101,16 @@ const FARTHEST: f64 = 1e7;
 /// estimate [`too_costly`].
 pub(crate) const MAX_LAYOUT_NODES: usize = 20_000;
 
-/// What the Raikiri engine needs beyond [`LayoutSetup`]'s viewport: the
-/// fonts as Raikiri holds them, and the page. Internal, like the setup.
+/// What the Raikiri engine needs beyond the window (`window.rs`): the fonts
+/// as Raikiri holds them, and the page. Internal, like the setup.
 #[doc(hidden)]
 #[derive(Clone)]
 pub struct RaikiriSetup {
     fonts: RenderFonts,
     /// The page box in CSS px, and its margins (top, right, bottom, left),
     /// given to Raikiri as a user `@page` rule so that an author's `@page`
-    /// wins, as when fulgur-raikiri prints. `None`: the setup's viewport as
-    /// the page, with no margins.
+    /// wins, as when fulgur-raikiri prints. `None`: the window
+    /// (`DomRuntime::set_window_size`) as the page, with no margins.
     page: Option<((f32, f32), [f32; 4])>,
 }
 
@@ -144,7 +144,9 @@ impl RaikiriSetup {
     }
 
     /// Lays out on a page of `width` by `height` CSS px with these margins
-    /// (top, right, bottom, left), instead of the setup's viewport.
+    /// (top, right, bottom, left), instead of the window. The window should
+    /// then be this page's content area (`WindowSize::page_area`), so that
+    /// a script's `innerWidth` is what is laid out to before any layout.
     pub fn with_page(mut self, width: f32, height: f32, margins: [f32; 4]) -> Self {
         self.page = Some(((width, height), margins));
         self
@@ -170,7 +172,7 @@ impl Engine for Raikiri {
             return Ok(None);
         };
         let deadline = page.deadline.clone();
-        let paper = page_of(raikiri, (setup.width, setup.height));
+        let paper = page_of(raikiri, (page.window.width(), page.window.height()));
         let theirs = deadline.clone();
         // The cascade and the layout pass can't be stopped once they run
         // (RAIKIRI.md section 10): they run on a thread of their own, which
@@ -605,7 +607,13 @@ fn lay_out_mirror(
         let at_top = project(0.0)?;
         placed.fill_from(at_top);
     }
-    Ok(read_boxes(&dom, &cascade, &placed, &back, page_nodes))
+    let mut laid = read_boxes(&dom, &cascade, &placed, &back, page_nodes);
+    // In whole pixels, as the media context above has it.
+    laid.viewport = (
+        f64::from(area.width.max(0.0) as u32),
+        f64::from(area.height.max(0.0) as u32),
+    );
+    Ok(laid)
 }
 
 /// Takes what only a paged medium has off the measuring cascade, so that the
@@ -767,9 +775,16 @@ struct RaikiriLaid {
     /// `offsetWidth` and `offsetHeight`: the size of the union of the node's
     /// fragments, transforms ignored.
     sizes: Vec<Option<(f64, f64)>>,
+    /// The page area laid out on, in whole CSS px: the window, or an author
+    /// `@page`'s area.
+    viewport: (f64, f64),
 }
 
 impl Laid for RaikiriLaid {
+    fn viewport(&self) -> Option<(f64, f64)> {
+        Some(self.viewport)
+    }
+
     fn border_box(&self, node: usize) -> Option<BoxRect> {
         self.boxes.get(node).copied().flatten()
     }
@@ -1154,6 +1169,7 @@ fn read_boxes(
         boxes: vec![None; page_nodes],
         offsets: vec![None; page_nodes],
         sizes: vec![None; page_nodes],
+        viewport: (0.0, 0.0),
     };
     let computed = |i: usize| cascade.computed.get(i);
     let position_is =

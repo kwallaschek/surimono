@@ -551,7 +551,9 @@ pub struct Document {
     pub(crate) deadline: Option<Deadline>,
     /// What layout queries do, set for each native call.
     pub(crate) layout: LayoutPolicy,
-    /// The viewport and fonts of [`LayoutPolicy::Real`], set with the policy.
+    /// The window's size (`window.rs`), set for each native call.
+    pub(crate) window: crate::window::WindowSize,
+    /// The engine and fonts of [`LayoutPolicy::Real`], set with the policy.
     pub(crate) layout_setup: Option<std::rc::Rc<crate::layout::LayoutSetup>>,
     /// The page as last laid out (`src/layout.rs`); stale once `version` or
     /// `layout_epoch` has moved on.
@@ -732,6 +734,7 @@ impl Document {
             fault: None,
             deadline: None,
             layout: LayoutPolicy::default(),
+            window: Default::default(),
             layout_setup: None,
             current_layout: None,
             layout_epoch: 0,
@@ -1258,7 +1261,10 @@ impl Document {
     /// its initial `about:blank` until one has loaded.
     pub(crate) fn frame_document(&mut self, id: usize) -> Result<Option<usize>, DomError> {
         let owner = self.owner_of_node(id);
-        if !self.is_connected(id) || (owner != self.root() && !self.info(owner).frame) {
+        // A frame's document has a browsing context only while its own
+        // `<iframe>` is in a page: a nested iframe of a removed frame has
+        // none (Chromium 153: `contentWindow` is null).
+        if !self.is_connected(id) || !self.frame_is_attached(owner) {
             // Removal discards the browsing context, and a document with none
             // of its own can't give one.
             self.frames.remove(&id);
@@ -2095,7 +2101,7 @@ impl Document {
 
     /// The first child of the html element (HTML "the html element": the
     /// document element, if it is one) with one of these local names.
-    fn html_child(&self, doc: usize, locals: &[&str]) -> Option<usize> {
+    pub(crate) fn html_child(&self, doc: usize, locals: &[&str]) -> Option<usize> {
         let html = self
             .document_element_of(doc)
             .filter(|&e| self.is_html_element(e, &["html"]))?;
@@ -2856,6 +2862,10 @@ impl Document {
             self.side_data.remove(&n);
             self.specials.remove(&n);
             self.drop_script_state(n);
+            // A dropped iframe's id can be reused by a new node.
+            if self.frames.remove(&n).is_some() {
+                self.frames_started.remove(&n);
+            }
             self.owners.remove(&n);
             self.focus.dropping(n);
             self.inner.mutate().remove_and_drop_node(n);
@@ -3028,6 +3038,34 @@ impl Document {
         }
     }
 
+    /// HTML §4.8.5: an `<iframe>` removed from a document loses its
+    /// browsing context, and one inserted again gets a new one. The loss is
+    /// seen at once without any work at removal: a frame whose `<iframe>`
+    /// isn't connected has no viewport ([`Document::frame_is_attached`]) and
+    /// no `contentDocument` ([`Document::frame_document`], which drops the
+    /// entry). What is left is an entry for an `<iframe>` that comes back
+    /// before either looked: every path that puts an existing node into a
+    /// tree goes through [`place_quietly`](Self::place_quietly), which drops
+    /// the entries of the iframes it connects, walking only what it inserts,
+    /// as the script steps after it already do. So a removal costs nothing
+    /// for frames, whatever path removed the node (`removeChild`,
+    /// `innerHTML`, `textContent`, `replaceChildren`, a range's
+    /// `deleteContents`), and an insertion one step per node inserted, only
+    /// while the document has frames.
+    fn frames_inserted(&mut self, parent: usize, nodes: &[usize]) {
+        if self.frames.is_empty() || !self.is_connected(parent) {
+            return;
+        }
+        let mut stack: Vec<usize> = nodes.to_vec();
+        while let Some(n) = stack.pop() {
+            self.count_list_steps(1);
+            if self.frames.remove(&n).is_some() {
+                self.frames_started.remove(&n);
+            }
+            stack.extend(self.children(n).iter().copied());
+        }
+    }
+
     /// [`detach`](Self::detach) with the "suppress observers" flag of DOM
     /// §4.2.3 "remove".
     pub(crate) fn detach_quietly(&mut self, id: usize) {
@@ -3071,6 +3109,7 @@ impl Document {
             }
         }
         self.focus.inserting(nodes);
+        self.frames_inserted(parent, nodes);
         match before {
             Some(b) => self.inner.mutate().insert_nodes_before(b, nodes),
             None => self.inner.mutate().append_children(parent, nodes),

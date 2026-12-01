@@ -18,7 +18,8 @@ fn runtime(policy: Option<LayoutPolicy>) -> DomRuntime {
 
 const A: &str = "const a = document.getElementById('a');";
 
-/// Every query in scope, as source.
+/// Every query in scope, as source. The window's size isn't one: it is the
+/// caller's setting (P2-DOM-23, `tests/window_size.rs`).
 const QUERIES: &[(&str, &str)] = &[
     ("getBoundingClientRect", "a.getBoundingClientRect()"),
     ("getClientRects", "a.getClientRects()"),
@@ -46,10 +47,6 @@ const QUERIES: &[(&str, &str)] = &[
     ("offsetHeight", "a.offsetHeight"),
     ("elementFromPoint", "document.elementFromPoint(1, 2)"),
     ("getComputedStyle", "getComputedStyle(a)"),
-    ("innerWidth", "innerWidth"),
-    ("innerHeight", "innerHeight"),
-    ("outerWidth", "outerWidth"),
-    ("outerHeight", "outerHeight"),
     ("scrollX", "scrollX"),
     ("scrollY", "scrollY"),
     ("pageXOffset", "pageXOffset"),
@@ -82,8 +79,9 @@ fn zeros_is_the_default_and_answers_like_an_element_with_no_box() {
         .unwrap();
     assert_eq!(
         got,
+        // The window's size is the default page area, 642 by 971.
         "[true,true,0,0,0,0,0,0,0,0,true,0,null,0,0,0,0,0,0,0,0,0,0,0,0,0,null,null,\
-         0,0,0,0,0,0,0,0,true,0,\"\",\"\",\"\",\"\"]"
+         642,971,642,971,0,0,0,0,true,0,\"\",\"\",\"\",\"\"]"
     );
 }
 
