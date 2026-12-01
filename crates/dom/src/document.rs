@@ -2885,11 +2885,10 @@ impl Document {
             self.side_data.remove(&n);
             self.specials.remove(&n);
             self.drop_script_state(n);
-            // A dropped iframe's id can be reused by a new node. Only an
-            // iframe has an entry: no lookup for any other node.
-            if !self.frames.is_empty() && self.is_html_element(n, &["iframe"]) {
-                self.frames.discard(n);
-            }
+            // No frame table entry to clear, though the id can be reused: an
+            // entry is only made for an `<iframe>` with a handle
+            // (`contentDocument`, `load_next_frame`), and a node with one is
+            // never dropped. `a_frame_table_entry_is_only_for_a_kept_iframe`.
             self.owners.remove(&n);
             self.focus.dropping(n);
             self.inner.mutate().remove_and_drop_node(n);
@@ -3721,6 +3720,59 @@ mod tests {
             let ids: Vec<usize> = doc.frames_to_load().iter().map(|q| q.0).collect();
             assert_eq!(ids, vec![again], "reuse: {reuse}");
         }
+    }
+
+    /// Why `drop_subtree` has no frame table work: an entry is only for an
+    /// `<iframe>` with a handle, which is never dropped. A load that can't
+    /// get the element a handle (the handle limit) fails before it makes an
+    /// entry; on main it parsed and made the entry first, which
+    /// `drop_subtree` then had to clear, or a node given the dropped iframe's
+    /// id would have counted as that frame's element (`frame_is_attached`).
+    #[test]
+    fn a_frame_table_entry_is_only_for_a_kept_iframe() {
+        // Every handle limit up to one the load fits in, so that the limit
+        // falls at each point of the load in turn.
+        let mut loaded = false;
+        for max_handles in 1..=32 {
+            let limits = DomLimits {
+                max_handles,
+                ..DomLimits::default()
+            };
+            let mut doc = Document::parse_with_limits(
+                "<!doctype html><body><iframe srcdoc=x></iframe>",
+                limits,
+            )
+            .unwrap();
+            let body = doc.body(doc.root()).unwrap();
+            let f = doc.children(body)[0];
+            assert_eq!(doc.frames_to_load().len(), 1);
+            doc.queue_frame(f, Some("x".to_owned()), "about:srcdoc".to_owned());
+            match doc.load_next_frame() {
+                Ok(Some(true)) => {
+                    loaded = true;
+                    assert!(doc.has_handle(f));
+                    break;
+                }
+                Err(DomError::HandleLimit { .. }) => {}
+                other => panic!("{max_handles}: {other:?}"),
+            }
+            assert!(
+                doc.has_handle(f) || doc.frames.is_empty(),
+                "{max_handles}: an entry for an iframe with no handle"
+            );
+            if doc.has_handle(f) {
+                continue;
+            }
+            // So the element can be dropped and its id reused with nothing
+            // left of the frame.
+            doc.detach_quietly(f);
+            doc.drop_subtree(f);
+            let d = doc.create_element("div").unwrap().unwrap();
+            assert_eq!(d, f, "the node id is reused");
+            doc.place_quietly(body, &[d], None);
+            assert!(doc.frames.is_empty());
+        }
+        assert!(loaded);
     }
 
     #[test]
