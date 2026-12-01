@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Wed 2 Dec 2026, 04:52)
+## Now (Wed 2 Dec 2026, 06:03)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -73,8 +73,9 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   local `wci.sh` reliably. `wcargo.sh` and `wci.sh` now give the build an empty file as stdin
   while the node isn't a device, which got one full run through. **GitHub's check runs are the
   gate.** Repairing the node needs Kay's word (the permission check refused `mknod` on 16 Nov)
-  or a machine restart. Agents are told never to pass a device path to `-o`.
-- **Disk:** it filled twice on 1 Dec; about 2.3 GB free on 2 Dec 04:10. `scripts/fleet/prune-target.sh` under the
+  or a machine restart. Since #220 the CLI can no longer
+  cause it; the node on the machine is still broken.
+- **Disk:** it filled twice on 1 Dec; about 4.7 GB free on 2 Dec 06:02. `scripts/fleet/prune-target.sh` under the
   lock frees the workspace crates' old copies; dependency builds made against `url` 2.5.8 were
   deleted on 1 Dec.
 - **Merged 2 Dec 04:52:** #219 P2-DOM-24, the DOM leftovers. Approved at the first review at
@@ -84,15 +85,17 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   no longer constructors. 73 frame probes agree with main on all but the 4 new visibility pages;
   the WPT slice has no status change; 144 real-world outputs are byte-identical to main. Four
   DECISIONS lines; what is left is P2-DOM-25 (first: two untested paths of the frame table).
-- **Main's full run on the #217 merge (013f9007) did not finish:** macOS, arm64, the four native
-  gems, Ruby 3.2 to 4.0 and the Grover benchmark passed; `linux`, ASan and the soak were still
-  running when the #219 merge was pushed, which cancels them (full.yml cancels a run in
-  progress). The run on the #219 merge covers both; if its ASan or soak job is red, #217 is the
-  first suspect (it changed the finish pass; #219's reviewer ran the DOM soak on its branch).
+- **Main is green on every job of the full run at ab3cb7f5** (2 Dec 05:35), which holds #217
+  and #219: `linux`, ASan, the soak, macOS, arm64, the four native gems, Ruby 3.2 to 4.0, the
+  Grover benchmark. (The run on the #217 merge alone was cancelled by the #219 push: full.yml
+  cancels a run in progress.)
+- **Merged 2 Dec 06:02:** #220 P2-PKG-15, the CLI's `-o` writes a device, FIFO or socket in
+  place and no longer renames a file over it, the cause of the broken `/dev/null`. Approved at
+  the first review at 8e7e9a46: the reviewer's own character device stays a device where main's
+  CLI replaced it; ordinary files behave byte-identically to main's CLI in 17 cases. One
+  DECISIONS line; small follow-ups in the TASKS line; CHANGELOG wording in P2-DX-10.
 - **Running:** a packaging engineer on Q-PKG-12 (branch `q-pkg-12`, the `<link>` holes in the
-  print promise), started after the #217 merge; a second one on P2-PKG-15 (branch `p2-pkg-15`,
-  small: the CLI's `-o` no longer renames over a device, FIFO or socket, the cause of the broken
-  `/dev/null`), started 2 Dec 04:51. Each gets a fresh reviewer.
+  print promise), since 2 Dec 04:28. It gets a fresh reviewer.
 - **Next engineering, in this order:** Q-PKG-13 (CSS memory and the second
   pass's time), P2-PKG-16 (`viewport:`), P2-DOM-25 (first item), P2-RT-13, then the older list
   below.
@@ -363,7 +366,7 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
 
 Next session, first: `ls -la /dev/null` (a regular file means local builds are unreliable: see
 above); `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and read the full run on the
-#219 merge; Q-PKG-12 and P2-PKG-15: continue from the pushed branches `q-pkg-12` and `p2-pkg-15`; check
+#220 merge; Q-PKG-12: continue from the pushed branch `q-pkg-12`; check
 whether Kay answered (checkpoint-3 results, the scheduled task, the window size, `/dev/null`,
 P2-MOD-01). Then Q-PKG-13, P2-PKG-16, P2-DOM-25 (first item), P2-RT-13 (small), then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
