@@ -1634,8 +1634,15 @@ fn a_stylesheet_is_found_in_any_case() {
 #[test]
 fn links_to_one_big_file_are_charged_and_end_on_time() {
     let loader = ResourceLoader::from_map([("x/a.css", vec![b' '; 1 << 20])]);
+    // `options()`'s time, scaled for slow builds: `..Limits::default()`
+    // alone set the default 2 s, and under ASan (time scale 4) the second
+    // pass, which writes in the three sheets past the first pass's 1 MiB,
+    // ran out of it once on main (1fe58164): one more line in the report,
+    // `PageTimeLimit` for `x/a.css`. What this test is about is the room,
+    // not the speed.
     let r = renderer(options().resource_loader(loader).limits(Limits {
         memory_bytes: 4 << 20,
+        time: Duration::from_secs(20) * time_scale(),
         ..Limits::default()
     }));
     let html = format!(
@@ -1643,11 +1650,25 @@ fn links_to_one_big_file_are_charged_and_end_on_time() {
         "<link rel=stylesheet href=x/a.css>".repeat(2_000)
     );
     let out = page(&r, &html);
-    assert_eq!(out.html.matches("<style ").count(), 4, "room for four");
+    let mut reasons = std::collections::BTreeMap::new();
+    for f in &out.report.failed {
+        *reasons
+            .entry(format!("{:?} {}", f.reason, f.url))
+            .or_insert(0) += 1;
+    }
+    let why = format!(
+        "{} failed in all; the first 64: {reasons:?}",
+        out.report.failed_count
+    );
+    assert_eq!(
+        out.html.matches("<style ").count(),
+        4,
+        "room for four; {why}"
+    );
     // Q-PKG-12: the rest stay as written, for the printer (the loader
     // gave them, so their CSS is known and was looked through once).
-    assert_eq!(out.html.matches("<link ").count(), 1_996);
-    assert_eq!(out.report.failed_count, 1_996);
+    assert_eq!(out.html.matches("<link ").count(), 1_996, "{why}");
+    assert_eq!(out.report.failed_count, 1_996, "{why}");
     let reason = &out.report.failed[0];
     assert_eq!(reason.kind, ResourceKind::Stylesheet);
     assert_eq!(reason.reason, ResourceFailureReason::TooLarge);
