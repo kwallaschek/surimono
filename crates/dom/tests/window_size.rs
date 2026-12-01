@@ -523,6 +523,35 @@ fn connecting_an_iframe_again_touches_its_own_entry_only() {
     assert_eq!(one, many, "1 frame: {one} steps, 2,000 frames: {many}");
 }
 
+/// HTML "Page visibility", as Chromium 153's headless print has it: the
+/// page and a frame in it are visible; a document with no browsing context
+/// (`createHTMLDocument`, `DOMParser`) keeps its initial "hidden", and a removed
+/// frame's document is hidden, as unloading leaves it. Both members are
+/// enumerable, configurable getters on `Document.prototype` with no setter.
+#[test]
+fn the_page_and_its_frames_are_visible() {
+    let mut rt = runtime("<!doctype html><body><iframe id=f></iframe></body>");
+    assert_eq!(
+        rt.eval::<String>(
+            "const f = document.getElementById('f'), fd = f.contentDocument;
+             const v = (d) => [d.hidden, d.visibilityState].join(' ');
+             const out = [v(document), v(fd), v(document.implementation.createHTMLDocument('')),
+               v(new DOMParser().parseFromString('<p>', 'text/html'))];
+             f.remove();
+             out.push(v(fd));
+             for (const n of ['hidden', 'visibilityState']) {
+               const d = Object.getOwnPropertyDescriptor(Document.prototype, n);
+               // Not `d.get.name`: getters are named '' (P2-DOM-22).
+               out.push([typeof d.get, d.set, d.enumerable, d.configurable].join(' '));
+             }
+             out.join('|')"
+        )
+        .unwrap(),
+        "false visible|false visible|true hidden|true hidden|true hidden|\
+         function  true true|function  true true"
+    );
+}
+
 /// What bounds the frames a page makes: each `contentDocument` read of a
 /// connected iframe makes a document whose nodes count against the page's
 /// node limit until the render ends (a discarded frame's too), so making and
