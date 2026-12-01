@@ -1802,3 +1802,38 @@ fn a_pages_own_style_text_is_never_escaped() {
         );
     }
 }
+
+/// Review of #217, B7: a slow loader's imports stop at the page's time limit,
+/// as its links do: the page is what it is without them, at the limit plus
+/// the load in hand.
+#[test]
+fn slow_import_loads_stop_at_the_time_limit() {
+    let time = Duration::from_secs(1) * time_scale();
+    let each = Duration::from_millis(30);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    let loader = ResourceLoader::new(["x/"], move |_: &str| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        std::thread::sleep(each);
+        Ok(b".a{color:red}".to_vec())
+    });
+    let r = renderer(options().resource_loader(loader).limits(Limits {
+        time,
+        ..Limits::default()
+    }));
+    let imports: String = (0..200).map(|i| format!("@import 'x/{i}.css';")).collect();
+    let started = Instant::now();
+    let out = page(
+        &r,
+        &format!("<!doctype html><title>t</title><style>{imports}</style><p>x"),
+    );
+    let took = started.elapsed();
+    assert!(out.html.contains(&imports), "the imports stay as written");
+    assert_eq!(
+        out.report.failed[0].reason,
+        ResourceFailureReason::PageTimeLimit
+    );
+    let most = (time.as_millis() / each.as_millis()) as usize + 1;
+    assert!(calls.load(Ordering::Relaxed) <= most, "{calls:?} loads");
+    assert!(took < time + each + Duration::from_secs(1), "{took:?}");
+}

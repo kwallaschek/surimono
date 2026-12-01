@@ -969,3 +969,79 @@ fn written_bytes_stop_at_exactly_the_cap() {
     // An empty one still fits.
     assert!(link(&mut inliner, "data:text/css,"));
 }
+
+/// A loader that takes `each` per call and counts its calls.
+fn slow_loader(calls: Arc<AtomicUsize>, each: Duration) -> ResourceLoader {
+    ResourceLoader::new(["x/"], move |_: &str| {
+        calls.fetch_add(1, Ordering::Relaxed);
+        std::thread::sleep(each);
+        Ok(b".a{}".to_vec())
+    })
+}
+
+/// Review of #217, B7: each import's load (and each `data:` decode) waits
+/// for the gate, so a slow loader stops at the page's deadline: at most
+/// the loads that start before it, plus none after.
+#[test]
+fn import_loads_stop_at_the_deadline() {
+    let each = Duration::from_millis(30);
+    let limit = Duration::from_secs(1);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let loader = slow_loader(Arc::clone(&calls), each);
+    let stop = gate_flag();
+    let started = std::time::Instant::now();
+    let gate = Gate::new(&stop, limit);
+    let mut fetcher = Fetcher::new(Some(Source::Shared(&loader)), 64 << 20);
+    let css: String = (0..200).map(|i| format!("@import 'x/{i}.css';")).collect();
+    let result = Inliner::new(&mut fetcher, &gate, true, UTF8).sheet(&css, None);
+    let took = started.elapsed();
+    assert!(matches!(result, Err(Error::PageTimeLimit)), "{result:?}");
+    // Each load takes at least `each`, and none starts past the deadline.
+    let most = (limit.as_millis() / each.as_millis()) as usize + 1;
+    let n = calls.load(Ordering::Relaxed);
+    assert!(n <= most, "{n} loads");
+    assert!(took < limit + each + Duration::from_millis(500), "{took:?}");
+
+    // `data:` imports too: no decode starts past the deadline.
+    let gone = Gate::new(&stop, Duration::ZERO);
+    let mut fetcher = Fetcher::new(None, 64 << 20);
+    let result =
+        Inliner::new(&mut fetcher, &gone, false, UTF8).sheet("@import 'data:text/css,.a{}';", None);
+    assert!(matches!(result, Err(Error::PageTimeLimit)), "{result:?}");
+    let result = Inliner::new(&mut fetcher, &gone, false, UTF8).data_link("data:text/css,.a{}");
+    assert!(matches!(result, Err(Error::PageTimeLimit)), "{result:?}");
+}
+
+#[test]
+fn a_cancel_stops_import_loads_at_the_next_one() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let stop = Arc::new(AtomicBool::new(false));
+    let (counted, raise) = (Arc::clone(&calls), Arc::clone(&stop));
+    let loader = ResourceLoader::new(["x/"], move |_: &str| {
+        if counted.fetch_add(1, Ordering::Relaxed) + 1 == 5 {
+            raise.store(true, Ordering::Release);
+        }
+        Ok(b".a{}".to_vec())
+    });
+    let gate = Gate::new(&stop, Duration::from_secs(600));
+    let mut fetcher = Fetcher::new(Some(Source::Shared(&loader)), 64 << 20);
+    let css: String = (0..200).map(|i| format!("@import 'x/{i}.css';")).collect();
+    let result = Inliner::new(&mut fetcher, &gate, true, UTF8).sheet(&css, None);
+    assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+    assert_eq!(calls.load(Ordering::Relaxed), 5);
+}
+
+/// A sheet of URLs looks at the gate between them, not only every 4,096
+/// tokens: 4,096 URLs to rebase and check stop at a past deadline.
+#[test]
+fn rebasing_many_urls_looks_at_the_gate() {
+    let stop = gate_flag();
+    let gone = Gate::new(&stop, Duration::ZERO);
+    let loader = ResourceLoader::from_map(Vec::<(String, Vec<u8>)>::new());
+    let mut fetcher = Fetcher::new(Some(Source::Shared(&loader)), 64 << 20);
+    let css: String = (0..200)
+        .map(|i| format!(".a{i}{{background:url(i{i}.png)}}"))
+        .collect();
+    let result = Inliner::new(&mut fetcher, &gone, true, UTF8).rebased(&css, "css/a.css");
+    assert!(matches!(result, Err(Error::PageTimeLimit)), "{result:?}");
+}

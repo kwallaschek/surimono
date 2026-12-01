@@ -117,6 +117,9 @@ pub(crate) const MAX_IMPORTS: usize = 256;
 pub(crate) const MAX_INLINED_BYTES: usize = 8 * 1024 * 1024;
 /// Tokens read between two looks at the gate.
 const GATE_TOKENS: u64 = 1 << 12;
+/// What one relative URL's rebase and its check count as, in tokens: about
+/// 20 URL parses, so a sheet of URLs looks at the gate every 64 of them.
+const URL_TOKENS: u64 = 64;
 
 /// What the CSS-wide keywords are: no layer name may be one (CSS Cascade 5
 /// §6.4.2).
@@ -258,6 +261,7 @@ impl<'f, 'a> Inliner<'f, 'a> {
     /// can't be written in neutrally (as for an import).
     pub(crate) fn data_link(&mut self, href: &str) -> Result<Option<String>, Error> {
         self.met(href);
+        self.gate.check()?;
         let Some((css, protocol)) = decode_data_url(href) else {
             return Ok(None);
         };
@@ -270,6 +274,17 @@ impl<'f, 'a> Inliner<'f, 'a> {
         }
         let mut chain: Vec<String> = rebase(None, href, true).into_iter().collect();
         self.inline(&css, Some(href), 0, env, true, &mut chain)
+    }
+
+    /// Counts `work` tokens' worth of work outside a walk, as
+    /// [`Walk::weigh`] does.
+    fn weigh(&mut self, work: u64) -> Result<(), Error> {
+        let before = self.tokens / GATE_TOKENS;
+        self.tokens = self.tokens.saturating_add(work);
+        if self.tokens / GATE_TOKENS != before {
+            self.gate.check()?;
+        }
+        Ok(())
     }
 
     /// Counts `bytes` more written into the page, if they fit.
@@ -304,6 +319,7 @@ impl<'f, 'a> Inliner<'f, 'a> {
         }
         let mut edits = read.urls;
         for (_, prelude, _) in &read.imports {
+            self.weigh(URL_TOKENS)?;
             let Some(url) = import_url_token(&css[prelude.clone()]) else {
                 continue;
             };
@@ -361,6 +377,10 @@ impl<'f, 'a> Inliner<'f, 'a> {
             if self.tried > MAX_IMPORTS || depth + 1 > MAX_DEPTH || chain.contains(&url) {
                 return Ok(None);
             }
+            // Before each load and decode: a loader that takes its time, or
+            // a long `data:` URL, never runs past the deadline or a cancel by
+            // more than the one in hand.
+            self.gate.check()?;
             let text = if is_data(&url) {
                 let Some((text, protocol)) = decode_data_url(&url) else {
                     return Ok(None);
@@ -457,8 +477,15 @@ struct Context {
 
 impl Walk<'_, '_> {
     fn count(&mut self) -> bool {
-        *self.tokens += 1;
-        if self.tokens.is_multiple_of(GATE_TOKENS)
+        self.weigh(1)
+    }
+
+    /// Counts `work` tokens' worth of work, and looks at the gate each time
+    /// the count passes a multiple of [`GATE_TOKENS`].
+    fn weigh(&mut self, work: u64) -> bool {
+        let before = *self.tokens / GATE_TOKENS;
+        *self.tokens = self.tokens.saturating_add(work);
+        if *self.tokens / GATE_TOKENS != before
             && let Err(e) = self.gate.check()
         {
             self.halted = Some(e);
@@ -714,6 +741,11 @@ impl Walk<'_, '_> {
         let Some(base) = self.base else {
             return;
         };
+        // A rebase and its check against the URL parser cost about what
+        // reading this many tokens does.
+        if !self.weigh(URL_TOKENS) {
+            return;
+        }
         match rebase(Some(base), value, false) {
             Some(new) if new == value => {}
             Some(_) if context.custom => self.read.bad_url = true,
@@ -1186,6 +1218,9 @@ fn resolves_alike(sheet: &str, reference: &str, rebased: &str) -> bool {
     for i in 0..segments + 2 {
         dirs.push_str(&format!("d{i}/"));
     }
+    // Not checked: a page at a non-special URL (`foo://h/`), where `..`
+    // past the root gives `foo://h` against `foo://h/` (review of #217:
+    // 3 of 889 forms); nothing a printer fetches from.
     let pages = [
         format!("https://h.invalid/{dirs}p.html?q#f"),
         format!("file:///{dirs}p.html?q#f"),

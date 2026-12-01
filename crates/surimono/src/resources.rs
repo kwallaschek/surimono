@@ -80,8 +80,9 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 ///
 /// The function gives bytes only: it can't say what a server would have sent
 /// with them, a content type or a charset. So every sheet it gives is taken
-/// as CSS, as a browser takes it in a quirks-mode page, where a standards-mode
-/// browser applies nothing a server sends as, say, `text/plain`; and a sheet
+/// as CSS, where a browser applies one a server sends as, say, `text/plain`
+/// only in a quirks-mode page and only from the page's own origin (Chromium:
+/// nothing in a standards-mode page or from another origin); and a sheet
 /// is read as UTF-8, its `@charset` or the encoding of the sheet or page that
 /// brought it, where a server's charset would come first. Give from it only
 /// what the server would send as `text/css` with no other charset, or a
@@ -92,7 +93,9 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// MB at its peak; 8 MiB of imports, about 500 MB), outside
 /// [`Limits::memory_bytes`](crate::Limits::memory_bytes), which bounds what
 /// the function gives and the page's scripts. Following imports adds at most
-/// the 8 MiB above to a page.
+/// the 8 MiB above to a page, and that is per render: renders that run at
+/// once each take their own (measured in the gem with a pool of 4: one such
+/// render 501 MB, two at once 863 MB).
 ///
 /// Scripts load one at a time, in document order, on the render's worker
 /// thread and before any script runs, so what they do can't depend on which
@@ -113,10 +116,14 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// real time from the first, and holds at most
 /// [`Limits::memory_bytes`](crate::Limits::memory_bytes) of source, each use of
 /// a repeated URL counted; past a cap the rest fail in the report and the page
-/// goes on without them. The time cap is looked at between loads, so the
-/// function must bound its own wait for a single resource. Stylesheets also
-/// fall under the time limit for everything after the scripts: past it the
-/// render fails with [`Error::PageTimeLimit`](crate::Error::PageTimeLimit).
+/// goes on without them. The time cap, the page's time limit and a cancel
+/// are looked at before each load, never during one, so the function must
+/// bound its own wait for a single resource: past the limit a render waits
+/// for the one load in hand, however long it takes. Stylesheets also fall
+/// under the time limit for everything after the scripts: past it while
+/// links load, the render fails with
+/// [`Error::PageTimeLimit`](crate::Error::PageTimeLimit), and while imports
+/// load, the page is finished without them (see above).
 ///
 /// ```
 /// use surimono::{Options, Renderer, ResourceLoader};

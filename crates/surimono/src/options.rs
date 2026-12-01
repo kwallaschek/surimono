@@ -39,7 +39,8 @@ pub struct Limits {
     /// [`ResourceLoader`](crate::ResourceLoader) gives a page are counted
     /// against the same amount. It doesn't bound the memory the checks of a
     /// page's output take after its scripts: about 60 bytes for each byte of
-    /// CSS in the page (measured: 8 MiB of CSS, about 500 MB).
+    /// CSS in the page (measured: 8 MiB of CSS, about 500 MB), for each
+    /// render running at once.
     pub memory_bytes: usize,
     /// Longest one island may run: one deadline per island covering loading
     /// the renderer's bundle into a fresh runtime and drawing the island. A
