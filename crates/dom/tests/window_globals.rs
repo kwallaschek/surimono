@@ -358,6 +358,27 @@ fn css_escape_serializes_an_identifier() {
     );
 }
 
+/// WebIDL's JavaScript binding ("Operations", "Namespaces"): an operation's
+/// function is a built-in function that is no constructor, with no own
+/// `prototype`. Chromium 153, for each of these (generated as an interface's
+/// operation, a static one, a namespace's, and one named by a reserved word):
+/// `new` throws a `TypeError`, own properties `length` and `name` only.
+#[test]
+fn operations_are_not_constructors() {
+    assert_eq!(
+        run("const t = f => { try { new f(); return 'none'; } catch (e) { return e.constructor.name; } };
+             const ops = [CSS.escape, CSS.supports, Node.prototype.appendChild,
+               Document.prototype.getElementById, URLSearchParams.prototype.delete, URL.canParse,
+               AbortSignal.timeout, Element.prototype.querySelector];
+             ops.map(f => [t(f), Object.hasOwn(f, 'prototype'), Object.getOwnPropertyNames(f).join('+'),
+               f.name, f.length].join(':')).join(' ')"),
+        "TypeError:false:length+name:escape:1 TypeError:false:length+name:supports:1 \
+         TypeError:false:length+name:appendChild:1 TypeError:false:length+name:getElementById:1 \
+         TypeError:false:length+name:delete:1 TypeError:false:length+name:canParse:1 \
+         TypeError:false:length+name:timeout:1 TypeError:false:length+name:querySelector:1"
+    );
+}
+
 #[test]
 fn css_supports_answers_from_the_printers_style_engine() {
     // Where Chromium and stylo agree. Chromium says true for `fill` and
@@ -412,8 +433,10 @@ fn get_random_values_checks_as_webcrypto_says() {
 
 #[test]
 fn quota_exceeded_error_is_its_own_interface() {
-    // WebIDL §2.8.1.1, as Chromium 153 has it: getRandomValues throws one with
-    // no quota and no request.
+    // WebIDL §2.8.1.1: getRandomValues throws one with no quota and no
+    // request, as Chromium 153 does. The constructor's RangeErrors (a negative
+    // quota or request, a request below the quota) are WebIDL's; Chromium 153
+    // accepts both, and the standard wins.
     assert_eq!(
         run("let e; try { crypto.getRandomValues(new Uint8Array(65537)) } catch (x) { e = x }
              const t = (f) => { try { f(); return 'none'; } catch (x) { return x.name; } };

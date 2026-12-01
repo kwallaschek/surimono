@@ -13,6 +13,7 @@ use surimono_core::Deadline;
 use surimono_webidl::runtime::{BindingError, BindingResult};
 
 use crate::DomError;
+use crate::frame_table::FrameTable;
 use crate::parse::{self, ParseLimits};
 use crate::range::LiveRange;
 use crate::script::ScriptKind;
@@ -499,10 +500,9 @@ pub struct Document {
     /// The page's document is an HTML document: all of them are, on an
     /// ordinary page, which saves the lookup.
     page_html: bool,
-    /// An `<iframe>` to its document, once it has one.
-    frames: HashMap<usize, usize>,
-    /// `<iframe>`s whose load has been started. Each loads once.
-    frames_started: HashSet<usize>,
+    /// Each `<iframe>`'s document, and which have started to load; every
+    /// entry it touches counts in [`Document::list_steps`].
+    frames: FrameTable,
     /// Loads started in this render, whatever became of them.
     frame_count: usize,
     /// Sources a resolver gave, to parse inside a call: (element, text, URL).
@@ -712,8 +712,7 @@ impl Document {
             owners: HashMap::new(),
             making: root,
             page_html: true,
-            frames: HashMap::new(),
-            frames_started: HashSet::new(),
+            frames: FrameTable::default(),
             frame_count: 0,
             frame_sources: VecDeque::new(),
             frame_loads: VecDeque::new(),
@@ -1267,11 +1266,10 @@ impl Document {
         if !self.is_connected(id) || !self.frame_is_attached(owner) {
             // Removal discards the browsing context, and a document with none
             // of its own can't give one.
-            self.frames.remove(&id);
-            self.frames_started.remove(&id);
+            self.frames.forget(id);
             return Ok(None);
         }
-        if let Some(&d) = self.frames.get(&id) {
+        if let Some(d) = self.frames.get(id) {
             return Ok(Some(d));
         }
         let Some(d) = self.parse_html_document("", Arc::from("about:blank"))? else {
@@ -1296,17 +1294,17 @@ impl Document {
             if !self.is_html_element(n, &["iframe"]) {
                 continue;
             }
-            if let Some(&d) = self.frames.get(&n) {
+            if let Some(d) = self.frames.get(n) {
                 stack.push(d);
             }
-            if !self.frames_started.contains(&n) && self.frame_count + out.len() < MAX_FRAMES {
+            if !self.frames.has_started(n) && self.frame_count + out.len() < MAX_FRAMES {
                 let src = self.attribute(n, "src").filter(|s| !s.is_empty());
                 out.push((n, self.attribute(n, "srcdoc"), src));
             }
         }
         self.frame_count += out.len();
         for (n, ..) in &out {
-            self.frames_started.insert(*n);
+            self.frames.start(*n);
         }
         out
     }
@@ -1324,7 +1322,7 @@ impl Document {
             let Some(e) = self.info(at).frame_element else {
                 return false;
             };
-            if self.frames.get(&e) != Some(&at) || !self.is_connected(e) {
+            if self.frames.get(e) != Some(at) || !self.is_connected(e) {
                 return false;
             }
             at = self.owner_of_node(e);
@@ -1335,7 +1333,7 @@ impl Document {
     /// HTML §4.8.5: which attribute changes "process the iframe attributes":
     /// `srcdoc` set, changed or removed, and `src` likewise with no `srcdoc`.
     fn note_frame_attribute(&mut self, id: usize, name: &QualName) {
-        if self.frames_started.is_empty() || !name.ns.is_empty() {
+        if self.frames.none_started() || !name.ns.is_empty() {
             return;
         }
         let wanted = match name.local.as_ref() {
@@ -1344,7 +1342,7 @@ impl Document {
             _ => false,
         };
         if wanted {
-            self.frames_started.remove(&id);
+            self.frames.restart(id);
         }
     }
 
@@ -2862,9 +2860,10 @@ impl Document {
             self.side_data.remove(&n);
             self.specials.remove(&n);
             self.drop_script_state(n);
-            // A dropped iframe's id can be reused by a new node.
-            if self.frames.remove(&n).is_some() {
-                self.frames_started.remove(&n);
+            // A dropped iframe's id can be reused by a new node. Only an
+            // iframe has an entry: no lookup for any other node.
+            if !self.frames.is_empty() && self.is_html_element(n, &["iframe"]) {
+                self.frames.discard(n);
             }
             self.owners.remove(&n);
             self.focus.dropping(n);
@@ -3045,24 +3044,16 @@ impl Document {
     /// no `contentDocument` ([`Document::frame_document`], which drops the
     /// entry). What is left is an entry for an `<iframe>` that comes back
     /// before either looked: every path that puts an existing node into a
-    /// tree goes through [`place_quietly`](Self::place_quietly), which drops
-    /// the entries of the iframes it connects, walking only what it inserts,
-    /// as the script steps after it already do. So a removal costs nothing
-    /// for frames, whatever path removed the node (`removeChild`,
-    /// `innerHTML`, `textContent`, `replaceChildren`, a range's
-    /// `deleteContents`), and an insertion one step per node inserted, only
-    /// while the document has frames.
-    fn frames_inserted(&mut self, parent: usize, nodes: &[usize]) {
-        if self.frames.is_empty() || !self.is_connected(parent) {
-            return;
-        }
-        let mut stack: Vec<usize> = nodes.to_vec();
-        while let Some(n) = stack.pop() {
-            self.count_list_steps(1);
-            if self.frames.remove(&n).is_some() {
-                self.frames_started.remove(&n);
-            }
-            stack.extend(self.children(n).iter().copied());
+    /// tree goes through [`place_quietly`](Self::place_quietly), whose walk of
+    /// what it connects for the script steps (`scripts_inserted`) calls this
+    /// for each `<iframe>` it meets while the document has frames. So a
+    /// removal costs nothing for frames, whatever path removed the node
+    /// (`removeChild`, `innerHTML`, `textContent`, `replaceChildren`, a
+    /// range's `deleteContents`), and an insertion only one step per
+    /// `<iframe>` it connects (#218's review; P2-DOM-24).
+    pub(crate) fn iframe_connected(&mut self, id: usize) {
+        if !self.frames.is_empty() {
+            self.frames.discard(id);
         }
     }
 
@@ -3109,7 +3100,6 @@ impl Document {
             }
         }
         self.focus.inserting(nodes);
-        self.frames_inserted(parent, nodes);
         match before {
             Some(b) => self.inner.mutate().insert_nodes_before(b, nodes),
             None => self.inner.mutate().append_children(parent, nodes),
@@ -3429,7 +3419,7 @@ impl Document {
     /// compare times on a loaded machine.
     #[doc(hidden)]
     pub fn list_steps(&self) -> u64 {
-        self.list_steps
+        self.list_steps.saturating_add(self.frames.steps())
     }
 
     /// Checks the tree's links and the byte count; for tests. Returns what

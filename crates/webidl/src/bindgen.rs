@@ -1185,12 +1185,7 @@ impl Bound<'_, '_> {
         let quoted = js_string(name);
         let params = params.join(", ");
         let call = format!("{body}return H.{iface}_{name}({});", all.join(", "));
-        // A reserved word can name a method, not a function.
-        let f = if name == "delete" {
-            format!("{{ {quoted}({params}) {{ {call} }} }}[{quoted}]")
-        } else {
-            format!("function {name}({params}) {{ {call} }}")
-        };
+        let f = operation_function(name, &params, &call);
         let _ = writeln!(self.out.js, "{define}({id}, {quoted}, {f});");
         Ok(())
     }
@@ -1246,12 +1241,12 @@ impl Bound<'_, '_> {
                 format!("D.call({})", all.join(", "))
             }
         };
-        let _ = writeln!(
-            self.out.js,
-            "op({id}, {}, function {name}({}) {{ {body}const r = {call_expr}; return {ret}; }});",
-            js_string(name),
-            params.join(", ")
+        let f = operation_function(
+            name,
+            &params.join(", "),
+            &format!("{body}const r = {call_expr}; return {ret};"),
         );
+        let _ = writeln!(self.out.js, "op({id}, {}, {f});", js_string(name));
         Ok(())
     }
 
@@ -1906,6 +1901,18 @@ pub const DOM_NAMESPACES: &[BindInterface] = &[BindInterface {
     members: &["escape", "supports"],
 }];
 
+/// The function object of an operation (WebIDL's JavaScript binding,
+/// "Operations" and "Namespaces"): a built-in function that is not a
+/// constructor, so `new` on it throws a `TypeError` and it has no own
+/// `prototype`, unlike a `function` expression. A method of an object
+/// literal is that, with `name` the operation's identifier and `length` its
+/// parameters'. The name is a string key, so a reserved word (`delete`)
+/// names one too.
+fn operation_function(name: &str, params: &str, body: &str) -> String {
+    let quoted = js_string(name);
+    format!("{{ {quoted}({params}) {{ {body} }} }}[{quoted}]")
+}
+
 /// The JavaScript of [`DOM_NAMESPACES`]-style `namespaces`, for after
 /// [`generate_bindings`]'s: `namespace(name)` makes the object and puts it on
 /// the global, `nsOp(object, name, f)` adds an operation.
@@ -2007,12 +2014,8 @@ pub fn generate_namespaces(set: &IdlSet, namespaces: &[BindInterface]) -> Result
                     body.push_str(&call);
                 }
             }
-            let _ = writeln!(
-                js,
-                "nsOp({ns}, {}, function {name}({}) {{ {body} }});",
-                js_string(name),
-                params.join(", ")
-            );
+            let f = operation_function(name, &params.join(", "), &body);
+            let _ = writeln!(js, "nsOp({ns}, {}, {f});", js_string(name));
         }
     }
     Ok(js)
@@ -2304,6 +2307,8 @@ pub const DOM_BINDINGS: &[BindInterface] = &[
             "alinkColor",
             "bgColor",
             "readyState",
+            "hidden",
+            "visibilityState",
             "compatMode",
             "characterSet",
             "contentType",
@@ -3045,7 +3050,9 @@ mod tests {
         );
         let b = bind(&s, "A", &["y", "z"]).unwrap();
         assert!(b.js.contains(r#"attr(0, "y","#), "{}", b.js);
-        assert!(b.js.contains(r#"op(0, "z", function z(a0) {"#), "{}", b.js);
+        // A method, not a `function`: an operation is no constructor and has
+        // no own `prototype` (WebIDL, "Operations").
+        assert!(b.js.contains(r#"op(0, "z", { "z"(a0) {"#), "{}", b.js);
         assert!(!b.js.contains('x') || !b.js.contains(r#""x""#));
         assert!(
             b.rust
