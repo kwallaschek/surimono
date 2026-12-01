@@ -462,7 +462,22 @@ with a `Screen` and a `VisualViewport` of its own and its members `[Replaceable]
 of the page every size is 0, `devicePixelRatio` too, and no query matches (Chromium 153
 also returns `null` from `matchMedia` there, which WebIDL's non-nullable return
 doesn't allow). Gaps: a percentage or the page's CSS (Chromium's is the frame's
-laid-out content box).
+laid-out content box). A known difference: a frame has no realm of its own (the
+"Frames" section), so `frames[0].visualViewport instanceof VisualViewport` is true here
+and false in Chromium.
+
+Removing an `<iframe>` by any path discards its browsing context (HTML §4.8.5), and a
+frame inside it goes too: its `contentWindow` and `contentDocument` are null, a kept
+window reads 0, and the iframe inserted again gets a new window, as in Chromium 153.
+The removal itself does no frame work: a frame whose iframe isn't connected has no
+viewport and no `contentDocument` already, and `place_quietly`, the one path that
+puts existing nodes into a tree, drops the old entry of each iframe it connects,
+visiting what it inserts while the document has frames (`Document::list_steps` counts
+it; `window_size.rs` checks that a removal costs the same with 200 frames as with
+2,000). What bounds the frames a page makes is the node limit: every
+`contentDocument` read of a connected iframe makes an `about:blank` document whose
+nodes count against `max_nodes` until the render ends, a discarded one's too, so
+making frames for ever ends in `DomError::NodeLimit`.
 
 **Conflict, spec kept:** the root with no box (`display: none`) has `clientWidth` 0 by
 CSSOM View §7's first step; Chromium 153 answers the viewport.
