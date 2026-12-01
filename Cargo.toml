@@ -70,7 +70,7 @@ libc = "=0.2.191"
 html5ever = "=0.35.0"
 html-escape = "=0.2.15"
 cssparser = "=0.35.0"
-url = "=2.5.8"
+url = "=2.5.9"
 stats_alloc = "=0.1.10"
 # The encoding standard's labels and decoders (dom, the facade).
 encoding_rs = "=0.8.35"
