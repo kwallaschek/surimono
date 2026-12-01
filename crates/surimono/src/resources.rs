@@ -11,7 +11,11 @@ use std::time::{Duration, Instant};
 use html5ever::{LocalName, QualName};
 
 use crate::error::Error;
-use crate::print::{Gate, Tree};
+use crate::print::{Data, Gate, Tree};
+
+mod imports;
+
+use imports::{Inliner, is_data};
 
 /// Most loads one render may start; the rest fail without calling the loader.
 pub(crate) const MAX_LOADS: usize = 1_000;
@@ -47,10 +51,51 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// always check what it opens.
 ///
 /// A stylesheet comes out as a `<style>` holding what the function gave, so a
-/// printer needs no access to it; a `url()` or `@import` in it isn't followed.
-/// An allowed stylesheet that can't be had goes from the page, and into the
-/// report. A `<link>` off the list is left for the printer, as all are without
-/// a loader: what a printer may read is for its own configuration.
+/// printer needs no access to it, with its relative `url()`s rewritten to
+/// resolve against the page as they did against the sheet where that can be
+/// known. An allowed stylesheet that can't be had goes from the page, and into
+/// the report. A `<link>` off the list is left for the printer, as all are
+/// without a loader: what a printer may read is for its own configuration.
+///
+/// The `@import`s of a page's `<style>` and of a stylesheet that loaded are
+/// followed through the same function, allowlist, caps and report, their
+/// URLs resolved against the sheet that names them, and their sheets written
+/// in their place inside `@media`, `@supports` and `@layer` blocks that keep
+/// their conditions, as a browser applies them. An import that fails to load
+/// applies nothing (its layer still counts). Where that can't be written so
+/// that a browser prints it as it prints the page (an import the allowlist
+/// refuses, a cycle, more than 8 deep or 256 in a page, more than 8 MiB of
+/// imported and `data:` sheets written into a page, a sheet that isn't
+/// UTF-8, isn't ASCII and would be read as another encoding than UTF-8 or in
+/// a page that doesn't declare UTF-8, declares a `@namespace`, a relative URL
+/// in a custom property, and the other forms listed in the crate's source),
+/// the sheet keeps its `@import`s as written, all of them, and a printer
+/// that prints the page fetches them as a browser would: what it may fetch is
+/// its own configuration, as for a `<link>`. A `data:` stylesheet, in a
+/// `<link>` or an `@import`, is decoded without the function (`text/css`
+/// only), also with no loader when the output is printer-safe. Imports and
+/// `data:` sheets are followed only in the time the page has left once it is
+/// finished without them: past the deadline it is that page, and the report
+/// says so with [`ResourceFailureReason::PageTimeLimit`].
+///
+/// The function gives bytes only: it can't say what a server would have sent
+/// with them, a content type or a charset. So every sheet it gives is taken
+/// as CSS, where a browser applies one a server sends as, say, `text/plain`
+/// only in a quirks-mode page and only from the page's own origin (Chromium:
+/// nothing in a standards-mode page or from another origin); and a sheet
+/// is read as UTF-8, its `@charset` or the encoding of the sheet or page that
+/// brought it, where a server's charset would come first. Give from it only
+/// what the server would send as `text/css` with no other charset, or a
+/// browser may print the page differently.
+///
+/// Every byte of CSS in the page costs the printer-safe pass and its checks
+/// about 60 bytes of memory while they run (measured: 4 MiB of CSS, about 280
+/// MB at its peak; 8 MiB of imports, about 500 MB), outside
+/// [`Limits::memory_bytes`](crate::Limits::memory_bytes), which bounds what
+/// the function gives and the page's scripts. Following imports adds at most
+/// the 8 MiB above to a page, and that is per render: renders that run at
+/// once each take their own (measured in the gem with a pool of 4: one such
+/// render 501 MB, two at once 863 MB).
 ///
 /// Scripts load one at a time, in document order, on the render's worker
 /// thread and before any script runs, so what they do can't depend on which
@@ -71,10 +116,14 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// real time from the first, and holds at most
 /// [`Limits::memory_bytes`](crate::Limits::memory_bytes) of source, each use of
 /// a repeated URL counted; past a cap the rest fail in the report and the page
-/// goes on without them. The time cap is looked at between loads, so the
-/// function must bound its own wait for a single resource. Stylesheets also
-/// fall under the time limit for everything after the scripts: past it the
-/// render fails with [`Error::PageTimeLimit`](crate::Error::PageTimeLimit).
+/// goes on without them. The time cap, the page's time limit and a cancel
+/// are looked at before each load, never during one, so the function must
+/// bound its own wait for a single resource: past the limit a render waits
+/// for the one load in hand, however long it takes. Stylesheets also fall
+/// under the time limit for everything after the scripts: past it while
+/// links load, the render fails with
+/// [`Error::PageTimeLimit`](crate::Error::PageTimeLimit), and while imports
+/// load, the page is finished without them (see above).
 ///
 /// ```
 /// use surimono::{Options, Renderer, ResourceLoader};
@@ -275,6 +324,17 @@ pub enum ResourceFailureReason {
     /// surimono doesn't load images: a page's `load` and `error` events never
     /// fire for one, and `src` stays for the PDF engine to load.
     NotLoaded,
+    /// The page's time limit came before the style sheet could be written
+    /// into the page: an `@import` or a `data:` sheet left as written, or a
+    /// large linked sheet's relative URLs, the page finished as it would be
+    /// without them.
+    PageTimeLimit,
+    /// The stylesheet loaded, but its relative URLs couldn't be rewritten to
+    /// resolve as they did against it: more of them needed a checked rewrite
+    /// than one page may ask for (4,096), or the sheet is past what one page
+    /// may have rewritten (8 MiB). It is written in with its URLs as written,
+    /// so they resolve against the page, not the sheet.
+    UrlsNotRebased,
 }
 
 impl fmt::Display for ResourceFailureReason {
@@ -288,6 +348,12 @@ impl fmt::Display for ResourceFailureReason {
             Self::OutOfTime => f.write_str("the render's 10 seconds of loading were used up"),
             Self::TooLarge => f.write_str("the render's resources would pass the memory limit"),
             Self::NotLoaded => f.write_str("images aren't loaded during a render"),
+            Self::PageTimeLimit => f.write_str(
+                "the page's time limit came before its imports or rewritten URLs were written in",
+            ),
+            Self::UrlsNotRebased => f.write_str(
+                "its relative URLs were too many or the sheet too large to rewrite: they are as written, so they resolve against the page",
+            ),
         }
     }
 }
@@ -376,6 +442,26 @@ impl<'a> Fetcher<'a> {
 
     /// The text at `url`, or `None` with a failure recorded under `kind`.
     pub(crate) fn text(&mut self, kind: ResourceKind, url: &str) -> Option<String> {
+        self.take(kind, url).ok()
+    }
+
+    /// The style sheet at `url`, or why not, with the failure recorded.
+    pub(crate) fn sheet(&mut self, url: &str) -> Result<String, ResourceFailureReason> {
+        self.take(ResourceKind::Stylesheet, url)
+    }
+
+    /// Takes `bytes` from what this render's resources may hold, if they fit.
+    pub(crate) fn charge(&mut self, bytes: usize) -> bool {
+        match self.room.checked_sub(bytes) {
+            Some(left) => {
+                self.room = left;
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn take(&mut self, kind: ResourceKind, url: &str) -> Result<String, ResourceFailureReason> {
         let result = match self.loaded.get(url) {
             Some(known) => known.clone(),
             None => {
@@ -393,13 +479,10 @@ impl<'a> Fetcher<'a> {
                 .ok_or(ResourceFailureReason::TooLarge)?;
             Ok(source.as_ref().to_owned())
         });
-        match result {
-            Ok(source) => Some(source),
-            Err(reason) => {
-                self.failures.add(kind, url, reason);
-                None
-            }
+        if let Err(reason) = &result {
+            self.failures.add(kind, url, reason.clone());
         }
+        result
     }
 
     fn load(&mut self, url: &str) -> Result<Arc<str>, ResourceFailureReason> {
@@ -428,43 +511,304 @@ impl<'a> Fetcher<'a> {
     }
 }
 
-/// Replaces each `<link rel="stylesheet">` in `tree`, the page as a printer
-/// reads it, with a `<style>` holding what `fetcher` gave for it, or removes
-/// it, in tree order. Links a page's scripts added count. Links off the
-/// allowlist stay.
-pub(crate) fn inline_stylesheets(
-    tree: &mut Tree,
+/// Most URLs of a page's linked sheets rebased by the checked path
+/// ([`imports`]'s `rebase_checked`, about 4 µs each with its check against
+/// the URL parser) before the page is finished: about 16 ms. Plain
+/// references take the cheap path and don't count. Past it a sheet's URLs
+/// stay as written, as before links' URLs were rebased, and the report says
+/// so: rebasing is never the reason a page that rendered fails.
+const MAX_CHECKED_URLS: usize = 4_096;
+/// Most bytes of linked sheets whose URLs the first pass rebases, and most
+/// URLs it rebases by the checked path (about 4 ms): a page's first pass
+/// stays within a few percent of what it took before links were rebased
+/// (reading 1 MiB of CSS takes about 8 ms). The rest are the second pass's.
+const MAX_EARLY_BYTES: usize = 1 << 20;
+const MAX_EARLY_CHECKED_URLS: usize = 1_024;
+
+/// What a page's style sheets become, worked out on the printer's tree before
+/// it changes: its `<link>`s as before imports were followed
+/// ([`plan_links`]), then its imports ([`plan_imports`]).
+#[derive(Debug, Default)]
+pub(crate) struct Sheets {
+    /// Each `<link>` that becomes a `<style>` holding this text, or (`None`)
+    /// goes from the page.
+    links: Vec<(usize, Option<String>)>,
+    /// Each loaded link's text as loaded, for the second pass: those that
+    /// may hold an import, and those whose URLs it rebases.
+    loaded: Vec<Loaded>,
+}
+
+/// A link's sheet as loaded, kept for the second pass.
+#[derive(Debug)]
+struct Loaded {
+    id: usize,
+    href: String,
+    css: String,
+    /// Its URLs weren't rebased in the first pass: they are the second's.
+    deferred: bool,
+}
+
+/// What a page's imports and `data:` sheets add to [`Sheets`].
+#[derive(Debug, Default)]
+pub(crate) struct Imports {
+    /// Each `<style>` (a page's, or one a link becomes) whose `@import`s are
+    /// written in: its whole new text.
+    styles: Vec<(usize, String)>,
+    /// Each `<link>` to a `data:` sheet that becomes a `<style>` holding
+    /// this text.
+    data: Vec<(usize, String)>,
+}
+
+impl Imports {
+    /// Whether anything is written in.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.styles.is_empty() && self.data.is_empty()
+    }
+
+    /// The `<style>` elements whose text the imports change.
+    pub(crate) fn ids(&self) -> Vec<usize> {
+        self.styles
+            .iter()
+            .chain(&self.data)
+            .map(|(id, _)| *id)
+            .collect()
+    }
+}
+
+impl Sheets {
+    /// Whether the page or a sheet a link loaded may hold an `@import` or a
+    /// `data:` sheet, by their bytes in any case: a page with neither is
+    /// done without another parse. (`@\69mport` isn't seen, and stays as
+    /// written.)
+    pub(crate) fn may_import(&self, html: &str) -> bool {
+        // At each `@` and `:`: one pass, a compare only there.
+        let has = |text: &str, data: bool| {
+            let b = text.as_bytes();
+            b.iter().enumerate().any(|(i, &c)| match c {
+                b'@' => b
+                    .get(i + 1..i + 7)
+                    .is_some_and(|w| w.eq_ignore_ascii_case(b"import")),
+                b':' if data => i >= 4 && b[i - 4..i].eq_ignore_ascii_case(b"data"),
+                _ => false,
+            })
+        };
+        has(html, true) || self.loaded.iter().any(|l| l.deferred || has(&l.css, false))
+    }
+
+    /// Writes the plan into `tree`, the same parse it was made on, with
+    /// `imports` if given.
+    pub(crate) fn apply(&self, tree: &mut Tree, imports: Option<&Imports>) {
+        let to_style = |tree: &mut Tree, id: usize| {
+            if let Some(element) = tree.element_mut(id) {
+                element.name =
+                    QualName::new(None, element.name.ns.clone(), LocalName::from("style"));
+                element.attrs.retain(|a| a.name.local.as_ref() == "media");
+            }
+        };
+        for (id, css) in &self.links {
+            let Some(css) = css else {
+                tree.detach(*id);
+                continue;
+            };
+            to_style(tree, *id);
+            // As before imports were followed: text can't end the element it
+            // goes into; `\/` is `/` in CSS.
+            tree.set_text(*id, css.replace("</", "<\\/"));
+        }
+        let Some(imports) = imports else {
+            return;
+        };
+        for (id, css) in &imports.data {
+            to_style(tree, *id);
+            // Its `</`s were escaped where that means the same, or it
+            // wasn't planned ([`imports`]).
+            tree.set_text(*id, css.clone());
+        }
+        let links: Vec<usize> = self.loaded.iter().map(|l| l.id).collect();
+        for (id, css) in &imports.styles {
+            if links.contains(id) {
+                // A link's own text as above; what its imports brought has no
+                // `</` left to change.
+                tree.set_text(*id, css.replace("</", "<\\/"));
+            } else {
+                tree.set_text(*id, css.clone());
+            }
+        }
+    }
+}
+
+/// What each `<link rel="stylesheet">` in `tree`, the page as a printer reads
+/// it, becomes, as before imports were followed: a `<style>` holding what
+/// `fetcher` gave for it, in tree order, or nothing when it can't be had.
+/// Links a page's scripts added count. Links off the allowlist and `data:`
+/// links stay. A sheet's relative URLs are rewritten to resolve against the
+/// page as they did against it, where that can be known.
+pub(crate) fn plan_links(
+    tree: &Tree,
     fetcher: &mut Fetcher<'_>,
     gate: &Gate<'_>,
-) -> Result<(), Error> {
-    for id in tree.elements_named("link") {
+) -> Result<Sheets, Error> {
+    let mut sheets = Sheets::default();
+    let mut inliner = Inliner::new(fetcher, gate, true, None).cap_checked(MAX_EARLY_CHECKED_URLS);
+    let mut walked = 0usize;
+    for (id, href) in stylesheet_links(tree) {
         gate.check()?;
-        let Some(link) = tree.element(id) else {
-            continue;
-        };
-        let is_sheet = link.attr("rel").is_some_and(|rel| {
-            rel.split_ascii_whitespace()
-                .any(|t| t.eq_ignore_ascii_case("stylesheet"))
-        });
-        let Some(href) = link.attr("href").filter(|_| is_sheet) else {
-            continue;
-        };
-        if !fetcher.allows(href) {
+        if is_data(href) || !inliner.fetcher().allows(href) {
             continue;
         }
-        let href = href.to_owned();
-        let Some(css) = fetcher.text(ResourceKind::Stylesheet, &href) else {
-            tree.detach(id);
+        let Some(css) = inliner.fetcher().text(ResourceKind::Stylesheet, href) else {
+            sheets.links.push((id, None));
             continue;
         };
-        if let Some(element) = tree.element_mut(id) {
-            element.name = QualName::new(None, element.name.ns.clone(), LocalName::from("style"));
-            element.attrs.retain(|a| a.name.local.as_ref() == "media");
+        // Within the first pass's budget, its URLs are rebased here; past it,
+        // in the second pass, which a time-out leaves out.
+        let early = walked.saturating_add(css.len()) <= MAX_EARLY_BYTES;
+        let rebased = if early {
+            walked += css.len();
+            inliner.rebased(&css, href)?
+        } else {
+            None
+        };
+        let deferred = !early || inliner.too_many();
+        if deferred || css.contains('@') {
+            sheets.loaded.push(Loaded {
+                id,
+                href: href.to_owned(),
+                css: css.clone(),
+                deferred,
+            });
         }
-        // Text can't end the element it goes into; `\/` is `/` in CSS.
-        tree.set_text(id, css.replace("</", "<\\/"));
+        sheets.links.push((id, Some(rebased.unwrap_or(css))));
     }
-    Ok(())
+    Ok(sheets)
+}
+
+/// The imports of the page's sheets written in where they can be
+/// ([`imports`]): each `<link>` to a `data:` sheet that can be written in,
+/// then each HTML `<style>` outside a `<template>`, a page's or one a link of
+/// `sheets` becomes, with its `@import`s written in. `doc` is the encoding
+/// the page declares. `first_url` gets the URL of the first import or
+/// `data:` sheet met, also when it fails.
+pub(crate) fn plan_imports(
+    tree: &Tree,
+    sheets: &Sheets,
+    fetcher: &mut Fetcher<'_>,
+    gate: &Gate<'_>,
+    loads: bool,
+    doc: Option<&'static encoding_rs::Encoding>,
+    first_url: &mut Option<String>,
+) -> Result<Imports, Error> {
+    let mut imports = Imports::default();
+    let mut inliner = Inliner::new(fetcher, gate, loads, doc).cap_checked(MAX_CHECKED_URLS);
+    let result = (|| -> Result<(), Error> {
+        for (id, href) in stylesheet_links(tree) {
+            gate.check()?;
+            if !is_data(href) {
+                continue;
+            }
+            if let Some(css) = inliner.data_link(href)? {
+                imports.data.push((id, not_empty(css)));
+            }
+        }
+        for link in &sheets.loaded {
+            gate.check()?;
+            let (id, href, css) = (link.id, link.href.as_str(), link.css.as_str());
+            let rebased = if link.deferred {
+                inliner.met(href);
+                // Its text is rewritten here: it counts as written.
+                if inliner.write(css.len()) {
+                    inliner.rebased(css, href)?
+                } else {
+                    inliner.fetcher().failures.add(
+                        ResourceKind::Stylesheet,
+                        href,
+                        ResourceFailureReason::UrlsNotRebased,
+                    );
+                    continue;
+                }
+            } else {
+                inliner.rebased(css, href)?
+            };
+            if inliner.too_many() {
+                inliner.fetcher().failures.add(
+                    ResourceKind::Stylesheet,
+                    href,
+                    ResourceFailureReason::UrlsNotRebased,
+                );
+            }
+            let full = match css.contains('@') {
+                true => inliner.sheet(css, Some(href))?,
+                false => None,
+            };
+            let Some(text) = full.or(rebased) else {
+                continue;
+            };
+            let first = sheets.links.iter().find(|(l, _)| *l == id);
+            if first.and_then(|(_, t)| t.as_deref()) != Some(text.as_str()) {
+                imports.styles.push((id, not_empty(text)));
+            }
+        }
+        for id in tree.elements_named("style") {
+            gate.check()?;
+            if !tree.element(id).is_some_and(|e| e.is_html("style")) || in_template(tree, id) {
+                continue;
+            }
+            let mut css = String::new();
+            let mut text_only = true;
+            for &child in &tree.nodes[id].children {
+                match &tree.nodes[child].data {
+                    Data::Text(t) => css.push_str(t),
+                    _ => text_only = false,
+                }
+            }
+            if !text_only || !css.contains('@') {
+                continue;
+            }
+            if let Some(full) = inliner.sheet(&css, None)?.filter(|f| *f != css) {
+                imports.styles.push((id, not_empty(full)));
+            }
+        }
+        Ok(())
+    })();
+    *first_url = inliner.first_url().map(str::to_owned);
+    result.map(|()| imports)
+}
+
+/// Each `<link rel="stylesheet">` with an `href`, in tree order.
+fn stylesheet_links(tree: &Tree) -> Vec<(usize, &str)> {
+    tree.elements_named("link")
+        .into_iter()
+        .filter_map(|id| {
+            let link = tree.element(id)?;
+            let is_sheet = link.attr("rel").is_some_and(|rel| {
+                rel.split_ascii_whitespace()
+                    .any(|t| t.eq_ignore_ascii_case("stylesheet"))
+            });
+            Some((id, link.attr("href").filter(|_| is_sheet)?))
+        })
+        .collect()
+}
+
+/// `css`, or a comment if it is empty: a `<style>` with an `@import` that
+/// applied nothing still has text, so `:empty` says what it said.
+fn not_empty(css: String) -> String {
+    if css.is_empty() {
+        "/**/".to_owned()
+    } else {
+        css
+    }
+}
+
+/// Whether `id` is inside an HTML `<template>`, where no sheet applies.
+fn in_template(tree: &Tree, id: usize) -> bool {
+    let mut at = tree.nodes[id].parent;
+    while let Some(n) = at {
+        if tree.element(n).is_some_and(|e| e.is_html("template")) {
+            return true;
+        }
+        at = tree.nodes[n].parent;
+    }
+    false
 }
 
 #[cfg(test)]
@@ -645,6 +989,37 @@ mod tests {
         assert_eq!(f.failures.count, 1000);
         assert_eq!(f.failures.kept.len(), MAX_KEPT_FAILURES);
         assert!(f.failures.kept[0].url.len() <= MAX_KEPT_BYTES);
+    }
+
+    #[test]
+    fn a_page_with_no_import_or_data_sheet_is_seen_by_its_bytes() {
+        let none = Sheets::default();
+        for html in [
+            "<style>@IMPORT 'a.css'</style>",
+            "<link href=DATA:text/css,x>",
+            "<style>@import url(a.css)",
+        ] {
+            assert!(none.may_import(html), "{html}");
+        }
+        for html in [
+            "",
+            "<style>@media print{}</style>",
+            "data",
+            "@impor",
+            "dat:",
+        ] {
+            assert!(!none.may_import(html), "{html}");
+        }
+        let link = Sheets {
+            loaded: vec![Loaded {
+                id: 1,
+                href: "a.css".into(),
+                css: "@Import 'b.css';".into(),
+                deferred: false,
+            }],
+            ..Sheets::default()
+        };
+        assert!(link.may_import(""));
     }
 
     #[test]

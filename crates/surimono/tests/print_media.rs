@@ -42,14 +42,15 @@ const PAGES: &[&str] = &[
 /// the others something besides the media type stays: `features` asks the
 /// printer about the page (fulgur's width is its page area, 680 px, where
 /// Chromium's is the paper, 816 px; it answers `color`, `hover`,
-/// `orientation` and `resolution` otherwise), `report` prints a
-/// `content: attr()` differently, and `import-media` imports from `data:`
-/// URLs, which neither printer loads, and an `@import` is CSS that wasn't
-/// read, so nothing is resolved there. `nesting` is back since Q-PKG-08: a
+/// `orientation` and `resolution` otherwise), and `report` prints a
+/// `content: attr()` differently. `import-media`, whose `@import`s name
+/// `data:` URLs, is exact since Q-PKG-07: they are written into the page, so
+/// its media is resolved (neither printer loads them). `nesting` is back since Q-PKG-08: a
 /// rule nested in a style rule is matched by its last compound, and a
 /// keyframe with no animation anywhere matches nothing, so its one
 /// `display: block` in `@keyframes` no longer may show a `<style>`.
 const EXACT_ON_FULGUR: &[&str] = &[
+    "import-media",
     "invalid",
     "layers",
     "link-media",

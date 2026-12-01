@@ -1623,3 +1623,292 @@ fn a_cancel_ends_a_page_at_its_next_load() {
     assert!(matches!(out, Err(Error::Cancelled)), "{out:?}");
     assert_eq!(calls, 1);
 }
+
+/// Q-PKG-07: an `@import` loads through the loader, resolved against the
+/// sheet that names it, and is written in with its conditions, so the print
+/// media of what it brings is resolved too.
+#[test]
+fn imports_are_written_in_with_their_conditions() {
+    let loader = ResourceLoader::new(["css/"], |url: &str| match url {
+        "css/main.css" => {
+            Ok(b"@import 'parts/p.css' layer(p); .m{background:url(img/m.png)}".to_vec())
+        }
+        "css/parts/p.css" => {
+            Ok(b"@import '../q.css' print; @media print{.p{color:green}}".to_vec())
+        }
+        "css/q.css" => Ok(b".q{color:green}".to_vec()),
+        _ => Err("no such file".to_owned()),
+    });
+    let r = renderer(options().resource_loader(loader));
+    let out = page(
+        &r,
+        "<!doctype html><title>t</title><link rel=stylesheet href=css/main.css><p class=p>x",
+    );
+    assert!(
+        out.html.contains(
+            "<style>@layer p{@media all{.q{color:green}\n} @media all{.p{color:green}}\n} .m{background:url(\"css/img/m.png\")}</style>"
+        ),
+        "{}",
+        out.html
+    );
+    assert_eq!(out.report.failed_count, 0);
+    // Plain output gets the sheets too, with its media as written.
+    let plain = renderer(
+        options()
+            .printer_safe(false)
+            .resource_loader(ResourceLoader::from_map([("a.css", b".a{}".to_vec())])),
+    );
+    let out = page(&plain, "<style>@import 'a.css' print;</style>");
+    assert!(
+        out.html.contains("<style>@media print{.a{}\n}</style>"),
+        "{}",
+        out.html
+    );
+}
+
+#[test]
+fn a_data_sheet_needs_no_loader_when_the_output_is_printer_safe() {
+    let html = "<!doctype html><title>t</title><link rel=stylesheet href=\"data:text/css,@media%20print%7B.a%7Bcolor:green%7D%7D\"><style>@import url('data:text/css;base64,LmJ7fQ==') screen;</style>";
+    let out = page(&renderer(options()), html);
+    assert!(
+        out.html
+            .contains("<style>@media all{.a{color:green}}</style>"),
+        "{}",
+        out.html
+    );
+    assert!(
+        out.html.contains("<style>@media not all{.b{}\n}</style>"),
+        "{}",
+        out.html
+    );
+    // The plain output with no loader is the DOM.
+    let out = page(&renderer(options().printer_safe(false)), html);
+    assert!(
+        out.html.contains("<link rel=\"stylesheet\""),
+        "{}",
+        out.html
+    );
+    assert!(out.html.contains("@import url('data:"), "{}", out.html);
+}
+
+#[test]
+fn imports_stay_where_the_css_may_show_their_style() {
+    let loader = ResourceLoader::from_map([(
+        "a.css",
+        b"head, style { display: block } @media print { .a { color: green } }".to_vec(),
+    )]);
+    let r = renderer(options().resource_loader(loader));
+    let out = page(
+        &r,
+        "<!doctype html><title>t</title><style>@import 'a.css';</style>",
+    );
+    assert!(
+        out.html.contains("<style>@import 'a.css';</style>"),
+        "{}",
+        out.html
+    );
+}
+
+#[test]
+fn imports_past_the_bounds_leave_the_page_as_it_was() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    let loader = ResourceLoader::new(["x/"], move |url: &str| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        Ok(format!("@import '{url}?';").into_bytes())
+    });
+    let r = renderer(options().resource_loader(loader));
+    let html = format!(
+        "<!doctype html><title>t</title><style>{}</style><style>@import 'x/a.css';</style>",
+        "@import 'x/b.css';".repeat(100_000)
+    );
+    let out = page(&r, &html);
+    assert_eq!(out.html.matches("@import 'x/b.css';").count(), 100_000);
+    assert!(
+        out.html.contains("<style>@import 'x/a.css';</style>"),
+        "{}",
+        &out.html[out.html.len() - 200..]
+    );
+    // Each chain stops 8 deep (each sheet imports a new URL under it), and
+    // the first sheet that can't be written in ends its `<style>`'s tries.
+    assert_eq!(calls.load(Ordering::Relaxed), 2 * 8);
+}
+
+/// Review of #217, B5: the imports get only the time the page has left once
+/// it is finished as it was before they were followed. Out of time, the page
+/// is that, and the report says why its import stayed.
+#[test]
+fn imports_out_of_time_leave_the_page_as_it_was() {
+    let time = Duration::from_secs(1) * time_scale();
+    let loader = ResourceLoader::new(["x/"], move |url: &str| {
+        if url == "x/slow.css" {
+            std::thread::sleep(time + Duration::from_millis(500));
+        }
+        Ok(b".a{color:green}".to_vec())
+    });
+    let r = renderer(options().resource_loader(loader).limits(Limits {
+        time,
+        ..Limits::default()
+    }));
+    let out = page(
+        &r,
+        "<!doctype html><title>t</title><link rel=stylesheet href=x/fast.css><style>@import 'x/slow.css' print;</style><p class=a>x",
+    );
+    assert!(
+        out.html
+            .contains("<style>.a{color:green}</style><style>@import 'x/slow.css' print;</style>"),
+        "{}",
+        out.html
+    );
+    assert_eq!(out.report.failed_count, 1, "{:?}", out.report.failed);
+    assert_eq!(out.report.failed[0].url, "x/slow.css");
+    assert_eq!(out.report.failed[0].kind, ResourceKind::Stylesheet);
+    assert_eq!(
+        out.report.failed[0].reason,
+        ResourceFailureReason::PageTimeLimit
+    );
+}
+
+/// Review of #217, B2: a page's own `<style>` text means what it meant.
+/// `\</x` is an identifier `<` then `/x`; `\<\/x` would be one identifier.
+#[test]
+fn a_pages_own_style_text_is_never_escaped() {
+    let r = renderer(options().resource_loader(ResourceLoader::from_map([(
+        "a.css",
+        b".a::after{content:'</p>'}".to_vec(),
+    )])));
+    for (style, kept) in [
+        (
+            "@import \"data:text/css,\";p:not(\\</x){color:#c00}",
+            "@import \"data:text/css,\";p:not(\\</x){color:#c00}",
+        ),
+        (
+            "@import 'a.css';p:not(\\</x){color:#c00}",
+            "@import 'a.css';p:not(\\</x){color:#c00}",
+        ),
+        (
+            "@import 'a.css';.b::after{content:'</b>'}",
+            ".a::after{content:'<\\/p>'}\n.b::after{content:'</b>'}",
+        ),
+    ] {
+        let out = page(
+            &r,
+            &format!(
+                "<!doctype html><meta charset=utf-8><title>t</title><style>{style}</style><p>a"
+            ),
+        );
+        assert!(
+            out.html.contains(&format!("<style>{kept}</style>")),
+            "{style}: {}",
+            out.html
+        );
+    }
+}
+
+/// Review of #217, B7: a slow loader's imports stop at the page's time limit,
+/// as its links do: the page is what it is without them, at the limit plus
+/// the load in hand.
+#[test]
+fn slow_import_loads_stop_at_the_time_limit() {
+    let time = Duration::from_secs(1) * time_scale();
+    let each = Duration::from_millis(30);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    let loader = ResourceLoader::new(["x/"], move |_: &str| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        std::thread::sleep(each);
+        Ok(b".a{color:red}".to_vec())
+    });
+    let r = renderer(options().resource_loader(loader).limits(Limits {
+        time,
+        ..Limits::default()
+    }));
+    let imports: String = (0..200).map(|i| format!("@import 'x/{i}.css';")).collect();
+    let started = Instant::now();
+    let out = page(
+        &r,
+        &format!("<!doctype html><title>t</title><style>{imports}</style><p>x"),
+    );
+    let took = started.elapsed();
+    assert!(out.html.contains(&imports), "the imports stay as written");
+    assert_eq!(
+        out.report.failed[0].reason,
+        ResourceFailureReason::PageTimeLimit
+    );
+    let most = (time.as_millis() / each.as_millis()) as usize + 1;
+    assert!(calls.load(Ordering::Relaxed) <= most, "{calls:?} loads");
+    assert!(
+        took < time + each + Duration::from_secs(1) * time_scale(),
+        "{took:?}"
+    );
+}
+
+/// Review of #217: a linked sheet's plain relative URLs are rebased on the
+/// cheap path; one whose URLs all need the checked path past the page's cap
+/// stays as before links were rebased, and the report says so.
+#[test]
+fn a_linked_sheet_with_too_many_checked_urls_stays_as_written() {
+    let plain: String = (0..20_000)
+        .map(|i| format!(".p{i}{{background:url(img/p{i}.png)}}"))
+        .collect();
+    let dotted: String = (0..5_000)
+        .map(|i| format!(".d{i}{{background:url(./img/d{i}.png)}}"))
+        .collect();
+    let r = renderer(options().resource_loader(ResourceLoader::from_map([
+        ("css/plain.css", plain.into_bytes()),
+        ("css/dotted.css", dotted.clone().into_bytes()),
+    ])));
+    let out = page(
+        &r,
+        "<!doctype html><title>t</title><link rel=stylesheet href=css/plain.css><link rel=stylesheet href=css/dotted.css><p>x",
+    );
+    assert!(
+        out.html
+            .contains(".p19999{background:url(\"css/img/p19999.png\")}")
+    );
+    assert!(out.html.contains(&dotted), "the dotted sheet as written");
+    assert_eq!(out.report.failed_count, 1, "{:?}", out.report.failed);
+    assert_eq!(out.report.failed[0].url, "css/dotted.css");
+    assert_eq!(
+        out.report.failed[0].reason,
+        ResourceFailureReason::UrlsNotRebased
+    );
+}
+
+/// Review of #217: a linked sheet past the first pass's budget (1 MiB) is
+/// rebased in the second pass, in the time the page has left; out of time,
+/// the page is what it was before links' URLs were rebased, and the report
+/// says so.
+#[test]
+fn a_large_linked_sheets_urls_are_rebased_in_the_time_left() {
+    let big: String = (0..60_000)
+        .map(|i| format!(".p{i}{{background:url(img/p{i}.png)}}"))
+        .collect();
+    assert!(big.len() > 1 << 20);
+    let loader = || ResourceLoader::from_map([("css/big.css", big.clone().into_bytes())]);
+    let html = "<!doctype html><title>t</title><link rel=stylesheet href=css/big.css><p>x";
+    let out = page(&renderer(options().resource_loader(loader())), html);
+    assert!(
+        out.html
+            .contains(".p59999{background:url(\"css/img/p59999.png\")}")
+    );
+    assert_eq!(out.report.failed_count, 0, "{:?}", out.report.failed);
+    // With a deadline the first pass may only just meet, the page is
+    // either rebased or reported as out of time, never both or neither
+    // (and where even the first pass misses it, it fails as before).
+    let quick = renderer(options().resource_loader(loader()).limits(Limits {
+        time: Duration::from_millis(150) * time_scale(),
+        ..Limits::default()
+    }));
+    if let Ok(out) = quick.render_page(html) {
+        let rebased = out.html.contains("url(\"css/img/p59999.png\")");
+        let reported =
+            out.report.failed.iter().any(|f| {
+                f.reason == ResourceFailureReason::PageTimeLimit && f.url == "css/big.css"
+            });
+        assert!(
+            rebased != reported,
+            "rebased {rebased}, reported {reported}"
+        );
+    }
+}
