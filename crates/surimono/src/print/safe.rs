@@ -48,7 +48,10 @@
 //!    linked style sheet, no `@import`, no at-rule the reader doesn't know
 //!    (one that could write declarations into a rule), nothing nested deeper
 //!    than a printer may be given. A [`ResourceLoader`](crate::ResourceLoader)
-//!    brings linked sheets into the page. For print media alone, CSS Chrome
+//!    brings linked sheets into the page, and the sheets `@import`s name
+//!    where they can be written in neutrally (`resources/imports.rs`; an
+//!    `@import` left as written is CSS that wasn't read), and a `data:`
+//!    sheet is written in with no loader. For print media alone, CSS Chrome
 //!    never applies in print counts as read (assumption 19).
 //! 4. **The page is in standards mode**, for border colours and newlines:
 //!    what they were measured in. (Sizes were measured in quirks mode too.)
@@ -2239,6 +2242,67 @@ fn ideographic(tree: &Tree, work: &mut Work<'_>) -> Result<bool, Stop> {
         if let Data::Text(t) = &node.data {
             work.step(1 + t.len() as u64 / 64)?;
             if t.chars().any(wide) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Whether a rule or `style` attribute of the page may show one of `styles`
+/// (`<style>` elements) when Chrome prints it, so that a change to their text
+/// may be seen: assumption 21's test, with every sheet of the page read.
+/// `true` too wherever that can't be told: a page whose tree or scripts fail
+/// assumptions 1 and 2, CSS that wasn't read to its end or holds an at-rule
+/// the reader doesn't know, a `<link>` Chrome may apply in print, or past the
+/// pass's step budget. `tree` has passed the printer's screen.
+pub(super) fn may_show(tree: &Tree, styles: &[usize], gate: &Gate<'_>) -> Result<bool, Error> {
+    let mut work = Work { steps: 0, gate };
+    match may_show_within(tree, styles, &mut work) {
+        Ok(shows) => Ok(shows),
+        Err(Stop::Budget) => Ok(true),
+        Err(Stop::Gate(e)) => Err(e),
+    }
+}
+
+fn may_show_within(tree: &Tree, styles: &[usize], work: &mut Work<'_>) -> Result<bool, Stop> {
+    let Some(facts) = facts(tree, work)? else {
+        return Ok(true);
+    };
+    let mut rules = Rules::default();
+    let mut read = 0;
+    for &id in &facts.styles {
+        let css = own_text(tree, id);
+        work.step(1 + css.len() as u64 / 64)?;
+        rules.read_sheet(id, css, work.gate).map_err(Stop::Gate)?;
+        work.step((rules.tokens() - read) as u64)?;
+        read = rules.tokens();
+    }
+    for &id in &facts.styled {
+        let Some(e) = tree.element(id) else {
+            continue;
+        };
+        for a in e.attrs.iter().filter(|a| a.name.local.as_ref() == "style") {
+            rules
+                .read_attribute(id, a.value.to_string(), work.gate)
+                .map_err(Stop::Gate)?;
+            work.step(1 + (rules.tokens() - read) as u64)?;
+            read = rules.tokens();
+        }
+    }
+    rules.settle();
+    if rules.unread || rules.flags.unknown_at_rule || facts.printed_links {
+        return Ok(true);
+    }
+    let sheet = sheet(&rules, work)?;
+    for &id in styles {
+        let Some(element) = tree.element(id) else {
+            continue;
+        };
+        for display in sheet.display.iter().filter(|d| d.shows) {
+            let rule = &rules.rules[display.rule];
+            work.step(rule.cost(element))?;
+            if rule.may_match(id, element) {
                 return Ok(true);
             }
         }

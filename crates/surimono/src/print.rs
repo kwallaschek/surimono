@@ -83,11 +83,11 @@ use url::Url;
 
 use crate::error::Error;
 use crate::prepass::is_island_type;
-use crate::resources::{Fetcher, inline_stylesheets};
+use crate::resources::{Fetcher, plan_stylesheets};
 use chains::References;
-pub(crate) use tree::Tree;
 use tree::TreeLimits;
 pub(crate) use tree::too_long;
+pub(crate) use tree::{Data, Tree};
 
 /// Most times the output is parsed and screened again. Each level of markup
 /// that only a reparse uncovers takes one; real pages take two passes.
@@ -114,7 +114,7 @@ const MAX_CELLS: usize = 4_096;
 /// Most words in strings of grid and custom properties in a page.
 const MAX_PAGE_CELLS: usize = 65_536;
 /// Deepest nesting of brackets, as `crates/dom` has for an attribute.
-const MAX_NESTING: usize = 32;
+pub(crate) const MAX_NESTING: usize = 32;
 /// Most bytes in one `style` attribute, as `crates/dom` has.
 const MAX_ATTRIBUTE_BYTES: usize = 8 << 20;
 /// Most tokens in one `style` attribute, as `crates/dom` has.
@@ -559,8 +559,15 @@ pub(crate) struct Finish {
 }
 
 /// A serialized page as a printer may have it; see the module docs. With a
-/// loader, `<link>`s become `<style>`s first, on the printer's tree, so what
-/// they load meets every screen.
+/// fetcher, `<link>`s become `<style>`s and `@import`s are written in first,
+/// on the printer's tree, so what they load meets every screen
+/// ([`plan_stylesheets`]). The page is first finished without its imports,
+/// as it would be if it had none; then with them, in the time left. The
+/// imports stay as written if what they brought takes the page over a limit
+/// here or past the deadline, or if the page's CSS may show a `<style>` whose
+/// text they changed ([`safe::may_show`]: Chrome would print the new text):
+/// an import is an improvement, never the reason a page fails or prints
+/// differently.
 pub(crate) fn finish_page(
     html: &str,
     finish: Finish,
@@ -579,25 +586,55 @@ pub(crate) fn finish_page(
         screen_tree(tree, finish.keep_scripts, gate)?;
         tree.to_html(finish.max_bytes, gate)
     };
-    let mut tree = Tree::parse(html, limits, gate)?;
-    if let Some(fetcher) = fetcher {
-        inline_stylesheets(&mut tree, fetcher, gate)?;
-    }
-    let mut out = pass(&mut tree)?;
-    drop(tree);
-    let mut settled = false;
-    for _ in 0..MAX_PASSES {
-        let again = pass(&mut Tree::parse(&out, limits, gate)?)?;
-        if again == out {
-            settled = true;
-            break;
+    let sheets = match fetcher {
+        Some(fetcher) => {
+            let tree = Tree::parse(html, limits, gate)?;
+            let loads = fetcher.has_loader();
+            plan_stylesheets(&tree, fetcher, gate, loads)?
         }
-        out = again;
-    }
-    if !settled {
-        return Err(Error::PageFailed {
+        None => Default::default(),
+    };
+    // The page with its `<link>`s written in, settled: what the page gives
+    // without its imports, under the same deadline as with none.
+    let settle = |mut out: String| -> Result<String, Error> {
+        for _ in 0..MAX_PASSES {
+            let again = pass(&mut Tree::parse(&out, limits, gate)?)?;
+            if again == out {
+                return Ok(out);
+            }
+            out = again;
+        }
+        Err(Error::PageFailed {
             message: format!("the page's markup still changed after {MAX_PASSES} parses"),
-        });
+        })
+    };
+    let mut tree = Tree::parse(html, limits, gate)?;
+    sheets.apply(&mut tree, false);
+    let first = pass(&mut tree)?;
+    drop(tree);
+    let mut out = settle(first)?;
+    if sheets.has_imports() {
+        // Then with them, in the time that is left. Anything that keeps them
+        // out leaves the page as it was without them: a limit, the
+        // deadline, markup that doesn't settle, or CSS that may show a
+        // `<style>` whose text they change.
+        let with_imports = || -> Result<Option<String>, Error> {
+            let mut tree = Tree::parse(html, limits, gate)?;
+            sheets.apply(&mut tree, true);
+            screen_tree(&mut tree, finish.keep_scripts, gate)?;
+            if safe::may_show(&tree, &sheets.import_ids(), gate)? {
+                return Ok(None);
+            }
+            let first = tree.to_html(finish.max_bytes, gate)?;
+            drop(tree);
+            settle(first).map(Some)
+        };
+        match with_imports() {
+            Ok(Some(inlined)) => out = inlined,
+            Ok(None) => {}
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(_) => {}
+        }
     }
     if finish.printer_safe
         && let Some(safe) = printer_safe(&out, limits, finish.max_bytes, gate, pass)?

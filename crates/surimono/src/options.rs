@@ -411,9 +411,9 @@ impl Options {
     /// itself, a linked style sheet or an `@import`: such a page prints on
     /// fulgur as it did, without its print rules. To get them, give surimono
     /// the page's style sheets with a [`ResourceLoader`] (or `--resource`),
-    /// which writes them into the page. The loader doesn't follow an
-    /// `@import`, in the page or in a sheet it loaded, so a page with an
-    /// `@import` that applies gets none of this whatever it is given. A
+    /// which writes them into the page, with the sheets their `@import`s
+    /// name (see [`ResourceLoader`] for the imports it leaves as written). A
+    /// `data:` style sheet needs no loader. A
     /// sheet a browser never applies when it prints doesn't count for print
     /// media (the other rewrites still stay out): a `<link>` with a `media`
     /// that is false in print (`screen`), `disabled`, with a `type` other

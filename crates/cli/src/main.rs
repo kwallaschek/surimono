@@ -88,7 +88,9 @@ Options:
                            <iframe src=\"<url>\"> or a stylesheet's
                            <link href=\"<url>\">, with the URL as written, loads
                            this file, read once at the start. Only these load.
-                           Repeat it for more.
+                           An @import loads with its URL resolved against
+                           the sheet that names it (\"css/a.css\" importing
+                           \"b.css\" asks for \"css/b.css\"). Repeat it for more.
 
   The output file is written only after the render succeeded, through a
   temporary file renamed into place, so it is either complete or untouched.

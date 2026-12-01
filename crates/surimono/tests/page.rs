@@ -1621,3 +1621,113 @@ fn a_cancel_ends_a_page_at_its_next_load() {
     assert!(matches!(out, Err(Error::Cancelled)), "{out:?}");
     assert_eq!(calls, 1);
 }
+
+/// Q-PKG-07: an `@import` loads through the loader, resolved against the
+/// sheet that names it, and is written in with its conditions, so the print
+/// media of what it brings is resolved too.
+#[test]
+fn imports_are_written_in_with_their_conditions() {
+    let loader = ResourceLoader::new(["css/"], |url: &str| match url {
+        "css/main.css" => {
+            Ok(b"@import 'parts/p.css' layer(p); .m{background:url(img/m.png)}".to_vec())
+        }
+        "css/parts/p.css" => {
+            Ok(b"@import '../q.css' print; @media print{.p{color:green}}".to_vec())
+        }
+        "css/q.css" => Ok(b".q{color:green}".to_vec()),
+        _ => Err("no such file".to_owned()),
+    });
+    let r = renderer(options().resource_loader(loader));
+    let out = page(
+        &r,
+        "<!doctype html><title>t</title><link rel=stylesheet href=css/main.css><p class=p>x",
+    );
+    assert!(
+        out.html.contains(
+            "<style>@layer p{@media all{.q{color:green}\n} @media all{.p{color:green}}\n} .m{background:url(\"css/img/m.png\")}</style>"
+        ),
+        "{}",
+        out.html
+    );
+    assert_eq!(out.report.failed_count, 0);
+    // Plain output gets the sheets too, with its media as written.
+    let plain = renderer(
+        options()
+            .printer_safe(false)
+            .resource_loader(ResourceLoader::from_map([("a.css", b".a{}".to_vec())])),
+    );
+    let out = page(&plain, "<style>@import 'a.css' print;</style>");
+    assert!(
+        out.html.contains("<style>@media print{.a{}\n}</style>"),
+        "{}",
+        out.html
+    );
+}
+
+#[test]
+fn a_data_sheet_needs_no_loader_when_the_output_is_printer_safe() {
+    let html = "<!doctype html><title>t</title><link rel=stylesheet href=\"data:text/css,@media%20print%7B.a%7Bcolor:green%7D%7D\"><style>@import url('data:text/css;base64,LmJ7fQ==') screen;</style>";
+    let out = page(&renderer(options()), html);
+    assert!(
+        out.html
+            .contains("<style>@media all{.a{color:green}}</style>"),
+        "{}",
+        out.html
+    );
+    assert!(
+        out.html.contains("<style>@media not all{.b{}\n}</style>"),
+        "{}",
+        out.html
+    );
+    // The plain output with no loader is the DOM.
+    let out = page(&renderer(options().printer_safe(false)), html);
+    assert!(
+        out.html.contains("<link rel=\"stylesheet\""),
+        "{}",
+        out.html
+    );
+    assert!(out.html.contains("@import url('data:"), "{}", out.html);
+}
+
+#[test]
+fn imports_stay_where_the_css_may_show_their_style() {
+    let loader = ResourceLoader::from_map([(
+        "a.css",
+        b"head, style { display: block } @media print { .a { color: green } }".to_vec(),
+    )]);
+    let r = renderer(options().resource_loader(loader));
+    let out = page(
+        &r,
+        "<!doctype html><title>t</title><style>@import 'a.css';</style>",
+    );
+    assert!(
+        out.html.contains("<style>@import 'a.css';</style>"),
+        "{}",
+        out.html
+    );
+}
+
+#[test]
+fn imports_past_the_bounds_leave_the_page_as_it_was() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    let loader = ResourceLoader::new(["x/"], move |url: &str| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        Ok(format!("@import '{url}?';").into_bytes())
+    });
+    let r = renderer(options().resource_loader(loader));
+    let html = format!(
+        "<!doctype html><title>t</title><style>{}</style><style>@import 'x/a.css';</style>",
+        "@import 'x/b.css';".repeat(100_000)
+    );
+    let out = page(&r, &html);
+    assert_eq!(out.html.matches("@import 'x/b.css';").count(), 100_000);
+    assert!(
+        out.html.contains("<style>@import 'x/a.css';</style>"),
+        "{}",
+        &out.html[out.html.len() - 200..]
+    );
+    // Each chain stops 8 deep (each sheet imports a new URL under it), and
+    // the first sheet that can't be written in ends its `<style>`'s tries.
+    assert_eq!(calls.load(Ordering::Relaxed), 2 * 8);
+}
