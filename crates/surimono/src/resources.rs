@@ -64,12 +64,35 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// their conditions, as a browser applies them. An import that fails to load
 /// applies nothing (its layer still counts). Where that can't be written so
 /// that a browser prints it as it prints the page (an import the allowlist
-/// refuses, a cycle, more than 8 deep or 256 in a page, a sheet that isn't
-/// UTF-8, declares another encoding or a `@namespace`, a relative URL in a
-/// custom property, and the other forms listed in the crate's source), the
-/// sheet keeps its `@import`s as written. A `data:` stylesheet, in a `<link>`
-/// or an `@import`, is decoded without the function (`text/css` only), also
-/// with no loader when the output is printer-safe.
+/// refuses, a cycle, more than 8 deep or 256 in a page, more than 8 MiB of
+/// imported and `data:` sheets written into a page, a sheet that isn't
+/// UTF-8, isn't ASCII and would be read as another encoding than UTF-8 or in
+/// a page that doesn't declare UTF-8, declares a `@namespace`, a relative URL
+/// in a custom property, and the other forms listed in the crate's source),
+/// the sheet keeps its `@import`s as written, all of them, and a printer
+/// that prints the page fetches them as a browser would: what it may fetch is
+/// its own configuration, as for a `<link>`. A `data:` stylesheet, in a
+/// `<link>` or an `@import`, is decoded without the function (`text/css`
+/// only), also with no loader when the output is printer-safe. Imports and
+/// `data:` sheets are followed only in the time the page has left once it is
+/// finished without them: past the deadline it is that page, and the report
+/// says so with [`ResourceFailureReason::PageTimeLimit`].
+///
+/// The function gives bytes only: it can't say what a server would have sent
+/// with them, a content type or a charset. So every sheet it gives is taken
+/// as CSS, as a browser takes it in a quirks-mode page, where a standards-mode
+/// browser applies nothing a server sends as, say, `text/plain`; and a sheet
+/// is read as UTF-8, its `@charset` or the encoding of the sheet or page that
+/// brought it, where a server's charset would come first. Give from it only
+/// what the server would send as `text/css` with no other charset, or a
+/// browser may print the page differently.
+///
+/// Every byte of CSS in the page costs the printer-safe pass and its checks
+/// about 60 bytes of memory while they run (measured: 4 MiB of CSS, about 280
+/// MB at its peak; 8 MiB of imports, about 500 MB), outside
+/// [`Limits::memory_bytes`](crate::Limits::memory_bytes), which bounds what
+/// the function gives and the page's scripts. Following imports adds at most
+/// the 8 MiB above to a page.
 ///
 /// Scripts load one at a time, in document order, on the render's worker
 /// thread and before any script runs, so what they do can't depend on which

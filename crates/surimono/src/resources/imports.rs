@@ -37,40 +37,57 @@
 //! 3. **Where the sheet comes from.** The URL is resolved against the
 //!    importing sheet's URL (a page `<style>`'s against the page: as written,
 //!    as a `<link>`'s `href` is), and only into a URL the page's own base
-//!    resolves to the same address ([`rebase`]); it reaches the loader only
-//!    through the same allowlist, the same per-render caps and report as a
-//!    `<link>`. A `data:` URL is decoded here ([`decode_data_url`]): only
-//!    `text/css`, base64 or percent-encoded. A load the loader fails is a
-//!    failed import (no rules, its layer still declared), as a failed
-//!    `<link>` is removed; one refused by the allowlist, past a cap, not
-//!    UTF-8, or past [`MAX_DEPTH`] or [`MAX_IMPORTS`], leaves the sheet as
-//!    written. A URL already on the chain of imports that led to it (a cycle)
-//!    does too.
-//! 4. **What the imported sheet holds.** It is UTF-8, and when it isn't
-//!    ASCII it declares no other encoding with `@charset` (Chromium would
-//!    decode it as that). Its leading `@charset "…";` is dropped. No
-//!    `@namespace` in it or in the sheet it goes into (its prefixes are its
-//!    own). It ends cleanly: every comment, string, URL and bracket closed
-//!    and its last item finished, so nothing after it in the page is read
-//!    into it. Its `<!--` and `-->` where a rule could start become spaces
-//!    (inside a block they would start a rule). No `<` directly before a
-//!    `/` outside a string, URL or comment (`</` becomes `<\/` so it can't
-//!    end the `<style>`, which is the same in those three). Every relative
-//!    `url()`, and every string in `image-set()`, `-webkit-image-set()` and
-//!    `src()`, is rewritten to resolve against the page as it did against
-//!    the sheet ([`rebase`]), except in the value of a custom property or an
-//!    `@property`'s `initial-value` (where Chromium may resolve it against
-//!    the sheet that uses it), where a relative URL leaves the sheet as
-//!    written; so do relative URLs in a `data:` sheet, which Chromium
-//!    resolves against nothing.
+//!    resolves to the same address, checked against the URL parser
+//!    ([`rebase`]); it reaches the loader only through the same allowlist,
+//!    the same per-render caps and report as a `<link>`. A `data:` URL is
+//!    decoded here ([`decode_data_url`]): only `text/css`, base64 or
+//!    percent-encoded. A load the loader fails is a failed import (no rules,
+//!    its layer still declared), as a failed `<link>` is removed; one refused
+//!    by the allowlist, past a cap, not UTF-8, or past [`MAX_DEPTH`],
+//!    [`MAX_IMPORTS`] or [`MAX_INLINED_BYTES`], leaves the sheet as written.
+//!    A URL already on the chain of imports that led to it (a cycle) does too.
+//! 4. **How it is decoded.** As CSS Syntax 3 §3.2 says: a UTF-8 BOM, else
+//!    what the fetch says (a `data:` URL's `charset`; a loader can't say),
+//!    else its own leading `@charset` (a UTF-16 label is UTF-8), else the
+//!    encoding of the sheet that imports it, down to the page's (the one its
+//!    `<meta>` declares where every browser finds it). What it holds is
+//!    written into the page, which a printer reads as the page's encoding:
+//!    an ASCII sheet reads alike in any encoding that keeps ASCII, anything
+//!    else only when that encoding is UTF-8 in a page declared UTF-8. Its
+//!    leading `@charset "…";` is dropped.
+//! 5. **What the imported sheet holds.** No `@namespace` in it or in the
+//!    sheet it goes into (its prefixes are its own). It ends cleanly: every
+//!    comment, string, URL and bracket closed and its last item finished, so
+//!    nothing after it in the page is read into it. No `}` at its top level,
+//!    where it is part of a rule's prelude and in a block it is written into
+//!    would end the block (a stray `)` or `]`, and a `}` in `(…)` or `[…]`,
+//!    read alike in both: measured in Chromium 153). Its `<!--` and `-->`
+//!    where a rule could start become spaces (inside a block they would
+//!    start a rule). A `</` in a string, URL or comment becomes `<\/`, the
+//!    same there, so it can't end the `<style>`; one anywhere else (`\</` is
+//!    an identifier `<` and a `/`, `\<\/` one identifier) leaves the sheet
+//!    as written, as one in a page's `<style>` with imports does, whose own
+//!    text is never changed. Every relative `url()`, and every string in
+//!    `image-set()`, `-webkit-image-set()` and `src()`, is rewritten to
+//!    resolve against the page as it did against the sheet ([`rebase`]),
+//!    except in the value of a custom property or an `@property`'s
+//!    `initial-value` (where Chromium may resolve it against the sheet that
+//!    uses it), where a relative URL leaves the sheet as written; so do
+//!    relative URLs in a `data:` sheet, which Chromium resolves against
+//!    nothing.
+//!
+//! A `<link>` to a `data:` sheet is one more such sheet at the page's top
+//! level: decoded and written in as an import's is, under the same caps.
 //!
 //! The bounds are per page and every path through them is a loop of this
 //! module's, never recursion a page can deepen: imports nest at most
 //! [`MAX_DEPTH`] deep, at most [`MAX_IMPORTS`] are tried in a page (data:
 //! ones too), each at most [`MAX_NESTING`](crate::print::MAX_NESTING)
-//! brackets deep, and at most [`MAX_INLINED_BYTES`] of imported text are
-//! written into a page. Each use of a loaded sheet's bytes counts against the
-//! render's resource memory, as a `<link>`'s does.
+//! brackets deep, and at most [`MAX_INLINED_BYTES`] of imported and `data:`
+//! sheets are written into a page, each use counted. Each use of a loaded
+//! sheet's bytes counts against the render's resource memory, as a
+//! `<link>`'s does. All of it runs only once the page is finished without
+//! it, in the time left (`finish_page` in `print.rs`).
 
 use std::ops::Range;
 
@@ -91,8 +108,8 @@ pub(crate) const MAX_DEPTH: usize = 8;
 /// framework's unbundled development sheets import a few dozen files; the
 /// render's 1,000 loads stay for its scripts and links.
 pub(crate) const MAX_IMPORTS: usize = 256;
-/// Most bytes of imported sheets written into one page, each use counted (a
-/// page can import one sheet many times). The printer's screen and the
+/// Most bytes of imported and `data:` sheets written into one page, this many
+/// included, each use counted (a page can import one sheet many times). The printer's screen and the
 /// printer-safe pass hold about 60 bytes for each byte of CSS (Q-PKG-07: 4 MiB
 /// imported, 281 MB peak, as for 4 MiB in a `<link>` or a `<style>`), so this
 /// keeps what a page can ask of a sheet the loader serves near 500 MB; the
