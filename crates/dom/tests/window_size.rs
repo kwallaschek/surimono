@@ -488,12 +488,13 @@ fn removing_a_node_costs_the_same_whatever_the_frames() {
 
 /// What an insertion costs doesn't depend on the frames the page has
 /// either (P2-DOM-24): single elements, a 1,000-node subtree inserted again
-/// and again, and `innerHTML` take the same steps with no frame, one and
-/// 2,000 as with none, which is what they took before frames had any
-/// insertion work. An insertion discards the frames of the `<iframe>`s it
-/// connects in the walk the script steps make anyway; a second walk of what
-/// is inserted, while the page has a frame (#218 as merged), fails here by
-/// count.
+/// and again, and `innerHTML` take the same steps with one frame and with 200
+/// as with none, which is what they took before frames had any insertion
+/// work. An insertion discards the frames of the `<iframe>`s it connects in
+/// the walk the script steps make anyway; a second walk of what is inserted,
+/// while the page has a frame (#218 as merged), fails here by count. 200
+/// frames, not 2,000: the count needs no more, and making 2,000 took most of
+/// a debug build's time limit on CI's runner with the Raikiri feature.
 #[test]
 fn inserting_nodes_costs_the_same_whatever_the_frames() {
     let work = "for (let i = 0; i < 2000; i++) aside.append(document.createElement('p'));
@@ -506,7 +507,7 @@ fn inserting_nodes_costs_the_same_whatever_the_frames() {
                 for (let i = 0; i < 20; i++) { aside.append(sub); sub.remove(); }
                 for (let i = 0; i < 5; i++) aside.innerHTML = '<div><b></b></div>'.repeat(500);";
     let none = steps_with_frames(0, work);
-    for frames in [1, 2000] {
+    for frames in [1, 200] {
         let with = steps_with_frames(frames, work);
         assert_eq!(none, with, "no frame: {none} steps, {frames}: {with}");
     }
@@ -519,8 +520,8 @@ fn connecting_an_iframe_again_touches_its_own_entry_only() {
     let again = "const f = document.createElement('iframe'); aside.append(f); f.contentDocument;
                  const d = document.createElement('div'); d.append(f);
                  for (let i = 0; i < 100; i++) { aside.append(d); d.remove(); }";
-    let (one, many) = (steps_with_frames(1, again), steps_with_frames(2000, again));
-    assert_eq!(one, many, "1 frame: {one} steps, 2,000 frames: {many}");
+    let (one, many) = (steps_with_frames(1, again), steps_with_frames(200, again));
+    assert_eq!(one, many, "1 frame: {one} steps, 200 frames: {many}");
 }
 
 /// HTML "Page visibility", as Chromium 153's headless print has it: the
