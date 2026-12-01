@@ -254,26 +254,19 @@ page's resolver, the one external scripts use, and no resolver means no frame.
   one with no browsing context keeps the initial state, and a removed frame's
   has no browsing context any more (#219). The page's document never changes
   state during a render.
-- `visibilitychange` (P2-DOM-25): a load that gives an `<iframe>` another document
-  unloads the one it had (HTML "unload a document" step 10: a document whose page
-  is showing is made hidden, which fires it, bubbling), and the frames' documents
-  inside it with it, the outer one first, then tree order. It fires when the
-  loading call returns, before the iframe's `load`, at each such document a script
-  holds (no other can have a listener; `onvisibilitychange` is bound on `Document`,
-  not on `Window`, as in Chromium). For a document that finished loading, page
-  showing is true; for the initial `about:blank` a `srcdoc` or `src` load replaces,
-  that it is isn't shown here from the spec, and the event follows Chromium 153's
-  measured behaviour. **Removal fires nothing.** HTML removes an `<iframe>` by
-  "destroy a child navigable" (step 5: "destroy a document and its descendants",
-  then "destroy a document"), which never unloads: no `pagehide`, no visibility
-  update, no `unload`. **Conflict, spec kept:** Chromium 153 fires `pagehide`,
-  `visibilitychange` and `unload` at a frame whose iframe is removed, by every path
-  (moving, adopting and appending to its own parent included). Other differences on
-  a load: Chromium's listener still sees the old document as the iframe's (ours the
-  new one), and a frame's window is no event target here, so window listeners and
-  `pagehide`/`unload` aren't there. Cost: none on removal; a load that replaces a
-  fully active document walks that document once, so all of a render's walks
-  together cost at most what its frames' loads parsed.
+- No `visibilitychange` fires at a frame's document (P2-DOM-25);
+  `onvisibilitychange` is bound on `Document` (not on `Window`, as in Chromium) and
+  never called. On removal that is HTML: "destroy a child navigable" (step 5,
+  "destroy a document and its descendants", then "destroy a document") never
+  unloads, so no `pagehide`, no visibility update, no `unload`. **Conflict, spec
+  kept:** Chromium 153 fires `pagehide`, `visibilitychange` and `unload` at a frame
+  whose iframe is removed, by every path. **Known gap:** a load that replaces a
+  frame's finished document unloads it ("unload a document" step 10 makes it hidden
+  and fires `visibilitychange`, bubbling), and Chromium 153 fires it there too
+  (`outer:hidden inner:hidden load2` for a `srcdoc` reload); surimono doesn't yet.
+  Doing it properly needs it fired from a task after the frames' loop, the unload
+  counter that makes a navigation from the listener be ignored, and a counted walk
+  (#222's review).
 - `__surimonoFrameLoads` is a global, non-enumerable and fixed, because Rust has no
   other way into the glue between settles that survives a sandbox rebuild. A script
   calling it fires only what was due.

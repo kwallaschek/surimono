@@ -1437,19 +1437,8 @@ fn native_call<'js>(ctx: &Ctx<'js>, host: &Shared) -> rquickjs::Result<Function<
               rest: Rest<Value<'js>>|
               -> rquickjs::Result<Value<'js>> {
             guarded(&host, &ctx, || {
-                let (ret, unloaded, queued) = call_op(&ctx, &host, op, g, h, rest)?;
+                let (ret, queued) = call_op(&ctx, &host, op, g, h, rest)?;
                 let value = ret.into_js(&ctx)?;
-                // HTML "unload a document": the frame documents it unloaded (a
-                // load replaced them), each now hidden, get their
-                // `visibilitychange` before anything else runs.
-                if !unloaded.is_empty()
-                    && let Some(hooks) = this.0.as_object()
-                {
-                    let fire: Function<'js> = hooks.get("v")?;
-                    for d in unloaded {
-                        fire.call::<_, ()>((d,))?;
-                    }
-                }
                 // The post-connection steps of the scripts it queued, in
                 // order, now that it is done: `this` is the glue's record.
                 if !queued.is_empty()
@@ -1467,8 +1456,7 @@ fn native_call<'js>(ctx: &Ctx<'js>, host: &Shared) -> rquickjs::Result<Function<
 }
 
 /// One operation of [`native_call`], with the host borrowed: what it returned,
-/// the frame documents it unloaded that a script can hold, and the script
-/// elements it queued for their post-connection steps.
+/// and the script elements it queued for their post-connection steps.
 fn call_op<'js>(
     ctx: &Ctx<'js>,
     host: &Shared,
@@ -1476,7 +1464,7 @@ fn call_op<'js>(
     g: f64,
     h: Handle,
     rest: Rest<Value<'js>>,
-) -> rquickjs::Result<(crate::bindings::Ret, Vec<Handle>, Vec<Handle>)> {
+) -> rquickjs::Result<(crate::bindings::Ret, Vec<Handle>)> {
     let mut guard = host.borrow_mut();
     let host = &mut *guard;
     if host.deadline.as_ref().is_none_or(Deadline::passed) {
@@ -1504,21 +1492,12 @@ fn call_op<'js>(
     }
     doc.enter(h);
     doc.clear_scripts_to_prepare();
-    doc.clear_unloaded();
     let outcome = dispatch(doc, op, ObjectId(u64::from(h)), &Args::new(rest.0));
     let queued = doc.take_scripts_to_prepare();
-    let unloaded = doc.take_unloaded();
     if let Some(e) = doc.fault.take() {
         return Err(fault(ctx, &mut host.fault, e));
     }
     let ret = outcome.map_err(|e| throw(ctx, e))?;
-    let mut gone = Vec::with_capacity(unloaded.len());
-    for id in unloaded {
-        match doc.handle_for(id) {
-            Ok(h) => gone.push(h),
-            Err(e) => return Err(fault(ctx, &mut host.fault, e)),
-        }
-    }
     let mut handles = Vec::with_capacity(queued.len());
     for id in queued {
         match doc.handle_for(id) {
@@ -1526,7 +1505,7 @@ fn call_op<'js>(
             Err(e) => return Err(fault(ctx, &mut host.fault, e)),
         }
     }
-    Ok((ret, gone, handles))
+    Ok((ret, handles))
 }
 
 /// Turns a binding error into a JavaScript exception.

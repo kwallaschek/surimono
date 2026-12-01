@@ -424,13 +424,6 @@
   let scriptsRunning = false;
   // The rest of the page's lifecycle, while scripts delay it.
   let held = null;
-  // HTML "unload a document" step 10: a frame document the operation that
-  // just returned unloaded (a load gave its iframe another document) is
-  // hidden now: one `visibilitychange` at it, bubbling (P2-DOM-25). Removal
-  // unloads nothing (DESIGN.md, "Frames").
-  D.v = function unloaded(h) {
-    fire(stateOf(wrap(current(), h)), 'visibilitychange', true, false, false);
-  };
   D.p = function prepare(h) {
     const kind = n.prepareScript(h);
     if (kind === 0) return;

@@ -511,10 +511,6 @@ pub struct Document {
     /// the load gave it). A load whose document the element no longer has
     /// fires nothing ([`Document::next_frame`]).
     frame_loads: VecDeque<(usize, Handle, usize)>,
-    /// Frame documents the operation running unloaded (a load replaced
-    /// them), in order: each gets its `visibilitychange` when the operation
-    /// returns.
-    unloaded: Vec<usize>,
     /// HTML §4.12.1 script element state by node id (`src/script.rs`):
     /// already started, parser-inserted, force async. Only looked up.
     pub(crate) script_states: HashMap<usize, u8>,
@@ -722,7 +718,6 @@ impl Document {
             frame_count: 0,
             frame_sources: VecDeque::new(),
             frame_loads: VecDeque::new(),
-            unloaded: Vec::new(),
             script_states: HashMap::new(),
             to_prepare: Vec::new(),
             unclosed_scripts: Vec::new(),
@@ -1401,14 +1396,6 @@ impl Document {
                 info.frame = true;
                 info.frame_element = Some(id);
             }
-            // The document it had is unloaded (its initial `about:blank`, or
-            // the last load's), if its page was showing.
-            if let Some(old) = self.frames.get(id)
-                && old != d
-                && self.frame_is_attached(old)
-            {
-                self.frame_unloading(old);
-            }
             self.frames.insert(id, d);
         }
         // What `frame_document` gave or kept: the document `load` is for.
@@ -1416,44 +1403,6 @@ impl Document {
             self.frame_loads.push_back((id, h, d));
         }
         Ok(Some(true))
-    }
-
-    /// HTML "unload a document" for frame document `old`, which a load is
-    /// about to replace in its `<iframe>` (P2-DOM-25): step 10 makes a
-    /// document whose page is showing hidden, which fires `visibilitychange`
-    /// at it, and its child navigables' documents are unloaded with it. Each
-    /// such document a script can hold (one with a handle: no other can have
-    /// a listener) is queued for the operation's end, `old` first, then the
-    /// frames inside it in tree order. Only for a document that is fully
-    /// active, which the ones inside it then are too. A walk of `old`, which
-    /// happens once per replaced document, so all of them together cost at
-    /// most the nodes the frames' loads parsed. Removal unloads nothing: HTML
-    /// destroys a removed frame's document without unloading it (DESIGN.md,
-    /// "Frames").
-    fn frame_unloading(&mut self, old: usize) {
-        let mut stack = vec![old];
-        while let Some(n) = stack.pop() {
-            if self.kind(n) == Some(Kind::Document) && self.has_handle(n) {
-                self.unloaded.push(n);
-            }
-            if self.is_html_element(n, &["iframe"])
-                && let Some(d) = self.frames.get(n)
-            {
-                stack.push(d);
-            }
-            stack.extend(self.children(n).iter().rev().copied());
-        }
-    }
-
-    /// The frame documents the operation unloaded, in order, and none left.
-    pub(crate) fn take_unloaded(&mut self) -> Vec<usize> {
-        std::mem::take(&mut self.unloaded)
-    }
-
-    /// Forgets them, before an operation starts: an operation that failed
-    /// after unloading one fires nothing for it.
-    pub(crate) fn clear_unloaded(&mut self) {
-        self.unloaded.clear();
     }
 
     /// The next `<iframe>` whose `load` is due, 0 for none. A load is due
