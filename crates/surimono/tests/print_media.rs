@@ -122,7 +122,7 @@ fn chromium_prints_the_output_as_the_original() {
 
 #[test]
 fn the_printers_come_no_further_from_chromium() {
-    let (mut before, mut after) = (0, 0);
+    let (mut before, mut after, mut unrewritten) = (0, 0, 0);
     for page in PAGES {
         let m: Value = serde_json::from_str(&read(&data().join(format!("{page}.measured.json"))))
             .unwrap_or_else(|e| panic!("{page}: {e}"));
@@ -140,14 +140,22 @@ fn the_printers_come_no_further_from_chromium() {
             if printer == "fulgur" {
                 before += was;
                 after += is;
+                unrewritten += off(&chrome, &labels(&printed["original"]));
             }
         }
         if EXACT_ON_FULGUR.contains(page) {
             assert_eq!(labels(&m["fulgur"]["labels"]["output"]), chrome, "{page}");
         }
     }
+    // No further than main on any page, and nearer than the page with no
+    // rewrite at all over the matrix (main already has the rewrite since
+    // Q-PKG-03: 10 labels off, against 53 unrewritten, in the Q-PKG-12 run).
     assert!(
-        after < before,
+        after <= before,
         "fulgur: {before} labels off before, {after} now"
+    );
+    assert!(
+        after < unrewritten,
+        "fulgur: {unrewritten} labels off unrewritten, {after} now"
     );
 }

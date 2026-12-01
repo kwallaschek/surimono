@@ -336,8 +336,8 @@ pub enum ResourceFailureReason {
     NotLoaded,
     /// The page's time limit came before the style sheet could be written
     /// into the page: an `@import` or a `data:` sheet left as written, or a
-    /// large linked sheet's relative URLs, the page finished as it would be
-    /// without them.
+    /// large linked sheet whose `<link>` stays as written, the page finished
+    /// as it would be without them.
     PageTimeLimit,
     /// The stylesheet loaded, but its relative URLs couldn't be rewritten to
     /// resolve as they did against it: more of them needed a checked rewrite
