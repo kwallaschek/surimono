@@ -1,0 +1,1 @@
+{"workflow":"full","job":"linux-extra","matrix":"soak","status":"cancelled","reported":"cancelled","needs_result":"cancelled","reported_job":"linux-extra","sha":"f289f4ae5cc7831032ff87fde7437fd0fa1f7733","ref":"main","event":"push","run_id":"46744464608","attempt":"1","finished_at":"2026-12-01T21:03:54Z"}
