@@ -764,6 +764,43 @@ class RailsAssetsTest < Minitest::Test
     assert_equal Surimono::Renderer.new(fonts: [REPO_FONT], printer_safe: false).render_page(html).html, plain.html
   end
 
+  # An @import in the app's own sheet loads through the same loader, on the
+  # caller's thread, resolved against the sheet's URL. Propshaft writes a
+  # url() import as the digested path; a string import stays undigested,
+  # which Propshaft::Server doesn't serve either, so it applies nothing.
+  def test_an_import_in_an_apps_sheet_loads_like_a_link
+    write("app/assets/stylesheets/fonts.css", ".f { color: green }\n")
+    write("app/assets/stylesheets/plain.css", ".p { color: red }\n")
+    stylesheets = app_path("app/assets/stylesheets")
+    compiled = %(@import url("/assets/fonts-#{DIGEST}.css") print;\n@import "plain.css";\n#{CSS})
+    assets = {
+      "application.css" => FakePropshaftAsset.new(Pathname.new(File.join(stylesheets, "application.css")), DIGEST, compiled),
+      "fonts.css" => FakePropshaftAsset.new(Pathname.new(File.join(stylesheets, "fonts.css")), DIGEST, ".f { color: green }\n"),
+      "plain.css" => FakePropshaftAsset.new(Pathname.new(File.join(stylesheets, "plain.css")), DIGEST, ".p { color: red }\n"),
+    }
+    html = %(<!DOCTYPE html><html><head><title>t</title><link rel="stylesheet" href="/assets/application-#{DIGEST}.css"></head><body><p class="f">x</p></body></html>)
+    renderer = Surimono::Renderer.new(fonts: [REPO_FONT])
+    page = renderer.render_page(html, **Surimono::Rails.assets(app: propshaft_app(assets: assets)))
+    refute_includes page.html, "@import"
+    assert_includes page.html, "@media all{.f { color: green }\n}"
+    refute_includes page.html, ".p { color: red }"
+    assert_includes page.html, "@media all { .a { color: red } }"
+    assert_equal 1, page.report.failed_count, page.report.failed.inspect
+    assert_equal "/assets/plain.css", page.report.failed.first.url
+
+    # Sprockets serves the undigested logical path, as its server does.
+    write("app/assets/stylesheets/other.css", ".o { color: green }\n")
+    sprockets = {
+      "application.css" => FakeSprocketsAsset.new(File.join(stylesheets, "application.css"), SHA, %(@import "other.css" layer(o);\n#{CSS})),
+      "other.css" => FakeSprocketsAsset.new(File.join(stylesheets, "other.css"), SHA, ".o { color: green }\n"),
+    }
+    html = %(<!DOCTYPE html><html><head><title>t</title><link rel="stylesheet" href="/assets/application-#{SHA}.css"></head><body><p class="o">x</p></body></html>)
+    page = renderer.render_page(html, **Surimono::Rails.assets(app: sprockets_app(assets: sprockets)))
+    assert_equal 0, page.report.failed_count, page.report.failed.inspect
+    assert_includes page.html, "@layer o{.o { color: green }\n}"
+    assert_includes page.html, "@media all { .a { color: red } }"
+  end
+
   # The same against the real gems, when they are installed (they aren't in CI):
   # set SURIMONO_RAILS_GEM_PATH to a GEM_PATH holding railties, propshaft,
   # sprockets-rails and sassc-embedded.
