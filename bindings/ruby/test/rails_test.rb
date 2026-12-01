@@ -782,7 +782,7 @@ class RailsAssetsTest < Minitest::Test
     renderer = Surimono::Renderer.new(fonts: [REPO_FONT])
     page = renderer.render_page(html, **Surimono::Rails.assets(app: propshaft_app(assets: assets)))
     refute_includes page.html, "@import"
-    assert_includes page.html, "@media all{.f { color: green }\n}"
+    assert_includes page.html, "@media all{.f { color: green }\n\n}"
     refute_includes page.html, ".p { color: red }"
     assert_includes page.html, "@media all { .a { color: red } }"
     assert_equal 1, page.report.failed_count, page.report.failed.inspect
@@ -797,7 +797,7 @@ class RailsAssetsTest < Minitest::Test
     html = %(<!DOCTYPE html><html><head><title>t</title><link rel="stylesheet" href="/assets/application-#{SHA}.css"></head><body><p class="o">x</p></body></html>)
     page = renderer.render_page(html, **Surimono::Rails.assets(app: sprockets_app(assets: sprockets)))
     assert_equal 0, page.report.failed_count, page.report.failed.inspect
-    assert_includes page.html, "@layer o{.o { color: green }\n}"
+    assert_includes page.html, "@layer o{.o { color: green }\n\n}"
     assert_includes page.html, "@media all { .a { color: red } }"
   end
 
