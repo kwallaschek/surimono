@@ -656,3 +656,61 @@ fn the_memory_stays_with_the_render() {
     let doc = rt.take().unwrap();
     doc.check_consistency().unwrap();
 }
+
+/// URL Standard §4 "origin": a `blob:` URL's origin is that of the URL its
+/// path parses as, only when that one's scheme is `http`, `https` or `file`;
+/// otherwise it is opaque, serialized as `null` (HTML §7.1.1). The cases are
+/// WPT's `url/resources/urltestdata.json` (run by `url/url-origin.any.js` and
+/// `url/a-element-origin.js`), but `blob:file://…`, whose origin it leaves to
+/// the implementation, and three from the standard's own rule. `url` 2.5.8
+/// gave `blob:blob:…`, `blob:ftp:…`, `blob:ws:…` and `blob:wss:…` the inner
+/// URL's origin; 2.5.9 follows the standard (RUSTSEC-2026-0592).
+#[test]
+fn a_blob_urls_origin_follows_the_url_standard() {
+    const CASES: &[(&str, &str)] = &[
+        // urltestdata.json
+        ("blob:https://example.com:443/", "https://example.com"),
+        ("blob:http://example.org:88/", "http://example.org:88"),
+        ("blob:d3958f5c-0777-0845-9dcf-2cb28783acaf", "null"),
+        ("blob:", "null"),
+        ("blob:blob:", "null"),
+        ("blob:blob:https://example.org/", "null"),
+        ("blob:about:blank", "null"),
+        ("blob:ftp://host/path", "null"),
+        ("blob:ws://example.org/", "null"),
+        ("blob:wss://example.org/", "null"),
+        ("blob:http%3a//example.org/", "null"),
+        // URL Standard §4, "origin", the blob case.
+        ("blob:https://example.com/x", "https://example.com"),
+        ("blob:ws://example.com/x", "null"),
+        ("blob:blob:https://example.com/x", "null"),
+    ];
+    let inputs: Vec<String> = CASES.iter().map(|(i, _)| format!("{i:?}")).collect();
+    let got = run(&format!(
+        "const a = document.createElement('a');
+         [{}].map((s) => {{ a.href = s; return new URL(s).origin + ' ' + a.origin; }}).join('|')",
+        inputs.join(", ")
+    ));
+    let want: Vec<String> = CASES.iter().map(|(_, o)| format!("{o} {o}")).collect();
+    assert_eq!(got, want.join("|"));
+}
+
+/// RUSTSEC-2026-0592: `new URL(…).origin` and `<a>.origin` on a `blob:` URL
+/// nested [`common::NESTED_BLOB_LEVELS`] deep, on a page worker's thread and
+/// stack and under the default limits, return its opaque origin. With `url`
+/// 2.5.8 this overflowed the stack and aborted the process.
+#[test]
+fn a_deeply_nested_blob_urls_origin_returns() {
+    let l = limits();
+    let got = common::on_a_page_thread(&l, move || {
+        runtime_with(l).eval::<String>(
+            "const s = 'blob:'.repeat(400000) + 'https://example.com/';
+             const u = new URL(s);
+             const a = document.createElement('a');
+             a.href = s;
+             [u.origin, a.origin, u.protocol, u.href === s, a.href === s, URL.canParse(s)].join(' ')",
+        )
+    });
+    assert_eq!(common::NESTED_BLOB_LEVELS, 400_000, "the script's count");
+    assert_eq!(got.unwrap(), "null null blob: true true true");
+}

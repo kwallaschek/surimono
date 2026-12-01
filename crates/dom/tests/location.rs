@@ -528,3 +528,130 @@ fn a_detached_area_and_a_download_link_go_nowhere() {
         "#top|#c"
     );
 }
+
+/// What a script reads and does under a document whose URL (from
+/// `Document::set_url`, the caller's) is a `blob:` URL nested
+/// [`common::NESTED_BLOB_LEVELS`] deep, on a page worker's thread and stack.
+/// Its origin is opaque, `null` (URL Standard §4 "origin": the inner URL's
+/// scheme is `blob`, not `http`, `https` or `file`; HTML §7.1.1). With `url`
+/// 2.5.8, `location.origin` overflowed the stack and aborted the process
+/// (RUSTSEC-2026-0592).
+#[test]
+fn a_deeply_nested_blob_document_urls_origin_returns() {
+    let l = limits();
+    let got = common::on_a_page_thread(&l, || {
+        let url = common::nested_blob_url();
+        let mut rt = runtime(Some(&url));
+        let () = rt
+            .eval(
+                "globalThis.log = [];
+                 const s = 'blob:'.repeat(400000) + 'https://example.com/';
+                 const name = (f) => { try { f(); return 'none'; } catch (e) { return e.name; } };
+                 const read = () => log.push(location.origin + ' ' + (document.URL.length - s.length));
+                 read();
+                 location.hash = 'a';            // a fragment: the same document
+                 read();
+                 location.href = s + '#b';       // the same, through navigation
+                 read();
+                 history.pushState(null, '', '#c');
+                 read();
+                 history.replaceState(null, '', s + '#d');
+                 read();
+                 // Another path: not the same document, so not rewritable (HTML §7.2.5).
+                 log.push(name(() => history.pushState(null, '', 'blob:' + s)));
+                 read();
+                 undefined",
+            )
+            .unwrap();
+        rt.run_until_settled(&SettleOptions::default()).unwrap();
+        rt.eval::<String>("log.join('|')").unwrap()
+    });
+    assert_eq!(common::NESTED_BLOB_LEVELS, 400_000, "the script's count");
+    assert_eq!(
+        got,
+        "null 0|null 2|null 2|null 2|null 2|SecurityError|null 2"
+    );
+}
+
+/// Every way a page's script has to change its document's URL, aimed at a
+/// deeply nested `blob:` URL from an `http:` page. Each leaves the URL as it
+/// was: `pushState` and `replaceState` throw `SecurityError` (HTML §7.2.5,
+/// "can have its URL rewritten": the schemes differ), navigation to another
+/// document stops in the page (see `navigation_stops_in_the_page`), and
+/// `<base href>` changes the base URL, not the document's (HTML §2.4.1).
+/// `document.open` isn't here.
+#[test]
+fn a_script_cant_give_an_http_document_a_nested_blob_url() {
+    let l = limits();
+    let got = common::on_a_page_thread(&l, || {
+        let mut rt = runtime(Some(URL));
+        let () = rt
+            .eval(
+                "globalThis.log = [];
+                 const s = 'blob:'.repeat(400000) + 'https://example.com/';
+                 const name = (f) => { try { f(); return 'none'; } catch (e) { return e.name; } };
+                 log.push(name(() => history.pushState(null, '', s)));
+                 log.push(name(() => history.replaceState(null, '', s + '#x')));
+                 location.href = s;
+                 location.href = s + '#y';
+                 location.assign(s);
+                 location.replace(s);
+                 location = s;
+                 const base = document.createElement('base');
+                 base.href = s;
+                 document.head.append(base);
+                 log.push(typeof document.open);
+                 undefined",
+            )
+            .unwrap();
+        rt.run_until_settled(&SettleOptions::default()).unwrap();
+        rt.eval::<String>(
+            "log.push(document.URL, location.origin, history.length,
+                      document.baseURI.length - s.length, new URL('#z', document.baseURI).origin);
+             log.join('|')",
+        )
+        .unwrap()
+    });
+    assert_eq!(
+        got,
+        format!("SecurityError|SecurityError|undefined|{URL}|http://example.test:8080|1|0|null")
+    );
+}
+
+/// An `<iframe>` a script inserts with a deeply nested `blob:` URL as its
+/// `src`, which the caller's resolver answers: the frame's document has that
+/// URL (HTML §4.8.5), and its `location.origin` is `null` (URL Standard §4).
+/// With `url` 2.5.8 reading it aborted the process (RUSTSEC-2026-0592).
+#[test]
+fn a_frame_at_a_deeply_nested_blob_url_has_an_opaque_origin() {
+    let l = limits();
+    let got = common::on_a_page_thread(&l, || {
+        let mut rt = DomRuntime::new(limits()).unwrap();
+        let mut doc = Document::parse(
+            "<!doctype html><body><script>
+               globalThis.log = [];
+               const s = 'blob:'.repeat(400000) + 'https://example.com/';
+               const f = document.createElement('iframe');
+               f.onload = () => {
+                 const w = f.contentWindow;
+                 log.push(w.location.origin, w.location.href === s, w.document.URL === s);
+               };
+               f.src = s;
+               document.body.append(f);
+             </script>",
+        )
+        .unwrap();
+        doc.set_url("https://x.test/page.html");
+        rt.load(doc);
+        let report = rt
+            .run_page(&SettleOptions::default(), |src| {
+                src.starts_with("blob:")
+                    .then(|| "<!doctype html><p>frame".to_owned())
+            })
+            .unwrap();
+        assert_eq!(report.uncaught, 0, "{report:?}");
+        rt.eval::<String>("log.join(' ')").unwrap()
+    });
+    assert_eq!(common::NESTED_BLOB_LEVELS, 400_000, "the script's count");
+    assert_eq!(got, "null true true");
+}
