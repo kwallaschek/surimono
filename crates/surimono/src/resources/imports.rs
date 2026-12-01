@@ -144,6 +144,12 @@ pub(crate) struct Inliner<'f, 'a> {
     tried: usize,
     written: usize,
     tokens: u64,
+    /// URLs rebased by the checked path ([`rebase_checked`]) so far.
+    checked: usize,
+    /// How many may be, if capped ([`Inliner::cap_checked`]).
+    checked_cap: Option<usize>,
+    /// A sheet's URLs needed more checked rebases than the cap allows.
+    too_many: bool,
     /// The URL of the first import or `data:` sheet met, for the report
     /// when the time runs out (cut to [`REPORT_URL_BYTES`]).
     first_url: Option<String>,
@@ -173,6 +179,8 @@ struct Read {
     stuck: bool,
     /// A relative URL that can't be rebased.
     bad_url: bool,
+    /// More URLs to rebase by the checked path than the cap allows.
+    too_many: bool,
     /// The sheet doesn't end cleanly: a comment, string, URL or bracket
     /// left open, or an item not finished.
     unclosed: bool,
@@ -209,8 +217,30 @@ impl<'f, 'a> Inliner<'f, 'a> {
             tried: 0,
             written: 0,
             tokens: 0,
+            checked: 0,
+            checked_cap: None,
+            too_many: false,
             first_url: None,
         }
+    }
+
+    /// Lets at most `cap` URLs be rebased by the checked path, at about 4
+    /// µs each; past that [`Inliner::rebased`] gives `None` and
+    /// [`Inliner::too_many`] says why.
+    pub(crate) fn cap_checked(mut self, cap: usize) -> Self {
+        self.checked_cap = Some(cap);
+        self
+    }
+
+    /// Whether the last [`Inliner::rebased`] stopped at the cap.
+    pub(crate) fn too_many(&self) -> bool {
+        self.too_many
+    }
+
+    /// URLs rebased by the checked path so far.
+    #[cfg(test)]
+    pub(crate) fn checked(&self) -> usize {
+        self.checked
     }
 
     /// The render's loads, for the page's `<link>`s.
@@ -223,7 +253,8 @@ impl<'f, 'a> Inliner<'f, 'a> {
         self.first_url.as_deref()
     }
 
-    fn met(&mut self, url: &str) {
+    /// Notes `url` as the first sheet met, if none was.
+    pub(crate) fn met(&mut self, url: &str) {
         if self.first_url.is_none() {
             let mut end = url.len().min(REPORT_URL_BYTES);
             while !url.is_char_boundary(end) {
@@ -287,8 +318,9 @@ impl<'f, 'a> Inliner<'f, 'a> {
         Ok(())
     }
 
-    /// Counts `bytes` more written into the page, if they fit.
-    fn write(&mut self, bytes: usize) -> bool {
+    /// Counts `bytes` more written into the page, if they fit within
+    /// [`MAX_INLINED_BYTES`].
+    pub(crate) fn write(&mut self, bytes: usize) -> bool {
         match self.written.checked_add(bytes) {
             Some(total) if total <= MAX_INLINED_BYTES => {
                 self.written = total;
@@ -313,19 +345,35 @@ impl<'f, 'a> Inliner<'f, 'a> {
     /// `css` with only its URLs rebased against `base`, its imports as they
     /// are (their URLs rebased too), or `None` if a URL can't be.
     pub(crate) fn rebased(&mut self, css: &str, base: &str) -> Result<Option<String>, Error> {
+        self.too_many = false;
         let read = self.read(css, Some(base))?;
+        if read.too_many {
+            self.too_many = true;
+            return Ok(None);
+        }
         if read.bad_url {
             return Ok(None);
         }
         let mut edits = read.urls;
         for (_, prelude, _) in &read.imports {
-            self.weigh(URL_TOKENS)?;
             let Some(url) = import_url_token(&css[prelude.clone()]) else {
                 continue;
             };
             let (range, value) = url;
-            let Some(new) = rebase(Some(base), &value, true) else {
-                return Ok(None);
+            let new = match rebase_plain(base, &value) {
+                Some(plain) => plain,
+                None => {
+                    if self.checked_cap.is_some_and(|cap| self.checked >= cap) {
+                        self.too_many = true;
+                        return Ok(None);
+                    }
+                    self.checked += 1;
+                    self.weigh(URL_TOKENS)?;
+                    let Some(new) = rebase_checked(Some(base), &value, true) else {
+                        return Ok(None);
+                    };
+                    new
+                }
             };
             if new != value {
                 let at = prelude.start + range.start..prelude.start + range.end;
@@ -352,6 +400,7 @@ impl<'f, 'a> Inliner<'f, 'a> {
         let run: Vec<_> = read.imports.iter().filter(|i| i.2).collect();
         if read.stuck
             || read.bad_url
+            || read.too_many
             || (depth > 0 && (read.unclosed || read.top_close))
             || read.late_import
             || (read.namespace && (depth > 0 || !run.is_empty()))
@@ -447,6 +496,8 @@ impl<'f, 'a> Inliner<'f, 'a> {
             tokens: &mut self.tokens,
             gate: self.gate,
             halted: None,
+            checked: &mut self.checked,
+            checked_cap: self.checked_cap,
         };
         walk.top(&mut p);
         if let Some(e) = walk.halted.take() {
@@ -464,6 +515,9 @@ struct Walk<'w, 's> {
     tokens: &'w mut u64,
     gate: &'w Gate<'w>,
     halted: Option<Error>,
+    /// URLs rebased by the checked path so far, and how many may be.
+    checked: &'w mut usize,
+    checked_cap: Option<usize>,
 }
 
 /// Where a token is, for the URLs in it.
@@ -490,7 +544,8 @@ impl Walk<'_, '_> {
         {
             self.halted = Some(e);
         }
-        self.halted.is_none()
+        // Past the cap of checked rebases the sheet's answer is known.
+        self.halted.is_none() && !self.read.too_many
     }
 
     fn top(&mut self, p: &mut Parser<'_, '_>) {
@@ -741,12 +796,23 @@ impl Walk<'_, '_> {
         let Some(base) = self.base else {
             return;
         };
-        // A rebase and its check against the URL parser cost about what
-        // reading this many tokens does.
-        if !self.weigh(URL_TOKENS) {
-            return;
-        }
-        match rebase(Some(base), value, false) {
+        let rebased = match rebase_plain(base, value) {
+            Some(plain) => Some(plain),
+            None => {
+                if self.checked_cap.is_some_and(|cap| *self.checked >= cap) {
+                    self.read.too_many = true;
+                    return;
+                }
+                *self.checked += 1;
+                // A rebase and its check against the URL parser cost about
+                // what reading this many tokens does.
+                if !self.weigh(URL_TOKENS) {
+                    return;
+                }
+                rebase_checked(Some(base), value, false)
+            }
+        };
+        match rebased {
             Some(new) if new == value => {}
             Some(_) if context.custom => self.read.bad_url = true,
             Some(new) => {
@@ -1168,6 +1234,53 @@ pub(crate) fn is_data(url: &str) -> bool {
 /// an empty reference, a base whose last segment is only dots, and a
 /// relative reference against a base with no hierarchy (`data:`).
 pub(crate) fn rebase(base: Option<&str>, reference: &str, import: bool) -> Option<String> {
+    if let Some(plain) = base.and_then(|b| rebase_plain(b, reference)) {
+        return Some(plain);
+    }
+    rebase_checked(base, reference, import)
+}
+
+/// What a segment of a plain path may hold: ASCII letters and digits and
+/// `-._~!$&'()*+,;=@`, which the URL parser keeps as they are in a path; not
+/// empty and not only dots.
+fn plain_segment(segment: &str) -> bool {
+    !segment.is_empty()
+        && !segment.bytes().all(|b| b == b'.')
+        && segment
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=@".contains(&b))
+}
+
+/// [`rebase`]'s answer without the URL parser, for the common case: a
+/// reference of plain segments ([`plain_segment`]: no dot segment, no
+/// empty one, no `:`, `?`, `#`, `%`, `\`, space or control character, so
+/// nothing the URL parser strips, escapes or reads as more than a path)
+/// against a sheet URL of plain segments, after a `/` or some `../`. Then
+/// the reference joined to the sheet's directory as text is what the
+/// checked path gives ([`rebase_checked`]): RFC 3986 §5.2 merges the two
+/// paths, and there is no dot segment to remove but the sheet's leading
+/// `..`s, which the page's base removes alike either way. `None` when this
+/// isn't such a case.
+fn rebase_plain(base: &str, reference: &str) -> Option<String> {
+    if !reference.split('/').all(plain_segment) {
+        return None;
+    }
+    let mut rest = base.strip_prefix('/').unwrap_or(base);
+    if rest.len() == base.len() {
+        while let Some(after) = rest.strip_prefix("../") {
+            rest = after;
+        }
+    }
+    if !rest.split('/').all(plain_segment) {
+        return None;
+    }
+    let dir = &base[..base.rfind('/').map_or(0, |i| i + 1)];
+    Some(format!("{dir}{reference}"))
+}
+
+/// [`rebase`], every case, with the result checked against the URL parser
+/// ([`resolves_alike`]).
+fn rebase_checked(base: Option<&str>, reference: &str, import: bool) -> Option<String> {
     let reference = trimmed(reference);
     if reference.is_empty() || reference.contains('\\') {
         return None;

@@ -520,10 +520,10 @@ fn warn(report: &PageReport) {
     }
     for failed in &report.failed {
         // A sheet the time limit kept out of the page may have loaded.
-        let what = if failed.reason == ResourceFailureReason::PageTimeLimit {
-            "not written into the page"
-        } else {
-            "not loaded"
+        let what = match failed.reason {
+            ResourceFailureReason::PageTimeLimit => "not written into the page",
+            ResourceFailureReason::UrlsNotRebased => "written in with its URLs as written",
+            _ => "not loaded",
         };
         eprintln!(
             "surimono: warning: {:?} {:?} {what}: {:?}",

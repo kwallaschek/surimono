@@ -734,6 +734,67 @@ fn a_less_than_slash_is_escaped_only_where_that_means_the_same() {
 /// Review of #217, B3: a relative reference rebased stays relative to the
 /// same place. Every form here, against every base, either resolves as the
 /// URL parser resolves it against the sheet, or is refused.
+/// The sheet URLs and references the rebase tests try.
+const BASES: &[&str] = &[
+    "t.css",
+    "c/t.css",
+    "c/d/t.css",
+    "/c/t.css",
+    "//h.example/c/t.css",
+    "//h.example",
+    "../t.css",
+    "../../c/t.css",
+    "c/t.css?v=1#f",
+    "./t.css",
+    "c/./t.css",
+    "c//t.css",
+    "c/%2e/t.css",
+    "c/../t.css",
+    "?q",
+    "C:/t.css",
+    "c:t.css",
+];
+
+const REFERENCES: &[&str] = &[
+    "x.svg",
+    ".//img/x.svg",
+    ".///evil.example/x.svg",
+    "q/..//img/x.svg",
+    "./x:y.svg",
+    "q/../x:y.svg",
+    "a//b",
+    "//h2.example/x",
+    "/x",
+    "?",
+    "?q",
+    "?a/../b",
+    "x?y#z",
+    "x#y",
+    "../../../../x",
+    "..",
+    ".",
+    "./",
+    "x/..",
+    "x/../..",
+    "...",
+    "a/./b/../c",
+    "%2e%2e/x",
+    ".%2E/x",
+    "%2e/x",
+    "%2E%2E",
+    "C:/x",
+    "./C:/x",
+    "c|/x",
+    "../C:/x",
+    " x\n",
+    "\tx/../y",
+    "x\u{1}",
+    "\u{1f}../x",
+    "a\u{7f}b",
+    "a b",
+    "x:y.svg",
+];
+
 #[test]
 fn rebasing_resolves_as_the_url_parser_does_or_refuses() {
     for (base, reference, expected) in [
@@ -755,67 +816,11 @@ fn rebasing_resolves_as_the_url_parser_does_or_refuses() {
             "{base} {reference}"
         );
     }
-    let bases = [
-        "t.css",
-        "c/t.css",
-        "c/d/t.css",
-        "/c/t.css",
-        "//h.example/c/t.css",
-        "//h.example",
-        "../t.css",
-        "../../c/t.css",
-        "c/t.css?v=1#f",
-        "./t.css",
-        "c/./t.css",
-        "c//t.css",
-        "c/%2e/t.css",
-        "c/../t.css",
-        "?q",
-        "C:/t.css",
-        "c:t.css",
-    ];
-    let references = [
-        "x.svg",
-        ".//img/x.svg",
-        ".///evil.example/x.svg",
-        "q/..//img/x.svg",
-        "./x:y.svg",
-        "q/../x:y.svg",
-        "a//b",
-        "//h2.example/x",
-        "/x",
-        "?",
-        "?q",
-        "?a/../b",
-        "x?y#z",
-        "x#y",
-        "../../../../x",
-        "..",
-        ".",
-        "./",
-        "x/..",
-        "x/../..",
-        "...",
-        "a/./b/../c",
-        "%2e%2e/x",
-        ".%2E/x",
-        "%2e/x",
-        "%2E%2E",
-        "C:/x",
-        "./C:/x",
-        "c|/x",
-        "../C:/x",
-        " x\n",
-        "\tx/../y",
-        "x\u{1}",
-        "\u{1f}../x",
-        "a\u{7f}b",
-        "a b",
-        "x:y.svg",
-    ];
+    let bases = BASES.to_vec();
+    let references = REFERENCES.to_vec();
     let mut kept = 0;
-    for base in bases {
-        for reference in references {
+    for base in bases.iter().copied() {
+        for reference in references.iter().copied() {
             let Some(got) = rebase(Some(base), reference, false) else {
                 continue;
             };
@@ -1031,8 +1036,8 @@ fn a_cancel_stops_import_loads_at_the_next_one() {
     assert_eq!(calls.load(Ordering::Relaxed), 5);
 }
 
-/// A sheet of URLs looks at the gate between them, not only every 4,096
-/// tokens: 4,096 URLs to rebase and check stop at a past deadline.
+/// A sheet of URLs that need the checked path looks at the gate between
+/// them, not only every 4,096 tokens: 200 stop at a past deadline.
 #[test]
 fn rebasing_many_urls_looks_at_the_gate() {
     let stop = gate_flag();
@@ -1040,8 +1045,142 @@ fn rebasing_many_urls_looks_at_the_gate() {
     let loader = ResourceLoader::from_map(Vec::<(String, Vec<u8>)>::new());
     let mut fetcher = Fetcher::new(Some(Source::Shared(&loader)), 64 << 20);
     let css: String = (0..200)
-        .map(|i| format!(".a{i}{{background:url(i{i}.png)}}"))
+        .map(|i| format!(".a{i}{{background:url(./i{i}.png)}}"))
         .collect();
     let result = Inliner::new(&mut fetcher, &gone, true, UTF8).rebased(&css, "css/a.css");
     assert!(matches!(result, Err(Error::PageTimeLimit)), "{result:?}");
+}
+
+/// Review of #217, the cost of rebasing: the plain path gives exactly what
+/// the checked path gives wherever it applies, over the forms the checked
+/// path was proven on and plain ones.
+#[test]
+fn the_plain_path_rebases_as_the_checked_path_does() {
+    let plain_bases = [
+        "t.css",
+        "css/t.css",
+        "a/b/c/t.css",
+        "/t.css",
+        "/c/t.css",
+        "../t.css",
+        "../../lib/katex-0.19.1/katex.min.css",
+        "c-1/t_2.css",
+        "c@x/t;v=1.css",
+        "a.b/t.css",
+    ];
+    let plain_references = [
+        "x.png",
+        "img/x.png",
+        "fonts/KaTeX_Main-Regular.woff2",
+        "a.b.c",
+        "...x",
+        "x...",
+        "a/b/c/d.svg",
+        "x;y=1",
+        "x@2x.png",
+        "x(1).png",
+        "~x",
+    ];
+    let mut applied = 0;
+    for base in BASES.iter().chain(&plain_bases) {
+        for reference in REFERENCES.iter().chain(&plain_references) {
+            if let Some(plain) = rebase_plain(base, reference) {
+                applied += 1;
+                assert_eq!(
+                    Some(plain),
+                    rebase_checked(Some(base), reference, false),
+                    "{base:?} {reference:?}"
+                );
+                assert_eq!(
+                    rebase_plain(base, reference),
+                    rebase(Some(base), reference, false)
+                );
+            }
+        }
+    }
+    for base in plain_bases {
+        for reference in plain_references {
+            assert!(
+                rebase_plain(base, reference).is_some(),
+                "{base} {reference}"
+            );
+        }
+    }
+    assert!(
+        applied >= plain_bases.len() * plain_references.len(),
+        "{applied}"
+    );
+    // What the plain path leaves to the checked one.
+    for (base, reference) in [
+        ("t.css", "./x.png"),
+        ("t.css", "../x.png"),
+        ("t.css", "a//x.png"),
+        ("t.css", "x:y.png"),
+        ("t.css", "x?y"),
+        ("t.css", "x#y"),
+        ("t.css", "%2e%2e/x"),
+        ("t.css", " x"),
+        ("t.css", "a b"),
+        ("t.css", "x\\y"),
+        ("t.css", "/x"),
+        ("t.css", "//h/x"),
+        ("t.css", "..."),
+        ("c/./t.css", "x"),
+        ("c/../t.css", "x"),
+        ("//h/t.css", "x"),
+        ("https://h/t.css", "x"),
+        ("c/.../t.css", "x"),
+        ("C:/t.css", "x"),
+        ("c//t.css", "x"),
+        ("c/t.css?v", "x"),
+        ("/../t.css", "x"),
+    ] {
+        assert_eq!(
+            rebase_plain(base, reference),
+            None,
+            "{base:?} {reference:?}"
+        );
+    }
+}
+
+/// The plain path costs no URL parse; the checked path is counted and
+/// capped, and past the cap a sheet's URLs are left to the caller.
+#[test]
+fn checked_rebases_are_counted_and_capped() {
+    let stop = gate_flag();
+    let gate = Gate::new(&stop, Duration::from_secs(600));
+    let loader = ResourceLoader::from_map(Vec::<(String, Vec<u8>)>::new());
+    let mut fetcher = Fetcher::new(Some(Source::Shared(&loader)), 64 << 20);
+    let mut inliner = Inliner::new(&mut fetcher, &gate, true, None).cap_checked(100);
+    let plain: String = (0..10_000)
+        .map(|i| format!(".a{i}{{background:url(img/i{i}.png)}}"))
+        .collect();
+    let out = inliner
+        .rebased(&plain, "css/u.css")
+        .unwrap_or_else(|e| panic!("{e}"))
+        .unwrap_or_else(|| panic!("rebased"));
+    assert!(out.contains("url(\"css/img/i9999.png\")"));
+    assert_eq!(inliner.checked(), 0);
+    assert!(!inliner.too_many());
+    let dotted: String = (0..300)
+        .map(|i| format!(".a{i}{{background:url(./i{i}.png)}}"))
+        .collect();
+    let out = inliner
+        .rebased(&dotted, "css/u.css")
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(out, None);
+    assert!(inliner.too_many());
+    assert_eq!(inliner.checked(), 100);
+    // The same for imports' URLs.
+    let mut inliner = Inliner::new(&mut fetcher, &gate, true, None).cap_checked(2);
+    let out = inliner
+        .rebased(
+            "@import './a.css'; @import './b.css'; @import './c.css';",
+            "css/u.css",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        (out, inliner.too_many(), inliner.checked()),
+        (None, true, 2)
+    );
 }

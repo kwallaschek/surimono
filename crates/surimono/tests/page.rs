@@ -1837,5 +1837,78 @@ fn slow_import_loads_stop_at_the_time_limit() {
     );
     let most = (time.as_millis() / each.as_millis()) as usize + 1;
     assert!(calls.load(Ordering::Relaxed) <= most, "{calls:?} loads");
-    assert!(took < time + each + Duration::from_secs(1), "{took:?}");
+    assert!(
+        took < time + each + Duration::from_secs(1) * time_scale(),
+        "{took:?}"
+    );
+}
+
+/// Review of #217: a linked sheet's plain relative URLs are rebased on the
+/// cheap path; one whose URLs all need the checked path past the page's cap
+/// stays as before links were rebased, and the report says so.
+#[test]
+fn a_linked_sheet_with_too_many_checked_urls_stays_as_written() {
+    let plain: String = (0..20_000)
+        .map(|i| format!(".p{i}{{background:url(img/p{i}.png)}}"))
+        .collect();
+    let dotted: String = (0..5_000)
+        .map(|i| format!(".d{i}{{background:url(./img/d{i}.png)}}"))
+        .collect();
+    let r = renderer(options().resource_loader(ResourceLoader::from_map([
+        ("css/plain.css", plain.into_bytes()),
+        ("css/dotted.css", dotted.clone().into_bytes()),
+    ])));
+    let out = page(
+        &r,
+        "<!doctype html><title>t</title><link rel=stylesheet href=css/plain.css><link rel=stylesheet href=css/dotted.css><p>x",
+    );
+    assert!(
+        out.html
+            .contains(".p19999{background:url(\"css/img/p19999.png\")}")
+    );
+    assert!(out.html.contains(&dotted), "the dotted sheet as written");
+    assert_eq!(out.report.failed_count, 1, "{:?}", out.report.failed);
+    assert_eq!(out.report.failed[0].url, "css/dotted.css");
+    assert_eq!(
+        out.report.failed[0].reason,
+        ResourceFailureReason::UrlsNotRebased
+    );
+}
+
+/// Review of #217: a linked sheet past the first pass's budget (1 MiB) is
+/// rebased in the second pass, in the time the page has left; out of time,
+/// the page is what it was before links' URLs were rebased, and the report
+/// says so.
+#[test]
+fn a_large_linked_sheets_urls_are_rebased_in_the_time_left() {
+    let big: String = (0..60_000)
+        .map(|i| format!(".p{i}{{background:url(img/p{i}.png)}}"))
+        .collect();
+    assert!(big.len() > 1 << 20);
+    let loader = || ResourceLoader::from_map([("css/big.css", big.clone().into_bytes())]);
+    let html = "<!doctype html><title>t</title><link rel=stylesheet href=css/big.css><p>x";
+    let out = page(&renderer(options().resource_loader(loader())), html);
+    assert!(
+        out.html
+            .contains(".p59999{background:url(\"css/img/p59999.png\")}")
+    );
+    assert_eq!(out.report.failed_count, 0, "{:?}", out.report.failed);
+    // With a deadline the first pass may only just meet, the page is
+    // either rebased or reported as out of time, never both or neither
+    // (and where even the first pass misses it, it fails as before).
+    let quick = renderer(options().resource_loader(loader()).limits(Limits {
+        time: Duration::from_millis(150) * time_scale(),
+        ..Limits::default()
+    }));
+    if let Ok(out) = quick.render_page(html) {
+        let rebased = out.html.contains("url(\"css/img/p59999.png\")");
+        let reported =
+            out.report.failed.iter().any(|f| {
+                f.reason == ResourceFailureReason::PageTimeLimit && f.url == "css/big.css"
+            });
+        assert!(
+            rebased != reported,
+            "rebased {rebased}, reported {reported}"
+        );
+    }
 }
