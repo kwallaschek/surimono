@@ -15,17 +15,19 @@
   "differing_pixels": {
    "main": 0.01833,
    "original": 0.01833,
-   "output": 0.01833
+   "output": 0.000691
   },
   "labels": {
    "main": [],
    "original": [],
-   "output": []
+   "output": [
+    "import-print"
+   ]
   },
   "sha256": "002a6c4d2038db5135f6b8e89e12e50909729611cac8534ca3e256a6d3df4382",
   "version": "fulgur 0.40.0"
  },
- "output_sha256": "1891740f33c5f50e065e06fb6b37c801a861ed5825ebfa9a0da47a4b57924e0d",
+ "output_sha256": "ee90d036328bbfcb9be903e7358e1d3bdcc8c4e602b8086ff23bf5c2e7c07dac",
  "pixels_identical": {
   "main": true,
   "output": true
@@ -34,12 +36,14 @@
   "differing_pixels": {
    "main": 0.01833,
    "original": 0.01833,
-   "output": 0.01833
+   "output": 0.000724
   },
   "labels": {
    "main": [],
    "original": [],
-   "output": []
+   "output": [
+    "import-print"
+   ]
   },
   "sha256": "90c463fa1601cb1fbb590fc0884eb76c0f4e9828f7cc01516c9c1e16ef399a52"
  }

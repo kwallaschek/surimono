@@ -15,8 +15,8 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use surimono::{
-    Error, ErrorPolicy, LayoutQueries, Limits, Options, PageReport, Renderer, ResourceLoader,
-    SettleReason, TextMode,
+    Error, ErrorPolicy, LayoutQueries, Limits, Options, PageReport, Renderer,
+    ResourceFailureReason, ResourceLoader, SettleReason, TextMode,
 };
 
 const HELP: &str = "\
@@ -88,7 +88,9 @@ Options:
                            <iframe src=\"<url>\"> or a stylesheet's
                            <link href=\"<url>\">, with the URL as written, loads
                            this file, read once at the start. Only these load.
-                           Repeat it for more.
+                           An @import loads with its URL resolved against
+                           the sheet that names it (\"css/a.css\" importing
+                           \"b.css\" asks for \"css/b.css\"). Repeat it for more.
 
   The output file is written only after the render succeeded, through a
   temporary file renamed into place, so it is either complete or untouched.
@@ -517,8 +519,14 @@ fn warn(report: &PageReport) {
         );
     }
     for failed in &report.failed {
+        // A sheet the time limit kept out of the page may have loaded.
+        let what = match failed.reason {
+            ResourceFailureReason::PageTimeLimit => "not written into the page",
+            ResourceFailureReason::UrlsNotRebased => "written in with its URLs as written",
+            _ => "not loaded",
+        };
         eprintln!(
-            "surimono: warning: {:?} {:?} not loaded: {:?}",
+            "surimono: warning: {:?} {:?} {what}: {:?}",
             failed.kind,
             failed.url,
             failed.reason.to_string()
@@ -526,7 +534,7 @@ fn warn(report: &PageReport) {
     }
     if report.failed_count > report.failed.len() as u64 {
         eprintln!(
-            "surimono: warning: {} resources not loaded in all",
+            "surimono: warning: {} resources not loaded or not written in, in all",
             report.failed_count
         );
     }

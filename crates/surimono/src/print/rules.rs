@@ -1238,6 +1238,45 @@ mod tests {
                 "&::after{}".repeat(siblings / 3)
             ));
         }
+        // The six shapes of #213's review (Q-PKG-11), each near 480 KB.
+        // chain: `&,b` 30 deep.
+        shapes.push(format!(
+            "a{{{}color:red{}}}",
+            "&,b{".repeat(30),
+            "}".repeat(31)
+        ));
+        // is-amp: `:is(&,…)` with 20,000 items.
+        shapes.push(format!(
+            "{}{{:is({}){{color:red}}}}",
+            vec!["a"; 85].join(","),
+            amps(20_000)
+        ));
+        let parents = |p: &str, n: usize| vec![p; n].join(",");
+        // mixed: `&{}` under `@media{@layer{}}`.
+        shapes.push(format!(
+            "{}{{@media all{{@layer l{{{}}}}}}}",
+            parents("a", 85),
+            "&{}".repeat(160_000)
+        ));
+        // scope: `&{}` in `@scope`.
+        shapes.push(format!(
+            "{}{{@scope (b){{{}}}}}",
+            parents("a", 85),
+            "&{}".repeat(160_000)
+        ));
+        // attrsel: `a[x=y]` parents.
+        shapes.push(format!(
+            "{}{{{}}}",
+            parents("a[x=y]", 85),
+            "&{}".repeat(160_000)
+        ));
+        // longcls: long compound class parents.
+        let long = format!(".{}", vec!["c0123456789"; 30].join("."));
+        shapes.push(format!(
+            "{}{{{}}}",
+            parents(&long, 40),
+            "&{}".repeat(160_000)
+        ));
         // One page of many small sheets, or of many `style` attributes, gets
         // the allowance once (the #209 review: 1,500 to 15,000 of them).
         let small = format!("{}{{{}}}", vec!["*"; 128].join(","), "&{}".repeat(7));
@@ -1472,6 +1511,36 @@ mod tests {
             names(&both),
             [pair(".p", &[]), pair("--x:", &[]), pair("b", &["display"])]
         );
+    }
+
+    /// Where a stray closing bracket ends what, as `resources/imports.rs`
+    /// reads it (Chromium 153, Q-PKG-07): at the top level a `}`, `)` or `]`
+    /// is part of a rule's prelude and the next rule applies; in a block a
+    /// `}` ends the block, a `)` or `]` doesn't; in a `(…)` or `[…]` a `}` is
+    /// the bracket's. The reader reads every rule Chromium applies after one.
+    #[test]
+    fn rules_after_a_stray_closing_bracket_are_read() {
+        for css in [
+            "} .a{color:red} .p{color:rgb(1,2,3)}",
+            ") .a{color:red} .p{color:rgb(1,2,3)}",
+            "] .a{color:red} .p{color:rgb(1,2,3)}",
+            "@media print } .a{color:red} .p{color:rgb(1,2,3)}",
+            "@media all{.a{} } .p{color:rgb(1,2,3)}",
+            "@media all{) .a{} .p{color:rgb(1,2,3)}}",
+            "@media all{] .a{} .p{color:rgb(1,2,3)}}",
+            ".z{x:( } )} .p{color:rgb(1,2,3)}",
+            ".z[ } ] .a{} .p{color:rgb(1,2,3)}",
+            "@media all{.z{x:f( } )} .p{color:rgb(1,2,3)}}",
+        ] {
+            let rules = read(css);
+            let seen = rules.rules.iter().any(|r| {
+                r.decls.iter().any(|d| d.name == "color")
+                    && r.subjects
+                        .iter()
+                        .any(|s| s.any || (s.tag.is_none() && s.classes == ["p"]))
+            });
+            assert!(seen, "{css}: {:?}", names(&rules));
+        }
     }
 
     /// Never fewer rules than Chromium applies (module docs): for each of

@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Wed 2 Dec 2026, 02:17)
+## Now (Wed 2 Dec 2026, 04:23)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -54,14 +54,19 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   real-world pages are byte-identical to main; 33 frame probes equal Chromium 153. Merged with
   one known cost (12 ns more per inserted node when the page has a frame; first item of
   P2-DOM-24). Four DECISIONS lines; follow-ups in P2-DOM-24, P2-DOM-22, Q-CF-07, P2-PKG-16.
-- **In review, third round:** #217 (`q-pkg-07`, Q-PKG-07 with Q-PKG-11: printer-safe output
-  follows `@import`). Blocked at a1b2f096 on six defects (a stray `}` closing the wrapper, `\</`,
-  a URL rebase that could change the host, inherited encodings, planning that failed the page,
-  `data:` links outside the cap) and at 4d341f4a on imports loading past the deadline; the fix
-  is at eacd8908, with the same reviewer since 01:50. **Before merging: merge `origin/main`
-  (#218 changed two tests in `crates/surimono/tests/page.rs`), CI at that head, and the
-  reviewer's approval at that exact head.** Its nine DECISIONS lines plus one of 2 Dec are in
-  the engineer's reports (scratchpad `q-pkg-07-notes.md`, PR body).
+- **Main is green on every job of the full run at 9b2f0171** (the #218 merge): macOS, arm64,
+  the four native gems, Ruby 3.2 to 4.0, ASan, the soak, the Grover benchmark.
+- **Merged 2 Dec 04:23:** #217 Q-PKG-07 with Q-PKG-11, printer-safe output follows `@import`
+  through the caller's loader. Approved at the fourth review at bf2137c5. Two blocks before it:
+  six defects (a stray `}` closing the wrapper, `\</`, a URL rebase that could change the
+  host, inherited encodings, planning that failed the page, `data:` links outside the cap), then
+  imports loading past the deadline (6.2 s at a 1 s limit). The orchestrator held the third
+  round's approval for one more fix: rebasing a link's URLs made a 14 MB sheet fail the time
+  limit where main renders it in 0.6 s. Now no page that renders on main stops rendering (eight
+  shapes measured by the reviewer at 300 ms and 2 s). Two new public reasons in the report:
+  `PageTimeLimit` and `UrlsNotRebased`. Against Chromium 153 the same 9 of 234 pages differ as
+  on main (8 are Q-PKG-12). Known costs, accepted until Q-PKG-13: up to 414 MB at the 8 MiB CSS
+  cap, and 0.2 to 0.4 s more on multi-megabyte linked sheets. Four DECISIONS lines of 2 Dec.
 - **`/dev/null` on the fleet machine is a regular file again since 1 Dec 21:51.** Cause found:
   the CLI's `-o /dev/null` renames a file over the node as root (P2-PKG-15). Cargo's rustc probe
   then reads other processes' output as its stdin and fails at random; agents can't finish a
@@ -69,12 +74,22 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   while the node isn't a device, which got one full run through. **GitHub's check runs are the
   gate.** Repairing the node needs Kay's word (the permission check refused `mknod` on 16 Nov)
   or a machine restart. Agents are told never to pass a device path to `-o`.
-- **Disk:** it filled twice on 1 Dec; about 3 GB free. `scripts/fleet/prune-target.sh` under the
+- **Disk:** it filled twice on 1 Dec; about 2.3 GB free on 2 Dec 04:10. `scripts/fleet/prune-target.sh` under the
   lock frees the workspace crates' old copies; dependency builds made against `url` 2.5.8 were
   deleted on 1 Dec.
-- **Next engineering, in this order:** Q-PKG-12 (the `<link>` holes in the print promise, on
-  main), the first two items of P2-DOM-24 (the insertion cost from #218), P2-PKG-15 (small),
-  Q-PKG-13 (CSS memory), P2-PKG-16 (`viewport:`), then the older list below.
+- **In review:** #219 (`p2-dom-24`, P2-DOM-24 parts A to C: one insertion walk, so a frame on
+  the page costs an insertion nothing again; frame-table work counted in the cost tests;
+  `document.hidden`/`visibilityState`; generated operations are no longer constructors). Handed
+  back at f965de61 with `linux` and `publish` green; main is merged into the branch before the
+  review, which a fresh reviewer starts on 2 Dec about 04:40. Three DECISIONS lines are in the
+  engineer's report (scratchpad `p2-dom-24-notes.md`, PR body). Not changed by it and still
+  open: a throwing idle callback's order (ours is WebIDL's, Chromium 153 reports first for
+  timers, idle and animation-frame callbacks alike; `crates/dom/DESIGN.md`), and `timers_left`
+  saturating, which is in `crates/core` (runtime engineer, P2-RT-13).
+- **Running:** the packaging engineer on Q-PKG-12 (branch `q-pkg-12`, the `<link>` holes in the
+  print promise), started after the #217 merge.
+- **Next engineering, in this order:** P2-PKG-15 (small), Q-PKG-13 (CSS memory and the second
+  pass's time), P2-PKG-16 (`viewport:`), then the older list below.
 - **Asked Kay on 1 and 2 Dec:** his checkpoint-3 results; turn the scheduled resume task back
   on (it is his to enable); the window size default (642 by 971 or Chromium's 800 by 600; the
   evidence table is in `crates/dom/DESIGN.md`); repairing `/dev/null`; P2-MOD-01 as before.
@@ -342,14 +357,15 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
 
 Next session, first: `ls -la /dev/null` (a regular file means local builds are unreliable: see
 above); `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and read the full run on the
-#218 merge; #217 (`q-pkg-07`): read the last review comment, then as written above; check
+#217 merge; #219 (`p2-dom-24`): read the last review comment and merge on an approval at the
+exact head with green checks; Q-PKG-12: continue from the pushed branch `q-pkg-12`; check
 whether Kay answered (checkpoint-3 results, the scheduled task, the window size, `/dev/null`,
-P2-MOD-01). Then Q-PKG-12, the first two items of P2-DOM-24, P2-PKG-15, Q-PKG-13, P2-PKG-16, then
+P2-MOD-01). Then P2-PKG-15, Q-PKG-13, P2-PKG-16, P2-RT-13 (small), then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
 Q-PKG-07, P2-MOD-06, P2-MOD-05 (`page_url`), P2-DOM-20, Q-CF-05, Q-PKG-09, E3-R7, P2-PKG-13, P2-DOM-18, P2-CF-09, P2-PKG-05, P2-DOM-15 (the 757 URL hosts), P2-DOM-14, P2-DOM-11,
 P2-DOM-10, Q-PKG-05, Q-CF-03 part 2, Q-GFX-04, P2-CF-08, P2-CF-11 to 13, P2-RT-11, P2-PKG-06,
 P2-PKG-07, P2-PKG-10, P2-ORC-03, E3-R6. Push docs to main once per round, not per merge.
-Checkpoint 3 is Sun 22 Nov 11:00 with the next digest.
+The next digest is Sun 6 Dec 20:00; checkpoint 3 waits for Kay's results.
 
 ## Earlier (Fri 13 Nov 2026, 22:35)
 
