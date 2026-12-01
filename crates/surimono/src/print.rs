@@ -623,7 +623,7 @@ pub(crate) fn finish_page(
     let first = pass(&mut tree)?;
     drop(tree);
     let plain = finished(settle(first)?)?;
-    let Some(fetcher) = fetcher else {
+    let Some(fetcher) = fetcher.filter(|_| sheets.may_import(html)) else {
         return Ok(plain);
     };
     // Then with the imports, in the time that is left.

@@ -537,6 +537,25 @@ impl Imports {
 }
 
 impl Sheets {
+    /// Whether the page or a sheet a link loaded may hold an `@import` or a
+    /// `data:` sheet, by their bytes in any case: a page with neither is
+    /// done without another parse. (`@\69mport` isn't seen, and stays as
+    /// written.)
+    pub(crate) fn may_import(&self, html: &str) -> bool {
+        // At each `@` and `:`: one pass, a compare only there.
+        let has = |text: &str, data: bool| {
+            let b = text.as_bytes();
+            b.iter().enumerate().any(|(i, &c)| match c {
+                b'@' => b
+                    .get(i + 1..i + 7)
+                    .is_some_and(|w| w.eq_ignore_ascii_case(b"import")),
+                b':' if data => i >= 4 && b[i - 4..i].eq_ignore_ascii_case(b"data"),
+                _ => false,
+            })
+        };
+        has(html, true) || self.loaded.iter().any(|(_, _, css)| has(css, false))
+    }
+
     /// Writes the plan into `tree`, the same parse it was made on, with
     /// `imports` if given.
     pub(crate) fn apply(&self, tree: &mut Tree, imports: Option<&Imports>) {
@@ -893,6 +912,32 @@ mod tests {
         assert_eq!(f.failures.count, 1000);
         assert_eq!(f.failures.kept.len(), MAX_KEPT_FAILURES);
         assert!(f.failures.kept[0].url.len() <= MAX_KEPT_BYTES);
+    }
+
+    #[test]
+    fn a_page_with_no_import_or_data_sheet_is_seen_by_its_bytes() {
+        let none = Sheets::default();
+        for html in [
+            "<style>@IMPORT 'a.css'</style>",
+            "<link href=DATA:text/css,x>",
+            "<style>@import url(a.css)",
+        ] {
+            assert!(none.may_import(html), "{html}");
+        }
+        for html in [
+            "",
+            "<style>@media print{}</style>",
+            "data",
+            "@impor",
+            "dat:",
+        ] {
+            assert!(!none.may_import(html), "{html}");
+        }
+        let link = Sheets {
+            loaded: vec![(1, "a.css".into(), "@Import 'b.css';".into())],
+            ..Sheets::default()
+        };
+        assert!(link.may_import(""));
     }
 
     #[test]
