@@ -5,6 +5,9 @@ use std::time::Duration;
 use super::*;
 use crate::resources::{ResourceKind, ResourceLoader, Source};
 
+/// A page declared UTF-8.
+const UTF8: Option<&Encoding> = Some(encoding_rs::UTF_8);
+
 fn gate_flag() -> AtomicBool {
     AtomicBool::new(false)
 }
@@ -33,7 +36,7 @@ fn run_with(
     let stop = gate_flag();
     let gate = Gate::new(&stop, Duration::from_secs(600));
     let mut fetcher = Fetcher::new(Some(Source::Shared(loader)), room);
-    let out = Inliner::new(&mut fetcher, &gate, true)
+    let out = Inliner::new(&mut fetcher, &gate, true, UTF8)
         .sheet(css, base)
         .unwrap_or_else(|e| panic!("{e}"));
     let failures = fetcher
@@ -317,18 +320,36 @@ fn rebase_joins_as_the_page_would() {
 
 #[test]
 fn data_urls_decode_as_chromium_reads_them() {
+    let utf8 = Some(encoding_rs::UTF_8);
+    let latin1 = Encoding::for_label(b"iso-8859-1");
     for (url, expected) in [
-        ("data:text/css,.a%7Bcolor:red%7D", Some(".a{color:red}")),
-        ("DATA:Text/CSS,.a{}", Some(".a{}")),
-        ("data:text/css;base64,LmF7fQ==", Some(".a{}")),
-        ("data:text/css;BASE64,LmF7f Q", Some(".a{}")),
-        ("data:text/css;charset=utf-8,.a{}", Some(".a{}")),
-        ("data:text/css;charset=\"UTF-8\",%C3%A9{}", Some("é{}")),
-        ("data:text/css;charset=iso-8859-1,.a{}", Some(".a{}")),
-        ("data:text/css,.a{}#frag", Some(".a{}")),
-        ("data:text/css,%EF%BB%BF.a{}", Some(".a{}")),
-        ("data:text/css;charset=iso-8859-1,%C3%A9{}", None),
-        ("data:text/css;charset=iso-2022-jp,.a{}", None),
+        (
+            "data:text/css,.a%7Bcolor:red%7D",
+            Some((".a{color:red}", None)),
+        ),
+        ("DATA:Text/CSS,.a{}", Some((".a{}", None))),
+        ("data:text/css;base64,LmF7fQ==", Some((".a{}", None))),
+        ("data:text/css;BASE64,LmF7f Q", Some((".a{}", None))),
+        ("data:text/css;charset=utf-8,.a{}", Some((".a{}", utf8))),
+        (
+            "data:text/css;charset=\"UTF-8\",%C3%A9{}",
+            Some(("é{}", utf8)),
+        ),
+        (
+            "data:text/css;charset=iso-8859-1,.a{}",
+            Some((".a{}", latin1)),
+        ),
+        ("data:text/css,.a{}#frag", Some((".a{}", None))),
+        // A BOM outranks the `charset` parameter.
+        ("data:text/css,%EF%BB%BF.a{}", Some((".a{}", utf8))),
+        (
+            "data:text/css;charset=iso-8859-1,%EF%BB%BF%C3%A9{}",
+            Some(("é{}", utf8)),
+        ),
+        (
+            "data:text/css;charset=iso-8859-1,%C3%A9{}",
+            Some(("é{}", latin1)),
+        ),
         ("data:text/css;charset=bogus,.a{}", None),
         ("data:text/css,%E9{}", None),
         ("data:text/css,%FF%FE.a", None),
@@ -338,14 +359,28 @@ fn data_urls_decode_as_chromium_reads_them() {
         ("data:text/css;base64,L", None),
         ("data:text/css;base64,*", None),
         ("data:text/css", None),
-        ("data:text/css,@charset \"iso-8859-1\"; %C3%A9{}", None),
-        (
-            "data:text/css,@charset \"iso-8859-1\"; .a{}",
-            Some("@charset \"iso-8859-1\"; .a{}"),
-        ),
         ("https://x.example/a.css", None),
     ] {
-        assert_eq!(decode_data_url(url).as_deref(), expected, "{url}");
+        let got = decode_data_url(url);
+        assert_eq!(
+            got.as_ref().map(|(t, e)| (t.as_str(), *e)),
+            expected,
+            "{url}"
+        );
+    }
+    // Whether the text is what Chromium reads is the inliner's to say.
+    for (url, ok) in [
+        ("data:text/css;charset=iso-8859-1,.a{}", true),
+        ("data:text/css;charset=iso-8859-1,%C3%A9{}", false),
+        ("data:text/css;charset=iso-2022-jp,.a{}", false),
+        ("data:text/css;charset=utf-16,.a{}", false),
+        ("data:text/css,@charset \"iso-8859-1\"; %C3%A9{}", false),
+        ("data:text/css,@charset \"iso-8859-1\"; .a{}", true),
+        ("data:text/css,%C3%A9{}", true),
+        ("data:text/css;charset=iso-8859-1,%EF%BB%BF%C3%A9{}", true),
+    ] {
+        let import = format!("@import url('{url}');");
+        assert_eq!(run(&[], &import, None).0.is_some(), ok, "{url}");
     }
 }
 
@@ -354,7 +389,7 @@ fn data_imports_need_no_loader() {
     let stop = gate_flag();
     let gate = Gate::new(&stop, Duration::from_secs(600));
     let mut fetcher = Fetcher::new(None, 1 << 20);
-    let mut inliner = Inliner::new(&mut fetcher, &gate, false);
+    let mut inliner = Inliner::new(&mut fetcher, &gate, false, UTF8);
     let out = inliner
         .sheet(
             "@import url(\"data:text/css,@import 'data:text/css,.b{}' print; .a%7B%7D\") layer(x);",
@@ -524,7 +559,7 @@ fn every_load_counts_against_the_renders_cap() {
     for i in 0..crate::resources::MAX_LOADS - 1 {
         assert!(fetcher.script(&format!("x/s{i}.js")).is_some());
     }
-    let mut inliner = Inliner::new(&mut fetcher, &gate, true);
+    let mut inliner = Inliner::new(&mut fetcher, &gate, true, UTF8);
     let out = inliner
         .sheet("@import 'x/a.css'; @import 'x/b.css';", None)
         .unwrap_or_else(|e| panic!("{e}"));
@@ -549,8 +584,8 @@ fn a_slow_or_cancelled_render_stops() {
     let mut fetcher = Fetcher::new(Some(Source::Shared(&loader)), 1 << 20);
     stop.store(true, Ordering::Release);
     let css = ".a{}".repeat(10_000);
-    let result =
-        Inliner::new(&mut fetcher, &gate, true).sheet(&format!("@import 'x/a.css'; {css}"), None);
+    let result = Inliner::new(&mut fetcher, &gate, true, UTF8)
+        .sheet(&format!("@import 'x/a.css'; {css}"), None);
     assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
 }
 
@@ -580,7 +615,7 @@ fn a_slow_loader_runs_out_of_the_renders_load_time() {
     // As if the loads so far had taken the render's 10 seconds.
     fetcher.started = std::time::Instant::now().checked_sub(crate::resources::MAX_LOAD_TIME);
     assert!(fetcher.started.is_some(), "the clock is older than the cap");
-    let out = Inliner::new(&mut fetcher, &gate, true)
+    let out = Inliner::new(&mut fetcher, &gate, true, UTF8)
         .sheet("@import 'x/a.css';", None)
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(out, None);
@@ -588,4 +623,349 @@ fn a_slow_loader_runs_out_of_the_renders_load_time() {
         fetcher.failures.kept[0].reason,
         ResourceFailureReason::OutOfTime
     );
+}
+
+/// As [`run`], in a page that declares `doc`.
+fn run_doc(
+    files: &[(&str, &str)],
+    css: &str,
+    base: Option<&str>,
+    doc: Option<&'static Encoding>,
+) -> Option<String> {
+    let map: Vec<(String, Vec<u8>)> = files
+        .iter()
+        .map(|(u, t)| ((*u).to_owned(), t.as_bytes().to_vec()))
+        .collect();
+    let loader = ResourceLoader::from_map(map);
+    let stop = gate_flag();
+    let gate = Gate::new(&stop, Duration::from_secs(600));
+    let mut fetcher = Fetcher::new(Some(Source::Shared(&loader)), 64 << 20);
+    Inliner::new(&mut fetcher, &gate, true, doc)
+        .sheet(css, base)
+        .unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Review of #217, B1: at a sheet's top level a `}` is part of a rule's
+/// prelude (CSS Syntax 3 §5.4.4), inside the block a condition becomes it
+/// ends the block. Measured in Chromium 153 (Q-PKG-07, 22 pairs): only the
+/// top-level `}` reads differently; `)`, `]` and a `}` in `(…)` or `[…]` read
+/// alike.
+#[test]
+fn a_top_level_close_brace_in_an_imported_sheet_leaves_it_as_written() {
+    for sheet in [
+        "} .a{color:red}",
+        "@media print } .a{color:red}",
+        ".a{} } .b{}",
+        ".a{x:1}}",
+        "@supports (display:block) } .a{}",
+    ] {
+        for import in [
+            "@import 's.css' print;",
+            "@import 's.css' layer(L);",
+            "@import 's.css' supports(display:block);",
+            "@import 's.css';",
+        ] {
+            refused(&[("s.css", sheet)], import);
+        }
+    }
+    for sheet in [
+        ") .a{color:red}",
+        "] .a{}",
+        ".z{x:( } )} .a{}",
+        ".z ( } ) .a{}",
+        ".z[ } ] .a{}",
+        ".z{x:f( } )} .a{}",
+        "@media print ) {.a{}}",
+        ".b{} ) .a{}",
+        ".z{ ) } .a{}",
+    ] {
+        assert_eq!(
+            inlined(&[("s.css", sheet)], "@import 's.css' print;"),
+            format!("@media print{{{sheet}\n}}"),
+            "{sheet}"
+        );
+    }
+    // In the page's own `<style>` it stays at the top level.
+    assert_eq!(
+        inlined(&[("s.css", ".s{}")], "@import 's.css'; } .a{}"),
+        ".s{}\n } .a{}"
+    );
+}
+
+/// Review of #217, B2: `\/` is `/` in a string, a URL and a comment, so a
+/// `\` there keeps a `</` from ending the `<style>`; anywhere else it would
+/// change what the CSS means (`\</x` against `\<\/x`).
+#[test]
+fn a_less_than_slash_is_escaped_only_where_that_means_the_same() {
+    let sheet = ".a::after{content:'</p>'} /* </style> */ .b{background:url(x</y.png)} .c::after{content:\"a\\</b\"} .d{background:url(\"q</r.png\")}";
+    assert_eq!(
+        inlined(&[("s.css", sheet)], "@import 's.css';"),
+        ".a::after{content:'<\\/p>'} /* <\\/style> */ .b{background:url(x<\\/y.png)} .c::after{content:\"a\\<\\/b\"} .d{background:url(\"q<\\/r.png\")}\n"
+    );
+    // A rebased URL is written with no `</` in it.
+    assert_eq!(
+        inlined(
+            &[("css/s.css", ".b{background:url(x</y.png)}")],
+            "@import 'css/s.css';"
+        ),
+        ".b{background:url(\"css/x<\\/y.png\")}\n"
+    );
+    for sheet in [
+        "p:not(\\</x){color:red}",
+        "a</b{}",
+        "@media print{a</b{}}",
+        ".a{x:f(\\</)}",
+    ] {
+        refused(&[("s.css", sheet)], "@import 's.css';");
+    }
+    // The page's own `<style>`: its text is never changed, so one whose
+    // meaning would is left as written, imports and all.
+    let a = [("a.css", ".a{}")];
+    refused(&a, "@import \"data:text/css,\";p:not(\\</x){color:#c00}");
+    refused(&a, "@import 'a.css';p:not(\\</x){color:#c00}");
+    assert_eq!(
+        inlined(&a, "@import 'a.css'; .x::after{content:'</p>'}"),
+        ".a{}\n .x::after{content:'</p>'}"
+    );
+    // Conditions are copied as written: one with a `</` stays as written.
+    refused(&a, "@import 'a.css' supports(content:\"</x\");");
+}
+
+/// Review of #217, B3: a relative reference rebased stays relative to the
+/// same place. Every form here, against every base, either resolves as the
+/// URL parser resolves it against the sheet, or is refused.
+#[test]
+fn rebasing_resolves_as_the_url_parser_does_or_refuses() {
+    for (base, reference, expected) in [
+        ("t.css", ".//img/x.svg", Some(".//img/x.svg")),
+        (
+            "t.css",
+            ".///evil.example/x.svg",
+            Some(".///evil.example/x.svg"),
+        ),
+        ("t.css", "q/..//img/x.svg", Some(".//img/x.svg")),
+        ("t.css", "./x:y.svg", Some("./x:y.svg")),
+        ("t.css", "q/../x:y.svg", Some("./x:y.svg")),
+        ("c/t.css", ".//img/x.svg", Some("c//img/x.svg")),
+        ("c/t.css", "../..//x.svg", Some("..//x.svg")),
+    ] {
+        assert_eq!(
+            rebase(Some(base), reference, false).as_deref(),
+            expected,
+            "{base} {reference}"
+        );
+    }
+    let bases = [
+        "t.css",
+        "c/t.css",
+        "c/d/t.css",
+        "/c/t.css",
+        "//h.example/c/t.css",
+        "//h.example",
+        "../t.css",
+        "../../c/t.css",
+        "c/t.css?v=1#f",
+        "./t.css",
+        "c/./t.css",
+        "c//t.css",
+        "c/%2e/t.css",
+        "c/../t.css",
+        "?q",
+        "C:/t.css",
+        "c:t.css",
+    ];
+    let references = [
+        "x.svg",
+        ".//img/x.svg",
+        ".///evil.example/x.svg",
+        "q/..//img/x.svg",
+        "./x:y.svg",
+        "q/../x:y.svg",
+        "a//b",
+        "//h2.example/x",
+        "/x",
+        "?",
+        "?q",
+        "?a/../b",
+        "x?y#z",
+        "x#y",
+        "../../../../x",
+        "..",
+        ".",
+        "./",
+        "x/..",
+        "x/../..",
+        "...",
+        "a/./b/../c",
+        "%2e%2e/x",
+        ".%2E/x",
+        "%2e/x",
+        "%2E%2E",
+        "C:/x",
+        "./C:/x",
+        "c|/x",
+        "../C:/x",
+        " x\n",
+        "\tx/../y",
+        "x\u{1}",
+        "\u{1f}../x",
+        "a\u{7f}b",
+        "a b",
+        "x:y.svg",
+    ];
+    let mut kept = 0;
+    for base in bases {
+        for reference in references {
+            let Some(got) = rebase(Some(base), reference, false) else {
+                continue;
+            };
+            kept += 1;
+            for page in [
+                "https://p.example/",
+                "https://p.example/a/",
+                "https://p.example/a/b/c/d/e/f/g/h/i/j/p.html?x#y",
+                "file:///",
+                "file:///a/b/c/d/e/f/g/p.html",
+                "http://p.example:8080/a/b/",
+            ] {
+                let page = url::Url::parse(page).unwrap_or_else(|e| panic!("{e}"));
+                let expected = page.join(base).and_then(|s| s.join(reference));
+                assert_eq!(
+                    page.join(&got).ok(),
+                    expected.ok(),
+                    "{base:?} {reference:?} as {got:?} on {page}"
+                );
+            }
+        }
+    }
+    // Most forms are rebased, not refused.
+    assert!(kept > bases.len() * references.len() * 3 / 4, "{kept}");
+}
+
+/// Review of #217, B4: a sheet with nothing better is decoded as the sheet
+/// that imports it (CSS Syntax 3 §3.2, the environment encoding), down to
+/// the page's own. Non-ASCII text is written in only where all of that is
+/// UTF-8 in a page declared UTF-8.
+#[test]
+fn an_imported_sheet_inherits_its_importers_encoding() {
+    let latin = Encoding::for_label(b"windows-1252");
+    let w = "@charset \"windows-1252\";\n@import 'u.css';";
+    refused(
+        &[("w.css", w), ("u.css", ".a::after{content:' éè'}")],
+        "@import 'w.css';",
+    );
+    assert_eq!(
+        inlined(&[("w.css", w), ("u.css", ".a{}")], "@import 'w.css';"),
+        "\n.a{}\n\n"
+    );
+    refused(
+        &[
+            ("w.css", "@charset \"shift_jis\";@import 'u.css';"),
+            ("u.css", ".a::after{content:'日本'}"),
+        ],
+        "@import 'w.css';",
+    );
+    // A UTF-8 sheet under a windows-1252 one says so itself.
+    assert!(
+        run_doc(
+            &[("w.css", w), ("u.css", "@charset \"utf-8\";.é{}")],
+            "@import 'w.css';",
+            None,
+            UTF8
+        )
+        .is_some()
+    );
+    // The page's: non-ASCII only in a page declared UTF-8.
+    for doc in [None, latin] {
+        assert_eq!(
+            run_doc(&[("u.css", ".é{}")], "@import 'u.css';", None, doc),
+            None
+        );
+        assert_eq!(
+            run_doc(
+                &[("u.css", "@charset \"utf-8\";.é{}")],
+                "@import 'u.css';",
+                None,
+                doc
+            ),
+            None
+        );
+        assert!(run_doc(&[("u.css", ".a{}")], "@import 'u.css';", None, doc).is_some());
+    }
+    // A link that declares an encoding passes it on.
+    assert_eq!(
+        run_doc(
+            &[("u.css", ".é{}")],
+            "@charset \"iso-8859-1\";@import 'u.css';",
+            Some("l.css"),
+            UTF8
+        ),
+        None
+    );
+    // An encoding that doesn't read ASCII as ASCII reads nothing alike.
+    assert_eq!(
+        run_doc(
+            &[("u.css", ".a{}")],
+            "@import 'u.css';",
+            None,
+            Encoding::for_label(b"iso-2022-jp")
+        ),
+        None
+    );
+    // A data: link: its charset, then `@charset`, then the page's.
+    let stop = gate_flag();
+    let gate = Gate::new(&stop, Duration::from_secs(600));
+    let mut fetcher = Fetcher::new(None, 1 << 20);
+    for (doc, href, ok) in [
+        (UTF8, "data:text/css,.%C3%A9{}", true),
+        (None, "data:text/css,.%C3%A9{}", false),
+        (latin, "data:text/css,.%C3%A9{}", false),
+        (UTF8, "data:text/css;charset=windows-1252,.%C3%A9{}", false),
+        (
+            UTF8,
+            "data:text/css,@charset \"windows-1252\";.%C3%A9{}",
+            false,
+        ),
+        (UTF8, "data:text/css;charset=windows-1252,.a{}", true),
+    ] {
+        let out = Inliner::new(&mut fetcher, &gate, false, doc)
+            .data_link(href)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(out.is_some(), ok, "{href} {doc:?}");
+    }
+}
+
+/// Review of #217, B6: every byte this writes into a page counts against
+/// [`MAX_INLINED_BYTES`], `data:` links' too: up to it exactly, and no more.
+#[test]
+fn written_bytes_stop_at_exactly_the_cap() {
+    let mib = 1 << 20;
+    let loader = ResourceLoader::new(["x/"], move |url: &str| {
+        Ok(vec![b' '; if url == "x/one.css" { 1 } else { mib }])
+    });
+    let eight = "@import 'x/a.css';".repeat(MAX_INLINED_BYTES / mib);
+    assert!(run_with(&loader, &eight, None, 1 << 30).0.is_some());
+    let over = format!("{eight}@import 'x/one.css';");
+    assert_eq!(run_with(&loader, &over, None, 1 << 30).0, None);
+
+    // `data:` links and imports share the cap.
+    let stop = gate_flag();
+    let gate = Gate::new(&stop, Duration::from_secs(600));
+    let mut fetcher = Fetcher::new(None, 1 << 30);
+    let mut inliner = Inliner::new(&mut fetcher, &gate, false, UTF8);
+    let half = format!("data:text/css,{}", "a".repeat(MAX_INLINED_BYTES / 2));
+    let link = |i: &mut Inliner<'_, '_>, href: &str| {
+        i.data_link(href)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .is_some()
+    };
+    assert!(link(&mut inliner, &half));
+    assert!(link(&mut inliner, &half));
+    assert!(!link(&mut inliner, "data:text/css,a"));
+    let out = inliner
+        .sheet("@import url('data:text/css,a');", None)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(out, None);
+    // An empty one still fits.
+    assert!(link(&mut inliner, "data:text/css,"));
 }

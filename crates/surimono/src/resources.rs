@@ -15,7 +15,7 @@ use crate::print::{Data, Gate, Tree};
 
 mod imports;
 
-use imports::{Inliner, decode_data_url, is_data};
+use imports::{Inliner, is_data};
 
 /// Most loads one render may start; the rest fail without calling the loader.
 pub(crate) const MAX_LOADS: usize = 1_000;
@@ -294,6 +294,10 @@ pub enum ResourceFailureReason {
     /// surimono doesn't load images: a page's `load` and `error` events never
     /// fire for one, and `src` stays for the PDF engine to load.
     NotLoaded,
+    /// The page's time limit came before the style sheet could be written
+    /// into the page: an `@import` or a `data:` sheet left as written, the
+    /// page finished as it would be without following them.
+    PageTimeLimit,
 }
 
 impl fmt::Display for ResourceFailureReason {
@@ -307,6 +311,9 @@ impl fmt::Display for ResourceFailureReason {
             Self::OutOfTime => f.write_str("the render's 10 seconds of loading were used up"),
             Self::TooLarge => f.write_str("the render's resources would pass the memory limit"),
             Self::NotLoaded => f.write_str("images aren't loaded during a render"),
+            Self::PageTimeLimit => f.write_str(
+                "the page's time limit came before its imported style sheets were written in",
+            ),
         }
     }
 }
@@ -465,118 +472,106 @@ impl<'a> Fetcher<'a> {
 }
 
 /// What a page's style sheets become, worked out on the printer's tree before
-/// it changes: see [`plan_stylesheets`].
+/// it changes: its `<link>`s as before imports were followed
+/// ([`plan_links`]), then its imports ([`plan_imports`]).
 #[derive(Debug, Default)]
 pub(crate) struct Sheets {
     /// Each `<link>` that becomes a `<style>` holding this text, or (`None`)
     /// goes from the page.
     links: Vec<(usize, Option<String>)>,
-    /// Each `<style>` (a page's, or one a link becomes) whose `@import`s are
-    /// written in: its whole new text.
-    imports: Vec<(usize, String)>,
-    /// Each `<link>` to a `data:` sheet that becomes a `<style>` holding
-    /// this text: new, so it goes or stays with the imports.
-    data: Vec<(usize, String)>,
+    /// Each loaded link's URL and text as loaded, for its imports: only
+    /// those that may hold one.
+    loaded: Vec<(usize, String, String)>,
 }
 
-impl Sheets {
-    /// Whether any `@import` is written in.
-    pub(crate) fn has_imports(&self) -> bool {
-        !self.imports.is_empty() || !self.data.is_empty()
+/// What a page's imports and `data:` sheets add to [`Sheets`].
+#[derive(Debug, Default)]
+pub(crate) struct Imports {
+    /// Each `<style>` (a page's, or one a link becomes) whose `@import`s are
+    /// written in: its whole new text.
+    styles: Vec<(usize, String)>,
+    /// Each `<link>` to a `data:` sheet that becomes a `<style>` holding
+    /// this text.
+    data: Vec<(usize, String)>,
+    /// The URL of the first import or `data:` sheet met, for the report.
+    pub(crate) first_url: Option<String>,
+}
+
+impl Imports {
+    /// Whether anything is written in.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.styles.is_empty() && self.data.is_empty()
     }
 
     /// The `<style>` elements whose text the imports change.
-    pub(crate) fn import_ids(&self) -> Vec<usize> {
-        self.imports
+    pub(crate) fn ids(&self) -> Vec<usize> {
+        self.styles
             .iter()
             .chain(&self.data)
             .map(|(id, _)| *id)
             .collect()
     }
+}
 
-    /// Writes the plan into `tree`, the same parse it was made on; the
-    /// imports only when `imports`.
-    pub(crate) fn apply(&self, tree: &mut Tree, imports: bool) {
-        let data = self
-            .data
-            .iter()
-            .filter(|_| imports)
-            .map(|(id, css)| (id, Some(css)));
-        for (id, css) in self
-            .links
-            .iter()
-            .map(|(id, css)| (id, css.as_ref()))
-            .chain(data)
-        {
-            let Some(css) = css else {
-                tree.detach(*id);
-                continue;
-            };
-            if let Some(element) = tree.element_mut(*id) {
+impl Sheets {
+    /// Writes the plan into `tree`, the same parse it was made on, with
+    /// `imports` if given.
+    pub(crate) fn apply(&self, tree: &mut Tree, imports: Option<&Imports>) {
+        let to_style = |tree: &mut Tree, id: usize| {
+            if let Some(element) = tree.element_mut(id) {
                 element.name =
                     QualName::new(None, element.name.ns.clone(), LocalName::from("style"));
                 element.attrs.retain(|a| a.name.local.as_ref() == "media");
             }
-            tree.set_text(*id, unclosing(css));
+        };
+        for (id, css) in &self.links {
+            let Some(css) = css else {
+                tree.detach(*id);
+                continue;
+            };
+            to_style(tree, *id);
+            // As before imports were followed: text can't end the element it
+            // goes into; `\/` is `/` in CSS.
+            tree.set_text(*id, css.replace("</", "<\\/"));
         }
-        if imports {
-            for (id, css) in &self.imports {
-                tree.set_text(*id, unclosing(css));
+        let Some(imports) = imports else {
+            return;
+        };
+        for (id, css) in &imports.data {
+            to_style(tree, *id);
+            // Its `</`s were escaped where that means the same, or it
+            // wasn't planned ([`imports`]).
+            tree.set_text(*id, css.clone());
+        }
+        let links: Vec<usize> = self.loaded.iter().map(|(id, _, _)| *id).collect();
+        for (id, css) in &imports.styles {
+            if links.contains(id) {
+                // A link's own text as above; what its imports brought has no
+                // `</` left to change.
+                tree.set_text(*id, css.replace("</", "<\\/"));
+            } else {
+                tree.set_text(*id, css.clone());
             }
         }
     }
 }
 
-/// Text that can't end the element it goes into; `\/` is `/` in CSS (in a
-/// string, a URL and a comment alike: elsewhere [`imports`] refuses a `</`).
-fn unclosing(css: &str) -> String {
-    css.replace("</", "<\\/")
-}
-
 /// What each `<link rel="stylesheet">` in `tree`, the page as a printer reads
-/// it, becomes: a `<style>` holding what `fetcher` gave for it, in tree
-/// order, or nothing when it can't be had. Links a page's scripts added
-/// count. Links off the allowlist stay, and all but `data:` ones without a
-/// loader (`loads`). Then each HTML `<style>`, outside a `<template>`, a page's
-/// or one a link becomes, with its `@import`s written in where they can be
-/// ([`imports`]). A sheet that came from a URL has its relative URLs rewritten
-/// to resolve against the page as they did against it, where that can be
-/// known.
-pub(crate) fn plan_stylesheets(
+/// it, becomes, as before imports were followed: a `<style>` holding what
+/// `fetcher` gave for it, in tree order, or nothing when it can't be had.
+/// Links a page's scripts added count. Links off the allowlist and `data:`
+/// links stay. A sheet's relative URLs are rewritten to resolve against the
+/// page as they did against it, where that can be known.
+pub(crate) fn plan_links(
     tree: &Tree,
     fetcher: &mut Fetcher<'_>,
     gate: &Gate<'_>,
-    loads: bool,
 ) -> Result<Sheets, Error> {
     let mut sheets = Sheets::default();
-    let mut inliner = Inliner::new(fetcher, gate, loads);
-    for id in tree.elements_named("link") {
+    let mut inliner = Inliner::new(fetcher, gate, true, None);
+    for (id, href) in stylesheet_links(tree) {
         gate.check()?;
-        let Some(link) = tree.element(id) else {
-            continue;
-        };
-        let is_sheet = link.attr("rel").is_some_and(|rel| {
-            rel.split_ascii_whitespace()
-                .any(|t| t.eq_ignore_ascii_case("stylesheet"))
-        });
-        let Some(href) = link.attr("href").filter(|_| is_sheet) else {
-            continue;
-        };
-        if is_data(href) {
-            // Decoded here, with no loader. One that can't be written in as
-            // Chromium reads it stays for the printer.
-            let Some(css) = decode_data_url(href) else {
-                continue;
-            };
-            if !inliner.fetcher().charge(css.len()) {
-                continue;
-            }
-            if let Some(full) = inliner.sheet(&css, Some(href))? {
-                sheets.data.push((id, not_empty(full)));
-            }
-            continue;
-        }
-        if !loads || !inliner.fetcher().allows(href) {
+        if is_data(href) || !inliner.fetcher().allows(href) {
             continue;
         }
         let Some(css) = inliner.fetcher().text(ResourceKind::Stylesheet, href) else {
@@ -584,34 +579,95 @@ pub(crate) fn plan_stylesheets(
             continue;
         };
         let rebased = inliner.rebased(&css, href)?;
-        let full = inliner.sheet(&css, Some(href))?;
-        let rebased = rebased.unwrap_or(css);
-        if let Some(full) = full.filter(|f| *f != rebased) {
-            sheets.imports.push((id, not_empty(full)));
+        if css.contains('@') {
+            sheets.loaded.push((id, href.to_owned(), css.clone()));
         }
-        sheets.links.push((id, Some(rebased)));
-    }
-    for id in tree.elements_named("style") {
-        gate.check()?;
-        if !tree.element(id).is_some_and(|e| e.is_html("style")) || in_template(tree, id) {
-            continue;
-        }
-        let mut css = String::new();
-        let mut text_only = true;
-        for &child in &tree.nodes[id].children {
-            match &tree.nodes[child].data {
-                Data::Text(t) => css.push_str(t),
-                _ => text_only = false,
-            }
-        }
-        if !text_only || !css.contains('@') {
-            continue;
-        }
-        if let Some(full) = inliner.sheet(&css, None)?.filter(|f| *f != css) {
-            sheets.imports.push((id, not_empty(full)));
-        }
+        sheets.links.push((id, Some(rebased.unwrap_or(css))));
     }
     Ok(sheets)
+}
+
+/// The imports of the page's sheets written in where they can be
+/// ([`imports`]): each `<link>` to a `data:` sheet that can be written in,
+/// then each HTML `<style>` outside a `<template>`, a page's or one a link of
+/// `sheets` becomes, with its `@import`s written in. `doc` is the encoding
+/// the page declares. With the `Err`, the URL of the first import or `data:`
+/// sheet met.
+pub(crate) fn plan_imports(
+    tree: &Tree,
+    sheets: &Sheets,
+    fetcher: &mut Fetcher<'_>,
+    gate: &Gate<'_>,
+    loads: bool,
+    doc: Option<&'static encoding_rs::Encoding>,
+) -> Result<Imports, (Error, Option<String>)> {
+    let mut imports = Imports::default();
+    let mut inliner = Inliner::new(fetcher, gate, loads, doc);
+    let result = (|| -> Result<(), Error> {
+        for (id, href) in stylesheet_links(tree) {
+            gate.check()?;
+            if !is_data(href) {
+                continue;
+            }
+            if let Some(css) = inliner.data_link(href)? {
+                imports.data.push((id, not_empty(css)));
+            }
+        }
+        for (id, href, css) in &sheets.loaded {
+            gate.check()?;
+            let Some(full) = inliner.sheet(css, Some(href))? else {
+                continue;
+            };
+            let rebased = inliner.rebased(css, href)?.unwrap_or_else(|| css.clone());
+            if full != rebased {
+                imports.styles.push((*id, not_empty(full)));
+            }
+        }
+        for id in tree.elements_named("style") {
+            gate.check()?;
+            if !tree.element(id).is_some_and(|e| e.is_html("style")) || in_template(tree, id) {
+                continue;
+            }
+            let mut css = String::new();
+            let mut text_only = true;
+            for &child in &tree.nodes[id].children {
+                match &tree.nodes[child].data {
+                    Data::Text(t) => css.push_str(t),
+                    _ => text_only = false,
+                }
+            }
+            if !text_only || !css.contains('@') {
+                continue;
+            }
+            if let Some(full) = inliner.sheet(&css, None)?.filter(|f| *f != css) {
+                imports.styles.push((id, not_empty(full)));
+            }
+        }
+        Ok(())
+    })();
+    let first_url = inliner.first_url().map(str::to_owned);
+    match result {
+        Ok(()) => {
+            imports.first_url = first_url;
+            Ok(imports)
+        }
+        Err(e) => Err((e, first_url)),
+    }
+}
+
+/// Each `<link rel="stylesheet">` with an `href`, in tree order.
+fn stylesheet_links(tree: &Tree) -> Vec<(usize, &str)> {
+    tree.elements_named("link")
+        .into_iter()
+        .filter_map(|id| {
+            let link = tree.element(id)?;
+            let is_sheet = link.attr("rel").is_some_and(|rel| {
+                rel.split_ascii_whitespace()
+                    .any(|t| t.eq_ignore_ascii_case("stylesheet"))
+            });
+            Some((id, link.attr("href").filter(|_| is_sheet)?))
+        })
+        .collect()
 }
 
 /// `css`, or a comment if it is empty: a `<style>` with an `@import` that

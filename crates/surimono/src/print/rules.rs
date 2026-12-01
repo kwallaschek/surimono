@@ -1513,6 +1513,36 @@ mod tests {
         );
     }
 
+    /// Where a stray closing bracket ends what, as `resources/imports.rs`
+    /// reads it (Chromium 153, Q-PKG-07): at the top level a `}`, `)` or `]`
+    /// is part of a rule's prelude and the next rule applies; in a block a
+    /// `}` ends the block, a `)` or `]` doesn't; in a `(…)` or `[…]` a `}` is
+    /// the bracket's. The reader reads every rule Chromium applies after one.
+    #[test]
+    fn rules_after_a_stray_closing_bracket_are_read() {
+        for css in [
+            "} .a{color:red} .p{color:rgb(1,2,3)}",
+            ") .a{color:red} .p{color:rgb(1,2,3)}",
+            "] .a{color:red} .p{color:rgb(1,2,3)}",
+            "@media print } .a{color:red} .p{color:rgb(1,2,3)}",
+            "@media all{.a{} } .p{color:rgb(1,2,3)}",
+            "@media all{) .a{} .p{color:rgb(1,2,3)}}",
+            "@media all{] .a{} .p{color:rgb(1,2,3)}}",
+            ".z{x:( } )} .p{color:rgb(1,2,3)}",
+            ".z[ } ] .a{} .p{color:rgb(1,2,3)}",
+            "@media all{.z{x:f( } )} .p{color:rgb(1,2,3)}}",
+        ] {
+            let rules = read(css);
+            let seen = rules.rules.iter().any(|r| {
+                r.decls.iter().any(|d| d.name == "color")
+                    && r.subjects
+                        .iter()
+                        .any(|s| s.any || (s.tag.is_none() && s.classes == ["p"]))
+            });
+            assert!(seen, "{css}: {:?}", names(&rules));
+        }
+    }
+
     /// Never fewer rules than Chromium applies (module docs): for each of
     /// 38 prefixes in each of 259 paths of up to three wrappers (`@media`,
     /// `@supports`, `@layer`, `@scope`, `@container`, a style rule, mixed),

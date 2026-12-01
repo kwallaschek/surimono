@@ -1731,3 +1731,74 @@ fn imports_past_the_bounds_leave_the_page_as_it_was() {
     // the first sheet that can't be written in ends its `<style>`'s tries.
     assert_eq!(calls.load(Ordering::Relaxed), 2 * 8);
 }
+
+/// Review of #217, B5: the imports get only the time the page has left once
+/// it is finished as it was before they were followed. Out of time, the page
+/// is that, and the report says why its import stayed.
+#[test]
+fn imports_out_of_time_leave_the_page_as_it_was() {
+    let time = Duration::from_secs(1) * time_scale();
+    let loader = ResourceLoader::new(["x/"], move |url: &str| {
+        if url == "x/slow.css" {
+            std::thread::sleep(time + Duration::from_millis(500));
+        }
+        Ok(b".a{color:green}".to_vec())
+    });
+    let r = renderer(options().resource_loader(loader).limits(Limits {
+        time,
+        ..Limits::default()
+    }));
+    let out = page(
+        &r,
+        "<!doctype html><title>t</title><link rel=stylesheet href=x/fast.css><style>@import 'x/slow.css' print;</style><p class=a>x",
+    );
+    assert!(
+        out.html
+            .contains("<style>.a{color:green}</style><style>@import 'x/slow.css' print;</style>"),
+        "{}",
+        out.html
+    );
+    assert_eq!(out.report.failed_count, 1, "{:?}", out.report.failed);
+    assert_eq!(out.report.failed[0].url, "x/slow.css");
+    assert_eq!(out.report.failed[0].kind, ResourceKind::Stylesheet);
+    assert_eq!(
+        out.report.failed[0].reason,
+        ResourceFailureReason::PageTimeLimit
+    );
+}
+
+/// Review of #217, B2: a page's own `<style>` text means what it meant.
+/// `\</x` is an identifier `<` then `/x`; `\<\/x` would be one identifier.
+#[test]
+fn a_pages_own_style_text_is_never_escaped() {
+    let r = renderer(options().resource_loader(ResourceLoader::from_map([(
+        "a.css",
+        b".a::after{content:'</p>'}".to_vec(),
+    )])));
+    for (style, kept) in [
+        (
+            "@import \"data:text/css,\";p:not(\\</x){color:#c00}",
+            "@import \"data:text/css,\";p:not(\\</x){color:#c00}",
+        ),
+        (
+            "@import 'a.css';p:not(\\</x){color:#c00}",
+            "@import 'a.css';p:not(\\</x){color:#c00}",
+        ),
+        (
+            "@import 'a.css';.b::after{content:'</b>'}",
+            ".a::after{content:'<\\/p>'}\n.b::after{content:'</b>'}",
+        ),
+    ] {
+        let out = page(
+            &r,
+            &format!(
+                "<!doctype html><meta charset=utf-8><title>t</title><style>{style}</style><p>a"
+            ),
+        );
+        assert!(
+            out.html.contains(&format!("<style>{kept}</style>")),
+            "{style}: {}",
+            out.html
+        );
+    }
+}

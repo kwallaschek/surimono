@@ -118,10 +118,19 @@ pub(crate) struct Inliner<'f, 'a> {
     gate: &'f Gate<'f>,
     /// Whether URLs other than `data:` may be loaded.
     loads: bool,
+    /// The encoding the page's `<meta>` declares where every browser finds
+    /// it, or `None`: the environment encoding of the page's own sheets.
+    doc: Option<&'static Encoding>,
     tried: usize,
     written: usize,
     tokens: u64,
+    /// The URL of the first import or `data:` sheet met, for the report
+    /// when the time runs out (cut to [`REPORT_URL_BYTES`]).
+    first_url: Option<String>,
 }
+
+/// Most bytes of a URL kept for the report.
+const REPORT_URL_BYTES: usize = 4096;
 
 /// What a sheet's text holds, read once at its top level and in its blocks.
 #[derive(Debug, Default)]
@@ -133,6 +142,12 @@ struct Read {
     urls: Vec<(Range<usize>, String)>,
     /// `<!--` and `-->` where a rule could start.
     cdo: Vec<Range<usize>>,
+    /// Where a `\` goes to keep a `</` in a string, URL or comment from
+    /// ending the `<style>` (`\/` is `/` in all three).
+    lt: Vec<usize>,
+    /// A `}` at the sheet's top level: there it is part of a rule's prelude,
+    /// and inside a block it would end the block (CSS Syntax 3 §5.4.4).
+    top_close: bool,
     /// Something keeps the sheet from being written anywhere else: see the
     /// module docs.
     stuck: bool,
@@ -157,14 +172,24 @@ struct Import<'s> {
 }
 
 impl<'f, 'a> Inliner<'f, 'a> {
-    pub(crate) fn new(fetcher: &'f mut Fetcher<'a>, gate: &'f Gate<'f>, loads: bool) -> Self {
+    /// `doc` is the encoding the page declares where every browser finds it
+    /// (`None` when it doesn't): the encoding a sheet with nothing better
+    /// inherits (CSS Syntax 3 §3.2).
+    pub(crate) fn new(
+        fetcher: &'f mut Fetcher<'a>,
+        gate: &'f Gate<'f>,
+        loads: bool,
+        doc: Option<&'static Encoding>,
+    ) -> Self {
         Self {
             fetcher,
             gate,
             loads,
+            doc,
             tried: 0,
             written: 0,
             tokens: 0,
+            first_url: None,
         }
     }
 
@@ -173,16 +198,84 @@ impl<'f, 'a> Inliner<'f, 'a> {
         self.fetcher
     }
 
-    /// `css`, a sheet whose URL is `base` (`None` for one in the page), with
-    /// its relative URLs rebased and its imports written in, or `None` if it
-    /// can't be. The same text back means nothing to do.
+    /// The URL of the first import or `data:` sheet met, if any.
+    pub(crate) fn first_url(&self) -> Option<&str> {
+        self.first_url.as_deref()
+    }
+
+    fn met(&mut self, url: &str) {
+        if self.first_url.is_none() {
+            let mut end = url.len().min(REPORT_URL_BYTES);
+            while !url.is_char_boundary(end) {
+                end -= 1;
+            }
+            self.first_url = Some(url[..end].to_owned());
+        }
+    }
+
+    /// `css`, a page `<style>`'s text (`base` `None`) or a sheet a `<link>`
+    /// loaded from `base`, with its relative URLs rebased and its imports
+    /// written in, or `None` if it can't be. The same text back means
+    /// nothing to do. Its own text is otherwise as it was: a `</` in it is
+    /// the caller's (a page's `<style>` holds none that ends it, and a
+    /// link's text is escaped as before imports were followed).
     pub(crate) fn sheet(&mut self, css: &str, base: Option<&str>) -> Result<Option<String>, Error> {
         let mut chain: Vec<String> = base
             .map(|b| rebase(None, b, true))
             .into_iter()
             .flatten()
             .collect();
-        self.inline(css, base, 0, &mut chain)
+        // A page's sheets are the page's encoding; a link's, the one it
+        // declares, else the page's (a server's charset isn't known here:
+        // see `ResourceLoader`).
+        let env = match base {
+            Some(_) => declared_charset(css).or(self.doc),
+            None => self.doc,
+        };
+        self.inline(css, base, 0, env, false, &mut chain)
+    }
+
+    /// The text a `<link>` to the `data:` URL `href` becomes, or `None` if it
+    /// stays for the printer: one Chromium reads as something else, one that
+    /// doesn't fit the render's room or [`MAX_INLINED_BYTES`], or one that
+    /// can't be written in neutrally (as for an import).
+    pub(crate) fn data_link(&mut self, href: &str) -> Result<Option<String>, Error> {
+        self.met(href);
+        let Some((css, protocol)) = decode_data_url(href) else {
+            return Ok(None);
+        };
+        if !self.fetcher.charge(css.len()) || !self.write(css.len()) {
+            return Ok(None);
+        }
+        let env = protocol.or_else(|| declared_charset(&css)).or(self.doc);
+        if !self.readable(&css, env) {
+            return Ok(None);
+        }
+        let mut chain: Vec<String> = rebase(None, href, true).into_iter().collect();
+        self.inline(&css, Some(href), 0, env, true, &mut chain)
+    }
+
+    /// Counts `bytes` more written into the page, if they fit.
+    fn write(&mut self, bytes: usize) -> bool {
+        match self.written.checked_add(bytes) {
+            Some(total) if total <= MAX_INLINED_BYTES => {
+                self.written = total;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a sheet whose text is `text`, which Chromium decodes as
+    /// `encoding` (`None`: the page's, which isn't declared), reads as this
+    /// text once it is in the page. ASCII reads alike in any encoding that
+    /// keeps ASCII; anything else only as UTF-8 in a page declared UTF-8.
+    fn readable(&self, text: &str, encoding: Option<&'static Encoding>) -> bool {
+        if text.is_ascii() {
+            encoding.is_none_or(|e| e.is_ascii_compatible())
+        } else {
+            self.doc == Some(encoding_rs::UTF_8) && encoding == Some(encoding_rs::UTF_8)
+        }
     }
 
     /// `css` with only its URLs rebased against `base`, its imports as they
@@ -209,18 +302,24 @@ impl<'f, 'a> Inliner<'f, 'a> {
         Ok(Some(apply(css, edits)))
     }
 
+    /// `css`, a sheet at `base` that Chromium decodes as `env` (`None`: the
+    /// page's undeclared encoding), `depth` imports from the page, with its
+    /// imports written in. `escape`: its own `</`s in strings, URLs and
+    /// comments get a `\` (its text is new in the page).
     fn inline(
         &mut self,
         css: &str,
         base: Option<&str>,
         depth: usize,
+        env: Option<&'static Encoding>,
+        escape: bool,
         chain: &mut Vec<String>,
     ) -> Result<Option<String>, Error> {
         let read = self.read(css, base)?;
         let run: Vec<_> = read.imports.iter().filter(|i| i.2).collect();
         if read.stuck
             || read.bad_url
-            || (depth > 0 && read.unclosed)
+            || (depth > 0 && (read.unclosed || read.top_close))
             || read.late_import
             || (read.namespace && (depth > 0 || !run.is_empty()))
         {
@@ -230,6 +329,9 @@ impl<'f, 'a> Inliner<'f, 'a> {
         if depth > 0 {
             edits.extend(read.cdo.iter().map(|r| (r.clone(), " ".to_owned())));
         }
+        if escape {
+            edits.extend(read.lt.iter().map(|&at| (at..at, "\\".to_owned())));
+        }
         for (range, prelude, _) in run {
             let Some(import) = parse_import(&css[prelude.clone()]) else {
                 return Ok(None);
@@ -237,24 +339,27 @@ impl<'f, 'a> Inliner<'f, 'a> {
             let Some(url) = rebase(base, &import.url, true) else {
                 return Ok(None);
             };
+            self.met(&url);
             self.tried += 1;
             if self.tried > MAX_IMPORTS || depth + 1 > MAX_DEPTH || chain.contains(&url) {
                 return Ok(None);
             }
             let text = if is_data(&url) {
-                let Some(text) = decode_data_url(&url) else {
+                let Some((text, protocol)) = decode_data_url(&url) else {
                     return Ok(None);
                 };
                 if !self.fetcher.charge(text.len()) {
                     return Ok(None);
                 }
-                Some(text)
+                Some((text, protocol))
             } else {
                 if !self.loads || !self.fetcher.allows(&url) {
                     return Ok(None);
                 }
                 match self.fetcher.sheet(&url) {
-                    Ok(text) => Some(text),
+                    // A loader can't say what a server's charset would be
+                    // (see `ResourceLoader`).
+                    Ok(text) => Some((text, None)),
                     // Chromium gets nothing either: the import applies no
                     // rules and its layer is still declared.
                     Err(ResourceFailureReason::Failed(_)) => None,
@@ -263,24 +368,32 @@ impl<'f, 'a> Inliner<'f, 'a> {
             };
             let content = match text {
                 None => String::new(),
-                Some(text) => {
-                    if !decodes_as_utf8(&text) {
+                Some((text, protocol)) => {
+                    if !self.write(text.len()) {
+                        return Ok(None);
+                    }
+                    // CSS Syntax 3 §3.2: what the fetch says, then
+                    // `@charset`, then the importing sheet's encoding.
+                    let encoding = protocol.or_else(|| declared_charset(&text)).or(env);
+                    if !self.readable(&text, encoding) {
                         return Ok(None);
                     }
                     chain.push(url.clone());
-                    let inner = self.inline(&text, Some(&url), depth + 1, chain)?;
+                    let inner = self.inline(&text, Some(&url), depth + 1, encoding, true, chain)?;
                     chain.pop();
                     let Some(inner) = inner else {
                         return Ok(None);
                     };
-                    self.written = self.written.saturating_add(inner.len());
-                    if self.written > MAX_INLINED_BYTES {
-                        return Ok(None);
-                    }
                     without_charset(&inner).to_owned()
                 }
             };
-            edits.push((range.clone(), wrap(&import, &content)));
+            let wrapped = wrap(&import, &content);
+            // The conditions are copied from the prelude as written: a `</`
+            // in a string in `supports()` would end the `<style>`.
+            if wrapped.contains("</") {
+                return Ok(None);
+            }
+            edits.push((range.clone(), wrapped));
         }
         Ok(Some(apply(css, edits)))
     }
@@ -351,6 +464,14 @@ impl Walk<'_, '_> {
             let after = p.position().byte_index();
             if !self.count() {
                 return;
+            }
+            self.less_than(&token, before, after);
+            // Part of the item here; the end of a block it is written into
+            // (in a `(…)` or `[…]` a `}` is the block's, as here, and a stray
+            // `)` or `]` is part of the item in a block too: measured in
+            // Chromium 153, Q-PKG-07).
+            if matches!(token, Token::CloseCurlyBracket) {
+                self.read.top_close = true;
             }
             match &token {
                 Token::WhiteSpace(_) => continue,
@@ -429,6 +550,34 @@ impl Walk<'_, '_> {
         }
     }
 
+    /// A `</` in the token at `before..after`, or one it starts. In a
+    /// string, a URL or a comment (bad ones too) a `\` before the `/` keeps
+    /// it from ending the `<style>` and means the same (`\/` is `/`).
+    /// Anywhere else nothing can be shown to mean the same: `\</x` is an
+    /// identifier `<` then a `/`, and `\<\/x` one identifier `</x`. So the
+    /// sheet is left as written.
+    fn less_than(&mut self, token: &Token<'_>, before: usize, after: usize) {
+        let text = &self.css[before..after];
+        let starts = text.ends_with('<') && self.css[after..].starts_with('/');
+        if !starts && !text.contains("</") {
+            return;
+        }
+        match token {
+            Token::QuotedString(_)
+            | Token::UnquotedUrl(_)
+            | Token::BadString(_)
+            | Token::BadUrl(_)
+            | Token::Comment(_)
+                if !starts =>
+            {
+                for (i, _) in text.match_indices("</") {
+                    self.read.lt.push(before + i + 1);
+                }
+            }
+            _ => self.read.stuck = true,
+        }
+    }
+
     fn comment(&mut self, before: usize, after: usize) {
         let text = &self.css[before..after];
         if text.len() < 4 || !text.ends_with("*/") {
@@ -465,7 +614,6 @@ impl Walk<'_, '_> {
             // Chromium loads nothing from a bad URL, wherever it is read.
             Token::BadUrl(_) if !closed(&self.css[before..after]) => self.read.unclosed = true,
             Token::Delim('\\') => self.read.stuck = true,
-            Token::Delim('<') if self.css[after..].starts_with('/') => self.read.stuck = true,
             Token::Function(name) => {
                 let urls = ["url", "src", "image-set", "-webkit-image-set"]
                     .iter()
@@ -521,6 +669,7 @@ impl Walk<'_, '_> {
                 if !self.count() {
                     break;
                 }
+                self.less_than(&token, before, after);
                 let inner = Context {
                     custom: context.custom || (curly && custom.see(&token)),
                     strings_are_urls: context.strings_are_urls,
@@ -875,19 +1024,22 @@ fn apply(css: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
     out
 }
 
-/// A CSS string holding `value`.
+/// A CSS string holding `value`, with no `</` in its text.
 fn quoted(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
+    let mut after_lt = false;
     for c in value.chars() {
         match c {
             '"' | '\\' => {
                 out.push('\\');
                 out.push(c);
             }
+            '/' if after_lt => out.push_str("\\/"),
             '\n' => out.push_str("\\a "),
             c => out.push(c),
         }
+        after_lt = c == '<';
     }
     out.push('"');
     out
@@ -908,27 +1060,24 @@ fn without_charset(css: &str) -> &str {
     css
 }
 
-/// Whether Chromium decodes a sheet whose bytes are `text`'s UTF-8 as this
-/// text: it names no other encoding with a leading `@charset` (a server's
-/// charset isn't known here), or it is ASCII and the encoding it names reads
-/// ASCII as ASCII. A UTF-16 label reads as UTF-8 (CSS Syntax 3 §3.2).
-fn decodes_as_utf8(text: &str) -> bool {
-    let Some(rest) = text.strip_prefix("@charset \"") else {
-        return true;
-    };
-    let Some(end) = rest.find("\";") else {
-        return true;
-    };
-    let Some(encoding) = Encoding::for_label(&rest.as_bytes()[..end]) else {
-        return true;
-    };
-    if encoding == encoding_rs::UTF_8
-        || encoding == encoding_rs::UTF_16LE
-        || encoding == encoding_rs::UTF_16BE
-    {
-        return true;
+/// The encoding a sheet's leading `@charset "…";` names, as CSS Syntax 3
+/// §3.2 reads it: in its first 1,024 bytes, the label with no `"` in it; a
+/// UTF-16 label is UTF-8; an unknown one is none.
+pub(crate) fn declared_charset(text: &str) -> Option<&'static Encoding> {
+    let head = &text.as_bytes()[..text.len().min(1024)];
+    let rest = head.strip_prefix(b"@charset \"")?;
+    let end = rest.iter().position(|&b| b == b'"')?;
+    if rest.get(end + 1) != Some(&b';') {
+        return None;
     }
-    text.is_ascii() && encoding.is_ascii_compatible()
+    let encoding = Encoding::for_label(&rest[..end])?;
+    Some(
+        if encoding == encoding_rs::UTF_16LE || encoding == encoding_rs::UTF_16BE {
+            encoding_rs::UTF_8
+        } else {
+            encoding
+        },
+    )
 }
 
 /// A URL as the URL parser takes it in: leading and trailing C0 controls and
@@ -989,8 +1138,6 @@ pub(crate) fn rebase(base: Option<&str>, reference: &str, import: bool) -> Optio
     if !base.is_ascii() || !reference.is_ascii() || base.contains('\\') {
         return None;
     }
-    let cut = base.find(['?', '#']).unwrap_or(base.len());
-    let (path_part, _) = base.split_at(cut);
     if let Some(scheme) = scheme_of(&base) {
         // An absolute base: the URL parser joins them.
         let parsed = url::Url::parse(&base).ok()?;
@@ -999,13 +1146,56 @@ pub(crate) fn rebase(base: Option<&str>, reference: &str, import: bool) -> Optio
         }
         return parsed.join(&reference).ok().map(String::from);
     }
+    let joined = join_relative(&base, &reference)?;
+    resolves_alike(&base, &reference, &joined).then_some(joined)
+}
+
+/// Whether `rebased`, resolved against a page's URL, is what `reference`
+/// is resolved against `sheet` resolved against the same page URL, for
+/// every page URL, by the URL parser (the URL Standard's; `sheet` and
+/// `reference` are relative). Dot segments make each a function of how
+/// deep the page's directory is, `k`: its first `k - u` segments, then a
+/// tail, with `u` how far the path climbs (0 when it starts at the root or
+/// names a host). So two agree for every `k` when they agree for a `k` past
+/// both climbs, with segments of distinct names: checked there for `https:`
+/// and `file:` (whose paths keep Windows drive letters), and at the root of
+/// each for their own rules there.
+fn resolves_alike(sheet: &str, reference: &str, rebased: &str) -> bool {
+    let segments = sheet.split('/').count() + reference.split('/').count();
+    if segments > 256 {
+        return false;
+    }
+    let mut dirs = String::new();
+    for i in 0..segments + 2 {
+        dirs.push_str(&format!("d{i}/"));
+    }
+    let pages = [
+        format!("https://h.invalid/{dirs}p.html?q#f"),
+        format!("file:///{dirs}p.html?q#f"),
+        "https://h.invalid/p.html".to_owned(),
+        "file:///p.html".to_owned(),
+    ];
+    pages.iter().all(|page| {
+        let Ok(page) = url::Url::parse(page) else {
+            return false;
+        };
+        let expected = page.join(sheet).and_then(|s| s.join(reference));
+        matches!((expected, page.join(rebased)), (Ok(e), Ok(g)) if e == g)
+    })
+}
+
+/// [`rebase`] of a relative `reference` against a relative `base`, before
+/// it is checked.
+fn join_relative(base: &str, reference: &str) -> Option<String> {
+    let cut = base.find(['?', '#']).unwrap_or(base.len());
+    let (path_part, _) = base.split_at(cut);
     let last = path_part.rsplit('/').next().unwrap_or_default();
     let dots = last.to_ascii_lowercase().replace("%2e", ".");
     if !last.is_empty() && dots.chars().all(|c| c == '.') {
         return None;
     }
     if reference.starts_with("//") {
-        return Some(reference);
+        return Some(reference.to_owned());
     }
     if reference.starts_with('?') {
         return Some(format!("{path_part}{reference}"));
@@ -1022,7 +1212,7 @@ pub(crate) fn rebase(base: Option<&str>, reference: &str, import: bool) -> Optio
         return Some(format!("{authority}{dir}{reference}"));
     }
     if reference.starts_with('/') {
-        return Some(reference);
+        return Some(reference.to_owned());
     }
     let dir = &path_part[..path_part.rfind('/').map_or(0, |i| i + 1)];
     Some(tidy(&format!("{dir}{reference}")))
@@ -1067,21 +1257,26 @@ fn tidy(url: &str) -> String {
         }
     }
     let path = out.join("/");
+    let first = path.split('/').next().unwrap_or_default();
     let path = match path.as_str() {
         "" => "./".to_owned(),
         "/" if !root => "./".to_owned(),
         _ if root && !path.starts_with('/') => format!("/{path}"),
+        // Still a path: an empty first segment would start a path from the
+        // root (or a host, `//`), and one with a `:` would be a scheme.
+        _ if !root && (first.is_empty() || first.contains(':')) => format!("./{path}"),
         _ => path,
     };
     format!("{path}{rest}")
 }
 
 /// The text of a `data:` URL holding a style sheet, as Chromium reads one
-/// (Fetch, "data: URL processor"; Chromium 153 applies only `text/css`), or
-/// `None`: another type, a body that doesn't decode, or bytes that aren't
-/// read as this UTF-8 text. A `charset` parameter must name UTF-8, or one
-/// that reads ASCII as ASCII on a body that is ASCII.
-pub(crate) fn decode_data_url(url: &str) -> Option<String> {
+/// (Fetch, "data: URL processor"; Chromium 153 applies only `text/css`), and
+/// the encoding its fetch says (a UTF-8 BOM, else its `charset` parameter),
+/// or `None`: another type, a body that doesn't decode, bytes that aren't
+/// UTF-8, or a `charset` that names no encoding. Whether Chromium reads the
+/// bytes as this text is the caller's to decide ([`Inliner`]).
+pub(crate) fn decode_data_url(url: &str) -> Option<(String, Option<&'static Encoding>)> {
     let url = trimmed(url);
     let rest = url.get(5..).filter(|_| is_data(&url))?;
     let rest = &rest[..rest.find('#').unwrap_or(rest.len())];
@@ -1133,13 +1328,13 @@ pub(crate) fn decode_data_url(url: &str) -> Option<String> {
         return None;
     }
     let text = String::from_utf8(bytes).ok()?;
-    if let (Some(label), false) = (charset, bom) {
-        let encoding = Encoding::for_label(label.as_bytes())?;
-        if encoding != encoding_rs::UTF_8 && !(text.is_ascii() && encoding.is_ascii_compatible()) {
-            return None;
-        }
-    }
-    (bom || charset.is_some() || decodes_as_utf8(&text)).then_some(text)
+    // A BOM outranks everything else (Encoding, "decode").
+    let protocol = match (bom, charset) {
+        (true, _) => Some(encoding_rs::UTF_8),
+        (false, Some(label)) => Some(Encoding::for_label(label.as_bytes())?),
+        (false, None) => None,
+    };
+    Some((text, protocol))
 }
 
 fn token_byte(b: u8) -> bool {

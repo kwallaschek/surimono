@@ -83,7 +83,9 @@ use url::Url;
 
 use crate::error::Error;
 use crate::prepass::is_island_type;
-use crate::resources::{Fetcher, plan_stylesheets};
+use crate::resources::{
+    Fetcher, ResourceFailureReason, ResourceKind, Sheets, plan_imports, plan_links,
+};
 use chains::References;
 use tree::TreeLimits;
 pub(crate) use tree::too_long;
@@ -560,18 +562,23 @@ pub(crate) struct Finish {
 
 /// A serialized page as a printer may have it; see the module docs. With a
 /// fetcher, `<link>`s become `<style>`s and `@import`s are written in first,
-/// on the printer's tree, so what they load meets every screen
-/// ([`plan_stylesheets`]). The page is first finished without its imports,
-/// as it would be if it had none; then with them, in the time left. The
-/// imports stay as written if what they brought takes the page over a limit
-/// here or past the deadline, or if the page's CSS may show a `<style>` whose
-/// text they changed ([`safe::may_show`]: Chrome would print the new text):
-/// an import is an improvement, never the reason a page fails or prints
-/// differently.
+/// on the printer's tree, so what they load meets every screen.
+///
+/// The page is first finished as it was before imports were followed: its
+/// loaded `<link>`s written in ([`plan_links`]), settled, and in its
+/// printer-safe form. That is the result unless the imports and `data:`
+/// sheets ([`plan_imports`]) can all be written in, in the time that is
+/// left: planned, screened, settled and made printer-safe again. Anything
+/// that keeps them out leaves that first result: a limit, the deadline (then
+/// the report says so, under the first import's URL), markup that doesn't
+/// settle, or CSS that may show a `<style>` whose text they change
+/// ([`safe::may_show`]: Chrome would print the new text). An import is an
+/// improvement, never the reason a page fails or prints differently, and
+/// costs a page no time before that first result.
 pub(crate) fn finish_page(
     html: &str,
     finish: Finish,
-    fetcher: Option<&mut Fetcher<'_>>,
+    mut fetcher: Option<&mut Fetcher<'_>>,
     gate: &Gate<'_>,
 ) -> Result<String, Error> {
     if html.len() > finish.max_bytes {
@@ -586,16 +593,11 @@ pub(crate) fn finish_page(
         screen_tree(tree, finish.keep_scripts, gate)?;
         tree.to_html(finish.max_bytes, gate)
     };
-    let sheets = match fetcher {
-        Some(fetcher) => {
-            let tree = Tree::parse(html, limits, gate)?;
-            let loads = fetcher.has_loader();
-            plan_stylesheets(&tree, fetcher, gate, loads)?
-        }
-        None => Default::default(),
+    let loads = fetcher.as_ref().is_some_and(|f| f.has_loader());
+    let sheets = match fetcher.as_deref_mut() {
+        Some(fetcher) if loads => plan_links(&Tree::parse(html, limits, gate)?, fetcher, gate)?,
+        _ => Sheets::default(),
     };
-    // The page with its `<link>`s written in, settled: what the page gives
-    // without its imports, under the same deadline as with none.
     let settle = |mut out: String| -> Result<String, Error> {
         for _ in 0..MAX_PASSES {
             let again = pass(&mut Tree::parse(&out, limits, gate)?)?;
@@ -608,40 +610,66 @@ pub(crate) fn finish_page(
             message: format!("the page's markup still changed after {MAX_PASSES} parses"),
         })
     };
+    let finished = |out: String| -> Result<String, Error> {
+        if finish.printer_safe
+            && let Some(safe) = printer_safe(&out, limits, finish.max_bytes, gate, pass)?
+        {
+            return Ok(safe);
+        }
+        Ok(out)
+    };
     let mut tree = Tree::parse(html, limits, gate)?;
-    sheets.apply(&mut tree, false);
+    sheets.apply(&mut tree, None);
     let first = pass(&mut tree)?;
     drop(tree);
-    let mut out = settle(first)?;
-    if sheets.has_imports() {
-        // Then with them, in the time that is left. Anything that keeps them
-        // out leaves the page as it was without them: a limit, the
-        // deadline, markup that doesn't settle, or CSS that may show a
-        // `<style>` whose text they change.
-        let with_imports = || -> Result<Option<String>, Error> {
-            let mut tree = Tree::parse(html, limits, gate)?;
-            sheets.apply(&mut tree, true);
-            screen_tree(&mut tree, finish.keep_scripts, gate)?;
-            if safe::may_show(&tree, &sheets.import_ids(), gate)? {
-                return Ok(None);
-            }
-            let first = tree.to_html(finish.max_bytes, gate)?;
-            drop(tree);
-            settle(first).map(Some)
-        };
-        match with_imports() {
-            Ok(Some(inlined)) => out = inlined,
-            Ok(None) => {}
-            Err(Error::Cancelled) => return Err(Error::Cancelled),
-            Err(_) => {}
+    let plain = finished(settle(first)?)?;
+    let Some(fetcher) = fetcher else {
+        return Ok(plain);
+    };
+    // Then with the imports, in the time that is left.
+    let mut first_url = None;
+    let mut with_imports = || -> Result<Option<String>, Error> {
+        let mut tree = Tree::parse(html, limits, gate)?;
+        let doc = safe::declared_encoding(&tree);
+        let imports =
+            plan_imports(&tree, &sheets, fetcher, gate, loads, doc).map_err(|(e, url)| {
+                first_url = url;
+                e
+            })?;
+        first_url = imports.first_url.clone();
+        if imports.is_empty() {
+            return Ok(None);
         }
+        sheets.apply(&mut tree, Some(&imports));
+        screen_tree(&mut tree, finish.keep_scripts, gate)?;
+        if safe::may_show(&tree, &imports.ids(), gate)? {
+            return Ok(None);
+        }
+        let first = tree.to_html(finish.max_bytes, gate)?;
+        drop(tree);
+        let page = finished(settle(first)?)?;
+        // The printer-safe pass drops a rewrite it can't finish in time:
+        // what it gave may be the page without it.
+        gate.check()?;
+        Ok(Some(page))
+    };
+    let result = with_imports();
+    match result {
+        Ok(Some(page)) => Ok(page),
+        Ok(None) => Ok(plain),
+        Err(Error::Cancelled) => Err(Error::Cancelled),
+        Err(Error::PageTimeLimit) => {
+            if let Some(url) = first_url {
+                fetcher.failures.add(
+                    ResourceKind::Stylesheet,
+                    &url,
+                    ResourceFailureReason::PageTimeLimit,
+                );
+            }
+            Ok(plain)
+        }
+        Err(_) => Ok(plain),
     }
-    if finish.printer_safe
-        && let Some(safe) = printer_safe(&out, limits, finish.max_bytes, gate, pass)?
-    {
-        return Ok(safe);
-    }
-    Ok(out)
 }
 
 /// `out`, a page that has settled, in its printer-safe form ([`safe`]), or

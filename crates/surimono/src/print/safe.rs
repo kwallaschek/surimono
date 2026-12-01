@@ -1681,6 +1681,29 @@ pub(super) fn charset(tree: &Tree) -> Charset {
     }
 }
 
+/// The encoding the page declares where Chromium's prescan finds it wherever
+/// the page is ([`Charset::Declared`]), as the prescan takes the label (the
+/// UTF-16 labels as UTF-8, `x-user-defined` as windows-1252), or `None`.
+pub(crate) fn declared_encoding(tree: &Tree) -> Option<&'static Encoding> {
+    if charset(tree) != Charset::Declared {
+        return None;
+    }
+    let head = head_of(tree)?;
+    let encoding = tree.nodes[head]
+        .children
+        .iter()
+        .find_map(|&c| tree.element(c).and_then(meta_charset))?;
+    Some(
+        if encoding == encoding_rs::UTF_16LE || encoding == encoding_rs::UTF_16BE {
+            encoding_rs::UTF_8
+        } else if encoding == encoding_rs::X_USER_DEFINED {
+            encoding_rs::WINDOWS_1252
+        } else {
+            encoding
+        },
+    )
+}
+
 /// Whether Chromium's encoding detector, which decides for a page nothing
 /// declares the encoding of, reads `written` as UTF-8 where it reads `plain`
 /// so (assumption 7): both short enough to be read to their end, and either
