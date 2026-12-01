@@ -1,0 +1,4 @@
+total 3088
+drwxr-xr-x  2 runner runner    4096 Dec  1 19:29 .
+drwxr-xr-x 10 runner runner    4096 Dec  1 19:29 ..
+-rw-r--r--  1 runner runner 3153408 Dec  1 19:29 surimono-0.1.0.gem
