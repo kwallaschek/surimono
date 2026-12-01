@@ -149,9 +149,10 @@
   for (const name of ['clientTop', 'clientLeft', 'scrollWidth', 'scrollHeight']) {
     attr(I_Element, name, function () { askElement(self(this, I_Element), name); return 0; });
   }
-  // CSSOM View §7: the root element's (and the body's in quirks mode) are the
-  // viewport's, the window's size (window.rs), under every policy; any other
-  // element's are a layout query, asked by the same call.
+  // CSSOM View §7: the root element's in no-quirks mode, and the body's in
+  // quirks mode, are the viewport's, the window's size (window.rs), under
+  // every policy; any other element's are a layout query, asked by the same
+  // call.
   for (const [name, which] of [['clientWidth', 0], ['clientHeight', 1]]) {
     attr(I_Element, name, function () {
       const s = self(this, I_Element);
@@ -218,17 +219,29 @@
   }
   // CSSOM View §4.3: the screen is the window, as in headless Chromium, and
   // of 24 bits as `color` (8 per component, media.rs) says.
+  // A frame's Screen and VisualViewport (glue_tail.js) keep its document in
+  // `frame`: no viewport once the frame is out of the page (CSSOM View §5,
+  // "if there is no viewport, return zero"; Chromium 153 gives 0 too).
+  function frameLive(f) { return D.call(OP_frameAttached, f.g, f.h); }
+  function screenSize(s, which) {
+    const f = s.frame;
+    return f === undefined || frameLive(f) ? windowSize(which) : 0;
+  }
   const screenState = make(I_Screen);
   H.Window_screen = () => screenState.w;
-  H.Screen_width = H.Screen_availWidth = () => windowSize(0);
-  H.Screen_height = H.Screen_availHeight = () => windowSize(1);
+  H.Screen_width = H.Screen_availWidth = (s) => screenSize(s, 0);
+  H.Screen_height = H.Screen_availHeight = (s) => screenSize(s, 1);
   H.Screen_colorDepth = H.Screen_pixelDepth = () => 24;
   // CSSOM View §8: no zoom and no scroll, so the visual viewport is the
   // layout viewport at its origin.
   const visualState = make(I_VisualViewport);
   H.Window_visualViewport = () => visualState.w;
-  H.VisualViewport_width = () => windowSize(0);
-  H.VisualViewport_height = () => windowSize(1);
+  function visualSize(s, which) {
+    const f = s.frame;
+    return f === undefined ? windowSize(which) : viewportOf(f.g, f.h, which);
+  }
+  H.VisualViewport_width = (s) => visualSize(s, 0);
+  H.VisualViewport_height = (s) => visualSize(s, 1);
   H.VisualViewport_scale = () => 1;
   H.VisualViewport_offsetLeft = H.VisualViewport_offsetTop = () => 0;
   H.VisualViewport_pageLeft = H.VisualViewport_pageTop = () => 0;

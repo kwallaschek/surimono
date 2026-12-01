@@ -308,7 +308,8 @@ impl Document {
     /// `which` 0 is the width, 1 the height, in CSS px (`window.rs`). The
     /// page's is the window, or under [`LayoutPolicy::Real`] the viewport
     /// the layout ran in, which runs a layout if the last one is stale; a
-    /// frame's is its `<iframe>`'s size from its attributes.
+    /// frame's is its `<iframe>`'s size from its attributes; a document with
+    /// no browsing context (made by a script, or a removed frame's) has 0.
     pub(crate) fn window_number(&mut self, this: ObjectId, which: u32) -> BindingResult<f64> {
         let doc = self.node_of(this)?;
         let (width, height) = self.viewport_of(doc)?;
@@ -318,6 +319,14 @@ impl Document {
     /// The viewport size of document `doc` (see [`Document::window_number`]).
     fn viewport_of(&mut self, doc: usize) -> BindingResult<(f64, f64)> {
         if doc != self.root() {
+            // Only a document in a browsing context has a viewport: a frame's
+            // while its iframe is in a page. Not a document made by
+            // `createHTMLDocument`, `DOMParser` or `createDocument`, nor a
+            // removed frame's: CSSOM View §5, "if there is no viewport,
+            // return zero".
+            if !self.frame_is_attached(doc) {
+                return Ok((0.0, 0.0));
+            }
             let frame = self.info(doc).frame_element;
             let attr = |name| frame.and_then(|e| self.attribute(e, name));
             let (w, h) =
@@ -340,24 +349,34 @@ impl Document {
             .unwrap_or(window))
     }
 
-    /// `clientWidth` (`which` 0) or `clientHeight` (1) of element `this` if
-    /// it is the viewport's: the root element, or the body element in quirks
-    /// mode (CSSOM View §7). Any other element's is a layout query, which
-    /// answers 0 under every policy but `Throw`, as with no box (real layout
-    /// doesn't answer client sizes yet). For the root in quirks mode §7 asks for its padding
-    /// box, which with no author style is the viewport (the root fills the
-    /// viewport in quirks mode, Quirks Mode §3.6), and Chromium 153 answers
-    /// the viewport there whatever the style: so does this. Under
-    /// [`LayoutPolicy::Real`] such an element with no box answers 0, as §7's
-    /// first step says.
+    /// `clientWidth` (`which` 0) or `clientHeight` (1) of element `this`:
+    /// the viewport's size for the root element in no-quirks mode or the body
+    /// element in quirks mode (CSSOM View §7), 0 in a document with no
+    /// browsing context. Any other element's, the quirks-mode root's
+    /// included, is a layout query, which answers 0 under every policy but
+    /// `Throw`, as with no box (real layout doesn't answer client sizes
+    /// yet). Under [`LayoutPolicy::Real`] a viewport element with no box
+    /// answers 0, as §7's first step says.
     pub(crate) fn client_viewport(&mut self, this: ObjectId, which: u32) -> BindingResult<f64> {
         let id = self.node_of(this)?;
         let doc = self.owner_of_node(id);
+        // A document with no browsing context has no layout: §7's first step,
+        // no box, 0. Chromium 153 agrees, for documents made by
+        // `createHTMLDocument` and `DOMParser` and a removed frame's.
+        if !self.frame_is_attached(doc) {
+            return Ok(0.0);
+        }
         let quirks = self.info(doc).quirks;
-        // CSSOM View §1.1 "the HTML body element": the root's first `body`
-        // child, a `frameset` not being one.
-        let viewport_element = self.document_element_of(doc) == Some(id)
-            || (quirks && self.html_child(doc, &["body"]) == Some(id));
+        // §7 step 2: the root in no-quirks mode, the body in quirks mode. In
+        // quirks mode the root is an ordinary element (step 3): its padding
+        // box, a layout query (Chromium 153: 800 by 3000 for a tall page,
+        // 310 by 210 for a styled root). CSSOM View §1.1 "the HTML body
+        // element": the root's first `body` child, a `frameset` not being one.
+        let viewport_element = if quirks {
+            self.html_child(doc, &["body"]) == Some(id)
+        } else {
+            self.document_element_of(doc) == Some(id)
+        };
         if !viewport_element {
             let member = if which == 0 {
                 "clientWidth"

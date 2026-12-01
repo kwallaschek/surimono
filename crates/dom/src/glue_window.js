@@ -15,7 +15,9 @@
   const MAX_QUERY = 65536;
   // `size(which)` gives the width (0) or height (1), asked only for a query
   // that reads them: under real layout, the page's can cost a layout.
-  function mediaList(query, size) {
+  // `live` false: a window with no viewport (a removed frame's), where
+  // nothing matches (Chromium 153 matches nothing there, or returns null).
+  function mediaList(query, size, live) {
     const l = make(I_MediaQueryList);
     if (query.length > MAX_QUERY) {
       l.media = 'not all'; l.matched = false;
@@ -23,12 +25,12 @@
     }
     let r = n.matchMedia(query, 0, 0, 1);
     // The second flag: the answer read the size.
-    if (apply(charCodeAt, r, [1]) === 49) r = n.matchMedia(query, size(0), size(1), 1);
-    l.matched = apply(charCodeAt, r, [0]) === 49;
+    if (live && apply(charCodeAt, r, [1]) === 49) r = n.matchMedia(query, size(0), size(1), 1);
+    l.matched = live && apply(charCodeAt, r, [0]) === 49;
     l.media = apply(slice, r, [2]);
     return l.w;
   }
-  H.Window_matchMedia = (s, query) => mediaList(query, windowSize);
+  H.Window_matchMedia = (s, query) => mediaList(query, windowSize, true);
   H.MediaQueryList_media = (s) => s.media;
   H.MediaQueryList_matches = (s) => s.matched;
   // §4.2 "add a listener" and "remove a listener": `change` listeners with no

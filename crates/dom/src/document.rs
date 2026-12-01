@@ -3031,11 +3031,41 @@ impl Document {
         }
     }
 
+    /// HTML §4.8.5's removing steps for the `<iframe>`s in the subtree at
+    /// `id`: their browsing contexts are discarded, so a window kept from
+    /// one has no viewport, and an iframe inserted again gets a new document
+    /// and window. At most `MAX_FRAMES` frames, each a walk up its ancestors.
+    fn frames_removing(&mut self, id: usize) {
+        if self.frames.is_empty() {
+            return;
+        }
+        let gone: Vec<usize> = self
+            .frames
+            .keys()
+            .copied()
+            .filter(|&e| {
+                let mut at = Some(e);
+                while let Some(n) = at {
+                    if n == id {
+                        return true;
+                    }
+                    at = self.node(n).parent;
+                }
+                false
+            })
+            .collect();
+        for e in gone {
+            self.frames.remove(&e);
+            self.frames_started.remove(&e);
+        }
+    }
+
     /// [`detach`](Self::detach) with the "suppress observers" flag of DOM
     /// §4.2.3 "remove".
     pub(crate) fn detach_quietly(&mut self, id: usize) {
         if let Some(parent) = self.node(id).parent {
             self.focus_removing(id);
+            self.frames_removing(id);
             self.style_changed(parent);
             self.iterators_removing(parent, &[id]);
             self.ranges_removing(parent, &[id]);

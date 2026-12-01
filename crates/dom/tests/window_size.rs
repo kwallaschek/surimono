@@ -144,8 +144,8 @@ fn screen_and_visual_viewport_are_cssom_views() {
 
 #[test]
 fn the_root_answers_the_viewport_and_other_elements_dont() {
-    // CSSOM View §7: the root element, and the body element in quirks mode.
-    // Chromium 153 in quirks mode: both are the viewport's.
+    // CSSOM View §7 step 2: the root element in no-quirks mode, the body
+    // element in quirks mode.
     let mut rt = runtime("<!doctype html><body><p id=a>x</p></body>");
     rt.set_window_size(WindowSize::new(800, 600).unwrap());
     assert_eq!(
@@ -156,7 +156,14 @@ fn the_root_answers_the_viewport_and_other_elements_dont() {
         .unwrap(),
         "0,0,0"
     );
-    let mut rt = runtime("<html><body><p>quirks</p></body></html>");
+    // In quirks mode the root is an ordinary element (step 3): its padding
+    // box, which Chromium 153 measures as 800 by 3000 for a 3000 px page and
+    // 310 by 210 for `width: 300px; height: 200px; padding: 5px`, while the
+    // body stays 800 by 600. With no layout that is a layout query: 0 under
+    // Zeros, the render's end under Throw.
+    let quirks =
+        "<html style='width: 300px; height: 200px; padding: 5px'><body><p>quirks</p></body></html>";
+    let mut rt = runtime(quirks);
     rt.set_window_size(WindowSize::new(800, 600).unwrap());
     assert_eq!(
         rt.eval::<String>(
@@ -164,8 +171,15 @@ fn the_root_answers_the_viewport_and_other_elements_dont() {
               document.documentElement.clientWidth, document.documentElement.clientHeight].join()"
         )
         .unwrap(),
-        "BackCompat,800,600,800,600"
+        "BackCompat,800,600,0,0"
     );
+    let mut rt = runtime(quirks);
+    rt.set_layout_policy(LayoutPolicy::Throw);
+    assert_eq!(rt.eval::<u32>("document.body.clientWidth").unwrap(), 642);
+    let e = rt
+        .eval::<u32>("document.documentElement.clientWidth")
+        .unwrap_err();
+    assert!(matches!(e, DomError::LayoutQuery { .. }), "{e:?}");
     // A frameset isn't "the HTML body element".
     let mut rt = runtime("<html><frameset></frameset></html>");
     assert_eq!(
@@ -184,8 +198,9 @@ fn a_frames_window_is_its_iframes_size() {
     rt.set_window_size(WindowSize::new(800, 600).unwrap());
     // Chromium 153 in an 800 by 600 window: 300 by 150 with no attributes,
     // the attributes' size, the top-level window's outer size and screen, a
-    // Screen object of its own, matchMedia at the frame's size and the
-    // frame's root at it too. `c`'s percentage is a gap (window.rs).
+    // Screen object of its own, matchMedia at the frame's size, and the
+    // body of its `about:blank` (quirks mode) at it too. `c`'s percentage is
+    // a gap (window.rs).
     assert_eq!(
         rt.eval::<String>(
             "[...document.querySelectorAll('iframe')].map(f => { const w = f.contentWindow;
@@ -193,7 +208,7 @@ fn a_frames_window_is_its_iframes_size() {
                  w.screen.width, w.screen === screen, w.screen === w.screen, w.devicePixelRatio,
                  w.matchMedia('(width: ' + w.innerWidth + 'px)').matches,
                  w.matchMedia('(width: 800px)').matches,
-                 w.document.documentElement.clientWidth].join(); }).join(' ')"
+                 w.document.body.clientWidth].join(); }).join(' ')"
         )
         .unwrap(),
         "a,300,150,800,600,800,false,true,1,true,false,300 \
@@ -264,4 +279,96 @@ fn the_same_input_gives_the_same_numbers() {
         .unwrap()
     };
     assert_eq!(read(), read());
+}
+
+/// CSSOM View §7 step 1 and §5: a document with no browsing context has no
+/// viewport, so no box and no size. Chromium 153: `0,0,0,0` for these.
+#[test]
+fn a_document_with_no_browsing_context_has_no_viewport() {
+    for policy in [LayoutPolicy::Zeros, LayoutPolicy::Throw] {
+        let mut rt = runtime(PAGE);
+        rt.set_layout_policy(policy);
+        assert_eq!(
+            rt.eval::<String>(
+                "const d = document.implementation.createHTMLDocument('x');
+                 const p = new DOMParser().parseFromString('<!doctype html><p>a', 'text/html');
+                 const q = new DOMParser().parseFromString('<p>a', 'text/html');
+                 const x = document.implementation.createDocument(null, 'r');
+                 [d.documentElement.clientWidth, d.documentElement.clientHeight,
+                  p.documentElement.clientWidth, q.body.clientWidth, x.documentElement.clientWidth].join()"
+            )
+            .unwrap(),
+            "0,0,0,0,0",
+            "{policy:?}"
+        );
+    }
+}
+
+/// CSSOM View §5, "if there is no viewport, return zero": a removed frame's
+/// window. Chromium 153, `<iframe width=500 height=40>` kept as `w` and
+/// removed: `innerWidth`, `innerHeight`, `outerWidth`, `outerHeight`,
+/// `screen.width`, `screen.availHeight`, `devicePixelRatio`, the body's and
+/// the root's `clientWidth`, `visualViewport` are all 0, and no query
+/// matches. Inserted again, the iframe has a new window.
+#[test]
+fn a_removed_frame_has_no_viewport() {
+    let mut rt = runtime("<!doctype html><body><iframe id=f width=500 height=40></iframe></body>");
+    rt.set_window_size(WindowSize::new(800, 600).unwrap());
+    assert_eq!(
+        rt.eval::<String>(
+            "const f = document.getElementById('f'), w = f.contentWindow, d = w.document;
+             const vv = w.visualViewport, sc = w.screen;
+             const read = () => [w.innerWidth, w.innerHeight, w.outerWidth, w.outerHeight,
+               sc.width, sc.availHeight, w.devicePixelRatio, d.body.clientWidth,
+               d.documentElement.clientWidth, vv.width, vv.height,
+               w.matchMedia('(min-width: 1px)').matches, w.matchMedia('(width: 0px)').matches,
+               w.matchMedia('all').matches].join();
+             const before = read();
+             f.remove();
+             const after = read();
+             document.body.append(f);
+             const w2 = f.contentWindow;
+             [before, after, w2 === w, w2.innerWidth, w2.document.body.clientWidth, w.innerWidth].join(' ')"
+        )
+        .unwrap(),
+        "500,40,800,600,800,600,1,500,0,500,40,true,false,true \
+         0,0,0,0,0,0,0,0,0,0,0,false,false,false false 500 500 0"
+    );
+}
+
+/// A frame of width or height 0 has a window of that size (HTML §2.3.4.4
+/// parses "0" as a length; Chromium 153: `0x0`, and `(width: 0px)` matches).
+#[test]
+fn a_frame_can_be_zero_wide() {
+    let mut rt = runtime("<!doctype html><iframe width=0 height=0.4></iframe>");
+    assert_eq!(
+        rt.eval::<String>(
+            "const w = document.querySelector('iframe').contentWindow;
+             [w.innerWidth, w.innerHeight, w.matchMedia('(width: 0px)').matches,
+              w.document.body.clientWidth].join()"
+        )
+        .unwrap(),
+        "0,0,true,0"
+    );
+}
+
+/// A frame's window has its own `visualViewport` (Chromium 153: 500 by 40,
+/// scale 1, not the page's), and its members are [Replaceable] as the
+/// page's are (Chromium 153 in strict mode: `5,6,7,8,9`).
+#[test]
+fn a_frames_window_has_its_own_visual_viewport_and_replaceable_members() {
+    let mut rt = runtime("<!doctype html><iframe width=500 height=40></iframe>");
+    rt.set_window_size(WindowSize::new(800, 600).unwrap());
+    assert_eq!(
+        rt.eval::<String>(
+            "'use strict';
+             const w = document.querySelector('iframe').contentWindow, vv = w.visualViewport;
+             const a = [vv.width, vv.height, vv.scale, vv === visualViewport, vv === w.visualViewport,
+               vv instanceof VisualViewport].join();
+             w.innerWidth = 5; w.screen = 6; w.devicePixelRatio = 7; w.visualViewport = 8; w.outerWidth = 9;
+             a + ' ' + [w.innerWidth, w.screen, w.devicePixelRatio, w.visualViewport, w.outerWidth].join()"
+        )
+        .unwrap(),
+        "500,40,1,false,true,true 5,6,7,8,9"
+    );
 }

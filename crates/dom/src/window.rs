@@ -4,9 +4,9 @@
 //! [`DomRuntime::set_window_size`](crate::DomRuntime::set_window_size), answers
 //! every member that CSSOM View defines from the viewport: `innerWidth` and
 //! `innerHeight`, `outerWidth` and `outerHeight`, `screen.width`, `height`,
-//! `availWidth` and `availHeight`, `visualViewport.width` and `height`, the root
-//! element's `clientWidth` and `clientHeight` (the body's in quirks mode), and
-//! the `width`, `height`, `aspect-ratio`, `orientation` and `device-*` media
+//! `availWidth` and `availHeight`, `visualViewport.width` and `height`, the
+//! root element's `clientWidth` and `clientHeight` (the body's instead in
+//! quirks mode), and the `width`, `height`, `aspect-ratio`, `orientation` and `device-*` media
 //! features `matchMedia` evaluates. `devicePixelRatio` is 1. Under
 //! [`LayoutPolicy::Real`](crate::LayoutPolicy::Real) the numbers are those of
 //! the viewport the layout ran on, which is the window unless the engine lays
@@ -121,52 +121,76 @@ impl Default for WindowSize {
     }
 }
 
-/// The size of an `<iframe>`'s window, without a layout: its `width` and
-/// `height` attributes where they are a number of pixels (HTML §2.3.4.4
-/// "rules for parsing dimension values"), else CSS 2 §10.3.2's 300 by 150
-/// for a replaced element with no intrinsic size, which is what Chromium
-/// gives an iframe with neither (its content box; the 2 px inset border is
-/// outside it). A gap: Chromium's is the frame's laid-out content box, so a
-/// percentage (`50%` of an 800 px window's body is 392) and the page's CSS
-/// (`style="width: 200px"` over `width=500`) change it, and here neither
-/// does.
+/// The size of an `<iframe>`'s window, without a layout. Its `width` and
+/// `height` attributes map to the dimension properties (HTML §15.4.3), parsed
+/// by HTML §2.3.4.4's "rules for parsing dimension values"; a length is
+/// rounded to whole pixels, a half up, as Chromium 153's frame has it (`0.5`
+/// is 1, `12.5` is 13), and may be 0. With no length (no attribute, an error,
+/// or a percentage) CSS 2 §10.3.2's 300 by 150 for a replaced element with no
+/// intrinsic size, which is Chromium's iframe (its content box; the 2 px
+/// inset border is outside it). Capped at [`WindowSize::MAX`], where
+/// Chromium's cap is 33,554,428. A gap: Chromium's size is the frame's
+/// laid-out content box, so a percentage (`50%` of an 800 px window's body is
+/// 392) and the page's CSS (`style="width: 200px"` over `width=500`) change
+/// it, and here neither does.
 pub(crate) fn frame_size(width: Option<&str>, height: Option<&str>) -> (u32, u32) {
-    let dim = |v: Option<&str>, default: u32| {
-        v.and_then(pixels)
-            .map_or(default, |n| n.min(WindowSize::MAX))
+    let dim = |v: Option<&str>, default: u32| match v.map(dimension) {
+        Some(Some(Dimension::Length(px))) => {
+            let whole = (px + 0.5).floor();
+            if whole >= f64::from(WindowSize::MAX) {
+                WindowSize::MAX
+            } else {
+                // 0 to MAX, so the cast is exact.
+                whole as u32
+            }
+        }
+        _ => default,
     };
     (dim(width, 300), dim(height, 150))
 }
 
-/// HTML's "rules for parsing dimension values" for a length in pixels: leading
-/// ASCII whitespace, then digits, then an optional fraction, rounded to the
-/// nearest whole pixel with a half up as Chromium's frame has it (`12.5` is
-/// 13); `None` for no digits, a percentage, or less than half a pixel.
-fn pixels(v: &str) -> Option<u32> {
-    let v = v.trim_start_matches([' ', '\t', '\n', '\u{c}', '\r']);
-    let digits = v.bytes().take_while(u8::is_ascii_digit).count();
-    if digits == 0 {
+/// What HTML's "rules for parsing dimension values" give.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Dimension {
+    Length(f64),
+    Percentage(f64),
+}
+
+/// HTML §2.3.4.4, "rules for parsing dimension values". `None` is an error.
+fn dimension(input: &str) -> Option<Dimension> {
+    let bytes = input.as_bytes();
+    // 3. Skip ASCII whitespace (tab, LF, FF, CR, space).
+    let mut at = bytes
+        .iter()
+        .position(|b| !matches!(b, b'\t' | b'\n' | b'\x0c' | b'\r' | b' '))?;
+    // 4. A digit or an error; 5. collect the digits as an integer.
+    if !bytes[at].is_ascii_digit() {
         return None;
     }
-    let mut rest = &v[digits..];
-    let mut up = false;
-    if let Some(fraction) = rest.strip_prefix('.') {
-        let n = fraction.bytes().take_while(u8::is_ascii_digit).count();
-        up = n > 0 && fraction.as_bytes()[0] >= b'5';
-        rest = &fraction[n..];
+    let mut value = 0f64;
+    while let Some(d) = bytes.get(at).filter(|b| b.is_ascii_digit()) {
+        // Past 2^53 the sum stops being exact, which changes nothing once
+        // capped at WindowSize::MAX.
+        value = value * 10.0 + f64::from(d - b'0');
+        at += 1;
     }
-    if rest.starts_with('%') {
-        return None;
+    // 6. A fraction, if a digit follows a full stop.
+    if bytes.get(at) == Some(&b'.') && bytes.get(at + 1).is_some_and(u8::is_ascii_digit) {
+        at += 1;
+        let mut divisor = 1f64;
+        while let Some(d) = bytes.get(at).filter(|b| b.is_ascii_digit()) {
+            divisor *= 10.0;
+            value += f64::from(d - b'0') / divisor;
+            at += 1;
+        }
     }
-    // Saturates: anything past u32::MAX is u32::MAX.
-    let n = v[..digits].bytes().fold(0u64, |n, d| {
-        (n * 10 + u64::from(d - b'0')).min(u64::from(u32::MAX))
-    }) + u64::from(up);
-    match u32::try_from(n) {
-        Ok(0) => None,
-        Ok(n) => Some(n),
-        Err(_) => Some(u32::MAX),
-    }
+    // 8. A percentage sign makes it a percentage; anything else after the
+    // number is ignored.
+    Some(if bytes.get(at) == Some(&b'%') {
+        Dimension::Percentage(value)
+    } else {
+        Dimension::Length(value)
+    })
 }
 
 #[cfg(test)]
@@ -246,22 +270,46 @@ mod tests {
         );
     }
 
+    /// HTML §2.3.4.4 step by step, and Chromium 153's frame sizes for the
+    /// same attributes (`innerWidth x innerHeight` in an 800 by 600 window,
+    /// measured for #218 by its reviewer and again for this fix).
     #[test]
     fn a_frames_size_follows_its_dimension_attributes() {
         for (w, h, want) in [
+            // No attribute: CSS 2 §10.3.2, Chromium's 300 by 150.
             (None, None, (300, 150)),
             (Some("500"), Some("40"), (500, 40)),
-            (Some(" 500px"), Some("40.4"), (500, 40)),
-            // Chromium 153: `height="12.5"` is a 13 px frame.
+            // 0 is a length (Chromium: 0x150, 300x0, 0x0).
+            (Some("0"), None, (0, 150)),
+            (None, Some("0.4"), (300, 0)),
+            (Some("0"), Some("0.4"), (0, 0)),
+            // Rounded, a half up (Chromium: 0x1, 1x0, 11x13, 101).
+            (Some("0.4"), Some("0.5"), (0, 1)),
+            (Some("0.6"), Some(" 0"), (1, 0)),
             (Some("10.5"), Some("12.5"), (11, 13)),
-            (Some("0.4"), Some("0.5"), (300, 1)),
+            (Some("100.99"), Some("40.4"), (101, 40)),
+            // Leading ASCII whitespace is skipped, anything after the number
+            // ignored (Chromium: "  12abc" is 12, "1e3" 1).
+            (Some("  12abc"), Some("\t\n\x0c\r7px"), (12, 7)),
+            (Some("1e3"), Some("12."), (1, 12)),
+            (Some("12.x"), Some("3.25.5"), (12, 3)),
+            // Errors: the default (Chromium: "-5", ".5" and "+5" are 300).
+            (Some("-5"), Some(".5"), (300, 150)),
+            (Some("+5"), Some(""), (300, 150)),
+            (Some("x"), Some("\u{a0}5"), (300, 150)),
+            // A percentage needs a layout: the default (a gap).
             (Some("50%"), Some("12.5%"), (300, 150)),
-            (Some("0"), Some(""), (300, 150)),
-            (Some("x"), Some("-3"), (300, 150)),
+            // Very long numbers stop at the cap (Chromium's is 33,554,428).
             (
-                Some("99999999999999999999"),
-                Some("1000001"),
+                Some("99999999999"),
+                Some(&"9".repeat(400)),
                 (1_000_000, 1_000_000),
+            ),
+            (Some("1000000"), Some("999999.5"), (1_000_000, 1_000_000)),
+            (
+                Some("999999.4"),
+                Some(&format!("1.{}", "9".repeat(400))),
+                (999_999, 2),
             ),
         ] {
             assert_eq!(frame_size(w, h), want, "{w:?} {h:?}");

@@ -244,29 +244,43 @@
   // A frame's viewport is its iframe's size (window.rs, `frame_size`):
   // `innerWidth`, `innerHeight`, `matchMedia` and its root's `clientWidth`
   // answer from it. CSSOM View §5 gives `outerWidth`, `outerHeight` and
-  // `screen` the top-level window's, as Chromium does in a frame. Own
-  // members, since the page's need a `this` of the page; a frame's
-  // `visualViewport` isn't one (Chromium's is the frame's size).
+  // `screen` the top-level window's, as Chromium does in a frame, and its
+  // `visualViewport` is the frame's. Out of the page every one is 0 (CSSOM
+  // View §5) and nothing matches. Own members, since the page's need a
+  // `this` of the page.
   function frameViewport(w, s) {
+    // Rust answers 0 for a frame that is out of the page.
     const size = (which) => viewportOf(s.g, s.h, which);
+    const live = () => frameLive(s);
+    // [Replaceable], as on the page's window: a write replaces the member
+    // with a data property (Chromium 153, strict mode included).
     const getter = (k, get) => {
       const d = create(null);
       d.get = { [k]() { return get(); } }[k];
+      d.set = { [k](v) {
+        const r = create(null);
+        r.value = v; r.writable = true; r.enumerable = true; r.configurable = true;
+        defineProperty(w, k, r);
+      } }[k];
       d.enumerable = true; d.configurable = true;
       defineProperty(w, k, d);
     };
     getter('innerWidth', () => size(0));
     getter('innerHeight', () => size(1));
-    getter('outerWidth', () => windowSize(0));
-    getter('outerHeight', () => windowSize(1));
-    // Each window its own Screen (CSSOM View §4.1 [SameObject] per window),
-    // over the one screen.
-    const frameScreen = make(I_Screen).w;
-    getter('screen', () => frameScreen);
-    getter('devicePixelRatio', () => 1);
+    getter('outerWidth', () => (live() ? windowSize(0) : 0));
+    getter('outerHeight', () => (live() ? windowSize(1) : 0));
+    getter('devicePixelRatio', () => (live() ? 1 : 0));
+    // Each window its own Screen and VisualViewport (CSSOM View [SameObject]
+    // per window): the one screen, and the frame's viewport.
+    const frameScreen = make(I_Screen);
+    frameScreen.frame = s;
+    getter('screen', () => frameScreen.w);
+    const frameVisual = make(I_VisualViewport);
+    frameVisual.frame = s;
+    getter('visualViewport', () => frameVisual.w);
     own(w, 'matchMedia', { matchMedia(query) {
       need(arguments.length, 1, 'matchMedia');
-      return mediaList(str(query), size);
+      return mediaList(str(query), size, live());
     } }.matchMedia);
   }
   // A frame's timers are the page's, on one clock, but they are the frame's
