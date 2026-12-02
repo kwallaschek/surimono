@@ -645,11 +645,9 @@ impl IslandRunner {
                 ),
             });
         }
-        // Room for the script's stack limit plus the Rust frames around it
-        // (text measurement, shaping). Untouched stack costs no memory: a
-        // worker's resident stack is the deepest it has been, typically
+        // A worker's resident stack is the deepest it has been, typically
         // well under 1 MiB.
-        let stack_size = sandbox_options.limits.stack_bytes + 8 * 1024 * 1024;
+        let stack_size = surimono_core::page_thread_stack(&sandbox_options.limits);
         let shared = Arc::new(Shared {
             sandbox_options,
             measure,

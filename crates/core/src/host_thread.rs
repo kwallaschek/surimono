@@ -25,6 +25,8 @@ use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::Limits;
+
 /// A running thread from [`spawn_host_thread`]. Dropping it detaches the
 /// thread, as dropping a `JoinHandle` does.
 #[derive(Debug)]
@@ -109,6 +111,22 @@ pub fn spawn_host_thread(
             .spawn(move || body.run())?;
         Ok(HostThread { thread, finished })
     }
+}
+
+/// Room a page thread keeps for the Rust frames around a script, past the
+/// script's own stack limit: text measurement, shaping, the DOM's natives.
+const PAGE_THREAD_HEADROOM: usize = 8 * 1024 * 1024;
+
+/// Bytes of stack to give [`spawn_host_thread`] for a thread that runs a
+/// document's scripts under `limits`: the script's stack limit
+/// ([`Limits::stack_bytes`]) plus 8 MiB for the Rust frames around it.
+/// 8.5 MiB with the default limits. The facade's page workers, the island
+/// runner's workers and `surimono-dom`'s tests all size their threads with
+/// this. Untouched stack costs no memory: a thread's resident stack is the
+/// deepest it has been. Saturates rather than wrapping on a `stack_bytes`
+/// no [`Limits::validate`] would pass.
+pub fn page_thread_stack(limits: &Limits) -> usize {
+    limits.stack_bytes.saturating_add(PAGE_THREAD_HEADROOM)
 }
 
 /// What a thread runs.
@@ -330,6 +348,41 @@ mod tests {
             let _ = (error, code);
             assert!(!ran.load(Ordering::SeqCst));
             assert_eq!(Arc::strong_count(&ran), 1, "{size}");
+        }
+    }
+
+    #[test]
+    fn a_page_thread_has_the_stack_limit_plus_8_mib() {
+        assert_eq!(
+            page_thread_stack(&Limits::default()),
+            Limits::DEFAULT_STACK_BYTES + 8 * 1024 * 1024
+        );
+        let huge = Limits::default().with_stack_bytes(usize::MAX - 1);
+        assert_eq!(page_thread_stack(&huge), usize::MAX);
+    }
+
+    /// The point of the headroom: on a page thread, a script recursing to
+    /// the largest stack limit allowed gets the typed error, not the guard
+    /// page.
+    #[test]
+    fn recursion_on_a_page_thread_is_a_typed_error() {
+        for limits in [
+            Limits::default(),
+            Limits::default().with_stack_bytes(Limits::MAX_STACK_BYTES),
+        ] {
+            let (tx, rx) = mpsc::channel();
+            let thread = spawn_host_thread(NAME, page_thread_stack(&limits), move || {
+                let mut sb = crate::Sandbox::new(limits).unwrap();
+                let _ = tx.send(sb.eval::<()>("function f() { return f() + 1 } f()"));
+            })
+            .unwrap();
+            let got = rx.recv();
+            thread.join();
+            assert_eq!(
+                got,
+                Ok(Err(crate::SandboxError::StackOverflow)),
+                "{limits:?}"
+            );
         }
     }
 }

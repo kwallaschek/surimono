@@ -683,6 +683,12 @@ fn the_hook_runs_in_a_task_behind_what_is_already_queued() {
         .unwrap();
     assert_eq!(report.unhandled_rejections, 0);
     assert_eq!(log(&mut sb), "");
+    // The task that announces them is the loop's own, not a timer: only the
+    // `setTimeout` is left (P2-RT-13; it counted 2).
+    assert_eq!(
+        (report.outcome, report.timers_left),
+        (SettleOutcome::TaskLimit, 1)
+    );
     sb.eval::<()>("r.catch(() => {}); Promise.reject(3)")
         .unwrap();
     let report = settle(&mut sb).unwrap();

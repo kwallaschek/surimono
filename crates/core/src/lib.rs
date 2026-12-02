@@ -49,9 +49,10 @@ pub use event_loop::{
 /// Not public API: for `surimono`.
 #[doc(hidden)]
 pub use fork_guard::{Busy, busy, paused};
-/// Not public API: for `surimono-islands`.
+/// Not public API: for `surimono-islands`, `surimono` and `surimono-dom`'s
+/// tests.
 #[doc(hidden)]
-pub use host_thread::{HostThread, spawn_host_thread};
+pub use host_thread::{HostThread, page_thread_stack, spawn_host_thread};
 pub use limits::Limits;
 pub use sandbox::{Bytecode, Deadline, Sandbox, SandboxOptions};
 
