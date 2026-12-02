@@ -85,6 +85,10 @@ pub(crate) struct Node {
     depth: u32,
 }
 
+/// A text this long that has to grow is grown to what is left of the page
+/// ([`Tree::append_text`]).
+const LONG_TEXT: usize = 64 * 1024;
+
 /// See the module docs. Node 0 is the document.
 #[derive(Debug)]
 pub(crate) struct Tree {
@@ -132,9 +136,20 @@ impl Tree {
         }
     }
 
-    fn append_text(&mut self, node: Option<usize>, text: &str) -> bool {
+    /// Appends `text` to the text node `node`, if it is one. `left` is how
+    /// much of the page the parser hasn't read: a long text (a sheet) that
+    /// has to grow grows to what can still come where that is less than
+    /// doubling, else doubles: never past twice its length, so a page of
+    /// many long texts never reserves more than about twice itself (Q-PKG-13,
+    /// review of #225: reserving the rest of the page for each long text
+    /// took 2.3 GB of address space for a 24 MB page of 200 sheets).
+    fn append_text(&mut self, node: Option<usize>, text: &str, left: usize) -> bool {
         let last = node.map(|n| &mut self.nodes[n].data);
         if let Some(Data::Text(t)) = last {
+            if t.len() >= LONG_TEXT && t.capacity() - t.len() < text.len() {
+                let rest = text.len().saturating_add(left).saturating_add(LONG_TEXT);
+                t.reserve_exact(rest.min(t.len().max(text.len())));
+            }
             t.push_str(text);
             return true;
         }
@@ -149,9 +164,14 @@ impl Tree {
     }
 
     /// `id`'s only child becomes a text node holding `text`.
+    /// The text it had is let go (Q-PKG-13: a sheet replaced stayed held).
     pub(crate) fn set_text(&mut self, id: usize, text: String) {
         for child in std::mem::take(&mut self.nodes[id].children) {
-            self.nodes[child].parent = None;
+            let old = &mut self.nodes[child];
+            old.parent = None;
+            if let Data::Text(t) = &mut old.data {
+                *t = String::new();
+            }
         }
         let new = self.add(Data::Text(text));
         self.link(id, new, |c| c.push(new));
@@ -175,8 +195,14 @@ impl Tree {
         self.link(style, text, |c| c.push(text));
     }
 
-    /// The text under `id`, at any depth, as blitz-dom's `text_content`.
-    pub(crate) fn text_of(&self, id: usize) -> String {
+    /// The text under `id`, at any depth, as blitz-dom's `text_content`:
+    /// borrowed where it is one text node, as a `<style>`'s nearly always is.
+    pub(crate) fn text_of(&self, id: usize) -> Cow<'_, str> {
+        if let [only] = self.nodes[id].children[..]
+            && let Data::Text(t) = &self.nodes[only].data
+        {
+            return Cow::Borrowed(t);
+        }
         let mut out = String::new();
         let mut stack = vec![id];
         while let Some(n) = stack.pop() {
@@ -187,7 +213,7 @@ impl Tree {
                 Data::Document | Data::Comment => {}
             }
         }
-        out
+        Cow::Owned(out)
     }
 
     /// Every element named `local` in any namespace, in tree order.
@@ -223,6 +249,7 @@ impl Tree {
     /// Parses `html` as a printer does; see the module docs.
     pub(super) fn parse(html: &str, limits: TreeLimits, gate: &Gate<'_>) -> Result<Self, Error> {
         let watch = Watch::default();
+        watch.left.set(html.len());
         let sink = Sink {
             tree: RefCell::new(Self::new()),
             watch: &watch,
@@ -245,6 +272,16 @@ impl Tree {
         };
         gate.check()?;
         watch.check(limits)?;
+        // A long text grew by doubling as it was read: held without the room
+        // left over (Q-PKG-13).
+        let mut tree = tree;
+        for node in &mut tree.nodes {
+            if let Data::Text(t) = &mut node.data
+                && t.capacity() - t.len() > LONG_TEXT.max(t.len() / 8)
+            {
+                t.shrink_to_fit();
+            }
+        }
         Ok(tree)
     }
 
@@ -258,11 +295,55 @@ impl Tree {
     /// - `<plaintext>` ends the document: nothing can close it, so its text is
     ///   the last thing written.
     pub(super) fn to_html(&self, max_bytes: usize, gate: &Gate<'_>) -> Result<String, Error> {
+        // Sized for what it will about be, so a long page isn't grown into
+        // twice its size (Q-PKG-13): its texts, and each element's tags and
+        // attributes as written unescaped.
+        // Only what is in the tree: a text replaced or a node taken out
+        // stays in `nodes`.
+        let mut size: usize = 16;
+        let mut stack = vec![0];
+        while let Some(id) = stack.pop() {
+            let node = &self.nodes[id];
+            size = size.saturating_add(match &node.data {
+                Data::Text(t) => t.len(),
+                Data::Element(e) => e.attrs.iter().fold(5 + 2 * e.local().len(), |n, a| {
+                    n + 4 + a.name.local.len() + a.value.len()
+                }),
+                Data::Document | Data::Comment => 0,
+            });
+            stack.extend_from_slice(&node.children);
+        }
+        let mut out = String::with_capacity(size.min(max_bytes.saturating_add(1)));
+        self.write(&mut out, max_bytes, gate)?;
+        // Held while the page is settled and checked: not with the room
+        // its growth left (Q-PKG-13).
+        out.shrink_to_fit();
+        Ok(out)
+    }
+
+    /// Whether [`Tree::to_html`] would give `expected`, found without
+    /// writing it: compared as it goes, and stopped at the first byte that
+    /// differs. The same errors, wherever the output would be the same.
+    pub(super) fn writes(
+        &self,
+        expected: &str,
+        max_bytes: usize,
+        gate: &Gate<'_>,
+    ) -> Result<bool, Error> {
+        let mut same = Matches {
+            expected: expected.as_bytes(),
+            at: 0,
+            same: true,
+        };
+        self.write(&mut same, max_bytes, gate)?;
+        Ok(same.same && same.at == expected.len())
+    }
+
+    fn write(&self, out: &mut impl Out, max_bytes: usize, gate: &Gate<'_>) -> Result<(), Error> {
         enum Step {
             Open(usize),
             Close(usize),
         }
-        let mut out = String::new();
         if !self.quirks {
             out.push_str("<!doctype html>");
         }
@@ -274,6 +355,9 @@ impl Tree {
             .collect();
         while let Some(step) = stack.pop() {
             gate.check()?;
+            if out.differs() {
+                return Ok(());
+            }
             if out.len() > max_bytes {
                 return Err(too_long(max_bytes));
             }
@@ -285,7 +369,7 @@ impl Tree {
                         }
                         out.push_str("</");
                         out.push_str(&without_mark(e.local()));
-                        out.push('>');
+                        out.push_str(">");
                     }
                     continue;
                 }
@@ -302,24 +386,24 @@ impl Tree {
                     if parent.is_some_and(holds_raw_text) {
                         out.push_str(&without_mark(text));
                     } else {
-                        escape_into(text, false, &mut out);
+                        escape_into(text, false, out);
                     }
                 }
                 Data::Element(e) => {
-                    out.push('<');
+                    out.push_str("<");
                     out.push_str(&without_mark(e.local()));
                     for a in &e.attrs {
-                        out.push(' ');
+                        out.push_str(" ");
                         if let Some(prefix) = attribute_prefix(&a.name) {
                             out.push_str(prefix);
-                            out.push(':');
+                            out.push_str(":");
                         }
                         out.push_str(&without_mark(&a.name.local));
                         out.push_str("=\"");
-                        escape_into(&a.value, true, &mut out);
-                        out.push('"');
+                        escape_into(&a.value, true, out);
+                        out.push_str("\"");
                     }
-                    out.push('>');
+                    out.push_str(">");
                     if is_void(e) {
                         continue;
                     }
@@ -332,7 +416,7 @@ impl Tree {
                         && let Some(Data::Text(t)) = first
                         && t.starts_with('\n')
                     {
-                        out.push('\n');
+                        out.push_str("\n");
                     }
                     stack.push(Step::Close(id));
                     stack.extend(node.children.iter().rev().map(|&c| Step::Open(c)));
@@ -342,7 +426,7 @@ impl Tree {
         if out.len() > max_bytes {
             return Err(too_long(max_bytes));
         }
-        Ok(out)
+        Ok(())
     }
 }
 
@@ -433,7 +517,50 @@ fn drops_first_newline(e: &Element) -> bool {
     e.name.ns == ns!(html) && matches!(e.local(), "pre" | "textarea" | "listing")
 }
 
-fn escape_into(text: &str, attribute: bool, out: &mut String) {
+/// What [`Tree::write`] writes to: a `String`, or [`Matches`].
+trait Out {
+    fn push_str(&mut self, text: &str);
+    fn len(&self) -> usize;
+    /// Nothing more needs writing: it already differs.
+    fn differs(&self) -> bool {
+        false
+    }
+}
+
+impl Out for String {
+    fn push_str(&mut self, text: &str) {
+        String::push_str(self, text);
+    }
+
+    fn len(&self) -> usize {
+        String::len(self)
+    }
+}
+
+/// Compares what is written with `expected`, holding none of it.
+struct Matches<'e> {
+    expected: &'e [u8],
+    at: usize,
+    same: bool,
+}
+
+impl Out for Matches<'_> {
+    fn push_str(&mut self, text: &str) {
+        let end = self.at.saturating_add(text.len());
+        self.same &= self.expected.get(self.at..end) == Some(text.as_bytes());
+        self.at = end;
+    }
+
+    fn len(&self) -> usize {
+        self.at
+    }
+
+    fn differs(&self) -> bool {
+        !self.same
+    }
+}
+
+fn escape_into(text: &str, attribute: bool, out: &mut impl Out) {
     let mut start = 0;
     for (i, c) in text.char_indices() {
         let with = match c {
@@ -456,6 +583,8 @@ fn escape_into(text: &str, attribute: bool, out: &mut String) {
 /// How the parse is going, for the loop that feeds it.
 #[derive(Default)]
 struct Watch {
+    /// Bytes of the page not given to the parser yet.
+    left: Cell<usize>,
     created: Cell<usize>,
     deepest: Cell<u32>,
     attributes: Cell<usize>,
@@ -502,7 +631,9 @@ impl Read for Feed<'_> {
             self.stopped = Some(e);
             return Err(io::Error::other("stopped"));
         }
-        self.rest.read(buffer)
+        let read = self.rest.read(buffer);
+        self.watch.left.set(self.rest.len());
+        read
     }
 }
 
@@ -577,7 +708,7 @@ impl TreeSink for Sink<'_> {
             NodeOrText::AppendNode(id) => id,
             NodeOrText::AppendText(text) => {
                 let last = tree.nodes[*parent].children.last().copied();
-                if tree.append_text(last, &text) {
+                if tree.append_text(last, &text, self.watch.left.get()) {
                     return;
                 }
                 tree.add(Data::Text(text.to_string()))
@@ -601,7 +732,7 @@ impl TreeSink for Sink<'_> {
             NodeOrText::AppendNode(id) => id,
             NodeOrText::AppendText(text) => {
                 let before = at.checked_sub(1).map(|i| tree.nodes[parent].children[i]);
-                if tree.append_text(before, &text) {
+                if tree.append_text(before, &text, self.watch.left.get()) {
                     return;
                 }
                 tree.add(Data::Text(text.to_string()))
@@ -669,6 +800,39 @@ impl TreeSink for Sink<'_> {
 
 #[cfg(test)]
 pub(super) mod tests {
+
+    /// A long text never grows past twice its length, however much of the
+    /// page is left to read (the review of #225: 200 sheets of 100 KB in a
+    /// 24 MB page each reserved the rest of the page).
+    #[test]
+    fn a_long_text_grows_to_at_most_twice_its_length() {
+        let mut tree = Tree::new();
+        let node = tree.add(Data::Text(String::new()));
+        let chunk = "x".repeat(4096);
+        let mut left = 24 << 20;
+        for _ in 0..100 {
+            assert!(tree.append_text(Some(node), &chunk, left));
+            left -= chunk.len();
+            let Data::Text(t) = &tree.nodes[node].data else {
+                panic!("not a text");
+            };
+            assert!(
+                t.capacity() <= 2 * t.len().max(LONG_TEXT) + chunk.len(),
+                "{} bytes reserved for {}",
+                t.capacity(),
+                t.len()
+            );
+        }
+        // Near the end of the page it grows once to what is left.
+        let mut tree = Tree::new();
+        let node = tree.add(Data::Text("y".repeat(LONG_TEXT * 4)));
+        assert!(tree.append_text(Some(node), &chunk, 1000));
+        let Data::Text(t) = &tree.nodes[node].data else {
+            panic!("not a text");
+        };
+        assert!(t.capacity() <= LONG_TEXT * 4 + chunk.len() + 1000 + LONG_TEXT);
+    }
+
     use std::fmt::Write;
     use std::sync::atomic::AtomicBool;
     use std::time::Duration;

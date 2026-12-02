@@ -1646,7 +1646,7 @@ fn links_to_one_big_file_are_charged_and_the_rest_stay_as_written() {
     // `PageTimeLimit` for `x/a.css`. What this test is about is the room,
     // not the speed.
     let r = renderer(options().resource_loader(loader).limits(Limits {
-        memory_bytes: 4 << 20,
+        memory_bytes: 10 << 20,
         time: Duration::from_secs(20) * time_scale(),
         ..Limits::default()
     }));
@@ -1665,15 +1665,18 @@ fn links_to_one_big_file_are_charged_and_the_rest_stay_as_written() {
         "{} failed in all; the first 64: {reasons:?}",
         out.report.failed_count
     );
+    // Q-PKG-13: each use is a load (1 MiB) and, written in, 4 MiB more for
+    // finishing the page: room for two in 10 MiB, and no room left to load
+    // a third.
     assert_eq!(
         out.html.matches("<style ").count(),
-        4,
-        "room for four; {why}"
+        2,
+        "room for two; {why}"
     );
     // Q-PKG-12: the rest stay as written, for the printer (the loader
     // gave them, so their CSS is known and was looked through once).
-    assert_eq!(out.html.matches("<link ").count(), 1_996, "{why}");
-    assert_eq!(out.report.failed_count, 1_996, "{why}");
+    assert_eq!(out.html.matches("<link ").count(), 1_998, "{why}");
+    assert_eq!(out.report.failed_count, 1_998, "{why}");
     let reason = &out.report.failed[0];
     assert_eq!(reason.kind, ResourceKind::Stylesheet);
     assert_eq!(reason.reason, ResourceFailureReason::TooLarge);

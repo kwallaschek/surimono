@@ -90,11 +90,12 @@
 //! it, in the time left (`finish_page` in `print.rs`).
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use cssparser::{Parser, ParserInput, Token};
 use encoding_rs::Encoding;
 
-use super::{Fetcher, ResourceFailureReason};
+use super::{Fetcher, ResourceFailureReason, ResourceKind};
 use crate::error::Error;
 use crate::print::{Gate, MAX_NESTING};
 
@@ -303,6 +304,14 @@ impl<'f, 'a> Inliner<'f, 'a> {
         if !self.fetcher.charge(css.len()) || !self.write(css.len()) {
             return Ok(None);
         }
+        if !self.fetcher.charge_finish(css.len()) {
+            self.fetcher.failures.add(
+                ResourceKind::Stylesheet,
+                href,
+                ResourceFailureReason::TooLarge,
+            );
+            return Ok(None);
+        }
         let env = protocol.or_else(|| declared_charset(&css)).or(self.doc);
         if !self.readable(&css, env) {
             return Ok(None);
@@ -450,7 +459,7 @@ impl<'f, 'a> Inliner<'f, 'a> {
                 if !self.fetcher.charge(text.len()) {
                     return Ok(None);
                 }
-                Some((text, protocol))
+                Some((Arc::<str>::from(text), protocol))
             } else {
                 if !self.loads || !self.fetcher.allows(&url) {
                     return Ok(None);
@@ -471,6 +480,16 @@ impl<'f, 'a> Inliner<'f, 'a> {
                     if !self.write(text.len()) {
                         return Ok(None);
                     }
+                    // Writing it in takes room as its load did: one that
+                    // doesn't fit leaves its sheet as written (Q-PKG-13).
+                    if !self.fetcher.charge_finish(text.len()) {
+                        self.fetcher.failures.add(
+                            ResourceKind::Stylesheet,
+                            &url,
+                            ResourceFailureReason::TooLarge,
+                        );
+                        return Ok(None);
+                    }
                     // CSS Syntax 3 §3.2: what the fetch says, then
                     // `@charset`, then the importing sheet's encoding.
                     let encoding = protocol.or_else(|| declared_charset(&text)).or(env);
@@ -483,10 +502,10 @@ impl<'f, 'a> Inliner<'f, 'a> {
                     let Some(inner) = inner else {
                         return Ok(None);
                     };
-                    without_charset(&inner).to_owned()
+                    inner
                 }
             };
-            let wrapped = wrap(&import, &content);
+            let wrapped = wrap(&import, content);
             // The conditions are copied from the prelude as written: a `</`
             // in a string in `supports()` would end the `<style>`.
             if wrapped.contains("</") {
@@ -505,6 +524,7 @@ impl<'f, 'a> Inliner<'f, 'a> {
         let mut walk = Walk {
             css,
             base,
+            plain_dir: base.and_then(plain_dir),
             read: &mut read,
             tokens: &mut self.tokens,
             gate: self.gate,
@@ -524,6 +544,9 @@ impl<'f, 'a> Inliner<'f, 'a> {
 struct Walk<'w, 's> {
     css: &'s str,
     base: Option<&'w str>,
+    /// `base`'s directory, where it is plain ([`plain_dir`]): looked at once
+    /// for the sheet, not for each URL in it (Q-PKG-13).
+    plain_dir: Option<&'w str>,
     read: &'w mut Read,
     tokens: &'w mut u64,
     gate: &'w Gate<'w>,
@@ -809,6 +832,28 @@ impl Walk<'_, '_> {
         let Some(base) = self.base else {
             return;
         };
+        // The plain path ([`rebase_plain`]): written as it goes, in one
+        // allocation, with nothing to escape.
+        if let Some(dir) = self.plain_dir
+            && value.split('/').all(plain_segment)
+        {
+            if dir.is_empty() {
+                return;
+            }
+            if context.custom {
+                self.read.bad_url = true;
+                return;
+            }
+            let text = &self.css[range.clone()];
+            let quote = text.starts_with('"') || text.starts_with('\'');
+            let mut written = String::with_capacity(dir.len() + value.len() + 7);
+            written.push_str(if quote { "\"" } else { "url(\"" });
+            written.push_str(dir);
+            written.push_str(value);
+            written.push_str(if quote { "\"" } else { "\")" });
+            self.read.urls.push((range, written));
+            return;
+        }
         let rebased = match rebase_plain(base, value) {
             Some(plain) => Some(plain),
             None => {
@@ -1096,49 +1141,59 @@ fn import_url_token(prelude: &str) -> Option<(Range<usize>, String)> {
 }
 
 /// The import's sheet `content` in the import's conditions.
-fn wrap(import: &Import<'_>, content: &str) -> String {
-    let mut out = String::with_capacity(content.len() + 64);
+/// `content`, an imported sheet as written in, without its `@charset`,
+/// in the blocks its import's conditions make. Written into `content`'s own
+/// buffer: a sheet the size of the page's cap isn't copied again (Q-PKG-13).
+fn wrap(import: &Import<'_>, mut content: String) -> String {
+    let mut open = String::new();
     let mut close = 0;
     if let Some(media) = import.media {
-        out.push_str("@media ");
-        out.push_str(media);
-        out.push('{');
+        open.push_str("@media ");
+        open.push_str(media);
+        open.push('{');
         close += 1;
     }
     if let Some(condition) = import.supports {
-        out.push_str("@supports (");
-        out.push_str(condition);
-        out.push_str("){");
+        open.push_str("@supports (");
+        open.push_str(condition);
+        open.push_str("){");
         close += 1;
     }
     match import.layer {
         None => {}
         Some(None) => {
-            out.push_str("@layer{");
+            open.push_str("@layer{");
             close += 1;
         }
         Some(Some(name)) => {
-            out.push_str("@layer ");
-            out.push_str(name);
-            out.push('{');
+            open.push_str("@layer ");
+            open.push_str(name);
+            open.push('{');
             close += 1;
         }
     }
-    if close == 0 && content.is_empty() {
+    let charset = content.len() - without_charset(&content).len();
+    if close == 0 && charset == content.len() {
         return String::new();
     }
-    out.push_str(content);
+    content.reserve_exact((open.len() + 1 + close).saturating_sub(charset));
+    content.replace_range(..charset, &open);
     // A sheet that ends in a comment or a statement is closed off from what
     // follows by a newline either way.
-    out.push('\n');
-    out.push_str(&"}".repeat(close));
-    out
+    content.push('\n');
+    content.push_str(&"}".repeat(close));
+    content
 }
 
 /// `css` with `edits` (non-overlapping ranges) applied.
 fn apply(css: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
     edits.sort_by_key(|(r, _)| r.start);
-    let mut out = String::with_capacity(css.len());
+    // Sized for what it becomes (an import's whole sheet goes in here), not
+    // grown into twice that (Q-PKG-13).
+    let size = edits.iter().fold(css.len(), |size, (range, text)| {
+        size.saturating_add(text.len()).saturating_sub(range.len())
+    });
+    let mut out = String::with_capacity(size);
     let mut at = 0;
     for (range, text) in edits {
         if range.start < at {
@@ -1278,6 +1333,13 @@ fn rebase_plain(base: &str, reference: &str) -> Option<String> {
     if !reference.split('/').all(plain_segment) {
         return None;
     }
+    let dir = plain_dir(base)?;
+    Some(format!("{dir}{reference}"))
+}
+
+/// The directory of `base`, a plain sheet path, that a plain reference is
+/// written after ([`rebase_plain`]), or `None` if `base` isn't plain.
+fn plain_dir(base: &str) -> Option<&str> {
     let mut rest = base.strip_prefix('/').unwrap_or(base);
     if rest.len() == base.len() {
         while let Some(after) = rest.strip_prefix("../") {
@@ -1287,8 +1349,7 @@ fn rebase_plain(base: &str, reference: &str) -> Option<String> {
     if !rest.split('/').all(plain_segment) {
         return None;
     }
-    let dir = &base[..base.rfind('/').map_or(0, |i| i + 1)];
-    Some(format!("{dir}{reference}"))
+    Some(&base[..base.rfind('/').map_or(0, |i| i + 1)])
 }
 
 /// [`rebase`], every case, with the result checked against the URL parser
