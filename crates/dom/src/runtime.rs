@@ -514,6 +514,39 @@ impl DomRuntime {
         Ok(report)
     }
 
+    /// Gives the loaded document's linked style sheets, before
+    /// [`DomRuntime::run_page`], so its scripts see them as Chromium's do
+    /// (HTML §4.2.4, the "script-blocking style sheet"): `link.sheet`,
+    /// `document.styleSheets` in tree order, `cssRules`. `sheet` is asked,
+    /// once per `<link rel="stylesheet">` in tree order, for the text of the
+    /// sheet its `href` (as written) names, or `None` if it didn't load,
+    /// which makes an empty sheet, as Chromium 153 makes of a failed load.
+    /// Only links whose sheet a browser loads are asked for: in the
+    /// document, not in a `<template>`, with an `href`, no `disabled` and a
+    /// CSS `type`. On a page that runs no script nothing is asked: nothing
+    /// could read them. A `<link>` a script inserts or changes later gets no
+    /// new sheet. The text is held, not copied, until the document goes.
+    /// The number of links asked for.
+    pub fn give_link_sheets(
+        &mut self,
+        mut sheet: impl FnMut(&str) -> Option<Arc<str>>,
+    ) -> Result<usize, DomError> {
+        let requests = {
+            let host = self.host.borrow();
+            let doc = host.doc.as_ref().ok_or(DomError::NoDocument)?;
+            doc.link_sheet_requests()
+        };
+        let count = requests.len();
+        for (id, href) in requests {
+            // The loader runs here, between sandbox calls, as a script's.
+            let text = sheet(&href);
+            let mut host = self.host.borrow_mut();
+            let doc = host.doc.as_mut().ok_or(DomError::NoDocument)?;
+            doc.set_link_sheet(id, &href, text);
+        }
+        Ok(count)
+    }
+
     /// Runs the loaded document as a page, in a fresh context: its scripts in order, then
     /// `DOMContentLoaded` and `load`, then the event loop until it settles;
     /// all under one time limit, and each round of frames a script added

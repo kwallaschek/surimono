@@ -799,6 +799,7 @@ impl Document {
             3 => ListKind::RowCells,
             4 => ListKind::Options,
             5 => ListKind::SelectedOptions,
+            7 => ListKind::SheetOwners,
             _ => ListKind::FormControls,
         };
         self.live_list(this, list)

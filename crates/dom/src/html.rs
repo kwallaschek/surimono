@@ -125,6 +125,7 @@ impl Document {
             ListKind::Options => self.options_of(owner),
             ListKind::SelectedOptions => self.selected_options(owner),
             ListKind::FormControls => self.form_controls(owner)?,
+            ListKind::SheetOwners => named(&["style", "link"])?,
             _ => Vec::new(),
         })
     }

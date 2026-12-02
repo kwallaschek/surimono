@@ -23,7 +23,7 @@ use crate::backend;
 use crate::error::Error;
 use crate::options::{LayoutQueries, Options};
 use crate::print::{self, Finish, Gate};
-use crate::resources::BaseHint;
+use crate::resources::{self, BaseHint};
 use crate::resources::{
     Failures, Fetcher, ResourceFailure, ResourceFailureReason, ResourceKind, ResourceLoader, Source,
 };
@@ -470,6 +470,23 @@ fn run_loaded(setup: &Setup, rt: &mut DomRuntime, job: &Job) -> PageResult {
         None => setup.loader.as_ref().map(Source::Shared),
     };
     let mut fetcher = Fetcher::new(source, setup.memory_bytes);
+    // The linked sheets, for the scripts to read (P2-DOM-26): only on a page
+    // that may have a `<link>`, and the DOM asks only on one that runs a
+    // script. The loads are the finish pass's, made earlier.
+    if may_link(&job.html) {
+        let base = print::has_base_tag(&job.html);
+        let clock = fetcher.clock_started();
+        rt.give_link_sheets(|href| {
+            if job.stop.raised.load(Ordering::Acquire) {
+                return None;
+            }
+            resources::sheet_for_scripts(&mut fetcher, href, base)
+        })
+        .map_err(page_error)?;
+        if !clock {
+            fetcher.hold_clock();
+        }
+    }
     let page = rt
         .run_page(&SettleOptions::default(), |url| fetcher.script(url))
         .map_err(page_error)?;
@@ -539,6 +556,19 @@ fn run_loaded(setup: &Setup, rt: &mut DomRuntime, job: &Job) -> PageResult {
             failed: failures.kept,
         },
     ))
+}
+
+/// Whether `html` has `<link` in any case followed by what ends a tag name:
+/// every `<link>` element the parser makes has one. A page without (most
+/// pages a template engine writes with inline CSS) is not walked.
+fn may_link(html: &str) -> bool {
+    let b = html.as_bytes();
+    html.match_indices('<').any(|(i, _)| {
+        b.get(i + 1..i + 5)
+            .is_some_and(|w| w.eq_ignore_ascii_case(b"link"))
+            && b.get(i + 5)
+                .is_none_or(|&c| matches!(c, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ' | b'/' | b'>'))
+    })
 }
 
 /// What `cleanup.js` returns.

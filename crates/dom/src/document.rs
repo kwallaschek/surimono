@@ -340,6 +340,8 @@ pub(crate) enum ListKind {
     SelectedOptions,
     /// A form's `elements`.
     FormControls,
+    /// `document.styleSheets`' owners: HTML `style` and `link` elements.
+    SheetOwners,
 }
 
 /// One script-visible object behind a handle. Everything but `Node` is
@@ -536,6 +538,11 @@ pub struct Document {
     /// Style elements a sheet was read from, and how many times their text changed.
     /// Only looked up.
     pub(crate) style_generations: HashMap<usize, u32>,
+    /// `<link>` elements' style sheets, given before the scripts ran
+    /// (`src/sheet.rs`). Only looked up.
+    pub(crate) link_sheets: HashMap<usize, crate::sheet::LinkSheet>,
+    /// New texts of style elements a sheet was read from (`src/sheet.rs`).
+    pub(crate) sheet_texts: u64,
     /// Boundary points by node, counted, so a mutation of a node with none
     /// doesn't look at `ranges`. Only looked up.
     pub(crate) range_points: HashMap<usize, u32>,
@@ -728,6 +735,8 @@ impl Document {
             iterators: Vec::new(),
             sheets: HashMap::new(),
             style_generations: HashMap::new(),
+            link_sheets: HashMap::new(),
+            sheet_texts: 0,
             range_points: HashMap::new(),
             ready_state: 2,
             focus: Default::default(),
@@ -2885,6 +2894,7 @@ impl Document {
             self.side_data.remove(&n);
             self.specials.remove(&n);
             self.drop_script_state(n);
+            self.forget_link_sheet(n);
             // No frame table entry to clear, though the id can be reused: an
             // entry is only made for an `<iframe>` with a handle
             // (`contentDocument`, `load_next_frame`), and a node with one is

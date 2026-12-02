@@ -456,6 +456,9 @@ pub(crate) struct Fetcher<'a> {
     /// When the first load started. With a loader, this is a clock in a
     /// render that only the loader's speed can move.
     started: Option<Instant>,
+    /// The loads' real time so far, while their clock is held
+    /// ([`Fetcher::hold_clock`]).
+    held: Option<Duration>,
     /// Each URL's result, so a URL repeated in the page loads once and a
     /// repeat costs nothing until it fits.
     loaded: HashMap<String, Result<Arc<str>, ResourceFailureReason>>,
@@ -464,6 +467,10 @@ pub(crate) struct Fetcher<'a> {
     /// key, so the address stays its own: a long joined URL is hashed and
     /// checked against the allowlist once, not once per link (Q-PKG-14).
     shared: HashMap<usize, Shared>,
+    /// Uses of a style sheet's URL taken from `room` before the page's
+    /// scripts ran, for the scripts to read it ([`Fetcher::sheet_for_scripts`]):
+    /// the next use of the URL is already paid for (P2-DOM-26).
+    paid: HashMap<String, usize>,
     pub(crate) failures: Failures,
 }
 
@@ -488,8 +495,10 @@ impl<'a> Fetcher<'a> {
             room,
             loads: 0,
             started: None,
+            held: None,
             loaded: HashMap::new(),
             shared: HashMap::new(),
+            paid: HashMap::new(),
             failures: Failures::default(),
         }
     }
@@ -580,6 +589,45 @@ impl<'a> Fetcher<'a> {
         }
     }
 
+    /// The style sheet at `url`, for the page's scripts to read before the
+    /// page is finished (P2-DOM-26), or `None` where it didn't load. The same
+    /// load as the finish pass's: a URL is loaded once, and the use is taken
+    /// from the room now and not again when the finish pass asks for it. A
+    /// URL the allowlist refuses isn't loaded, and nothing is reported here:
+    /// what the finish pass makes of the URL is reported as before.
+    pub(crate) fn sheet_for_scripts(&mut self, url: &str) -> Option<Arc<str>> {
+        if !self.allows(url) {
+            return None;
+        }
+        let result = match self.loaded.get(url) {
+            Some(known) => known.clone(),
+            None => {
+                let fresh = self.load(url);
+                self.loaded.insert(url.to_owned(), fresh.clone());
+                fresh
+            }
+        };
+        let source = result.ok()?;
+        self.room = self.room.checked_sub(source.len())?;
+        *self.paid.entry(url.to_owned()).or_default() += 1;
+        Some(source)
+    }
+
+    /// Whether a load has started the loads' clock.
+    pub(crate) fn clock_started(&self) -> bool {
+        self.started.is_some() || self.held.is_some()
+    }
+
+    /// Holds the loads' clock until the next load: the sheets loaded for the
+    /// page's scripts before they run count, the scripts' own run doesn't, so
+    /// the finish pass's loads have the time they had when they were the
+    /// first (P2-DOM-26).
+    pub(crate) fn hold_clock(&mut self) {
+        if let Some(started) = self.started.take() {
+            self.held = Some(started.elapsed());
+        }
+    }
+
     /// The text at `url`, or `None` with a failure recorded under `kind`.
     pub(crate) fn text(&mut self, kind: ResourceKind, url: &str) -> Option<String> {
         self.take(kind, url)
@@ -632,6 +680,13 @@ impl<'a> Fetcher<'a> {
         result: Result<Arc<str>, ResourceFailureReason>,
     ) -> Result<Arc<str>, ResourceFailureReason> {
         let result = result.and_then(|source| {
+            // Paid for already, when the page's scripts were given it.
+            if kind == ResourceKind::Stylesheet
+                && let Some(paid) = self.paid.get_mut(url).filter(|p| **p > 0)
+            {
+                *paid -= 1;
+                return Ok(source);
+            }
             // Every use of a repeated URL is another copy held until it runs,
             // made only once it fits.
             self.room = self
@@ -653,6 +708,10 @@ impl<'a> Fetcher<'a> {
         }
         if self.loads == MAX_LOADS {
             return Err(ResourceFailureReason::TooManyLoads);
+        }
+        if let Some(held) = self.held.take() {
+            let now = Instant::now();
+            self.started = Some(now.checked_sub(held).unwrap_or(now));
         }
         if self.started.is_some_and(|s| s.elapsed() >= MAX_LOAD_TIME) {
             return Err(ResourceFailureReason::OutOfTime);
@@ -859,6 +918,29 @@ impl Sheets {
             tree.set_text(id, css);
         }
     }
+}
+
+/// What the page's scripts get for the `<link rel="stylesheet">` to `href`
+/// (P2-DOM-26): the sheet the finish pass would write in, from the same
+/// load ([`Fetcher::sheet_for_scripts`]), or `None`, which they see as an
+/// empty sheet, as Chromium has for a sheet that failed to load. A `data:`
+/// sheet is decoded here, as the finish pass decodes it, without the
+/// loader (`text/css` only). On a page with a `<base>` (`base`), a URL that
+/// depends on it isn't asked for: the finish pass leaves such a link as
+/// written on a page that runs a script (#226), so the loader is asked for
+/// nothing it isn't asked for today.
+pub(crate) fn sheet_for_scripts(
+    fetcher: &mut Fetcher<'_>,
+    href: &str,
+    base: bool,
+) -> Option<Arc<str>> {
+    if is_data(&imports::trimmed(href)) {
+        return imports::decode_data_url(href).map(|(css, _)| Arc::from(css));
+    }
+    if base && imports::scheme_of(&imports::trimmed(href)).is_none() {
+        return None;
+    }
+    fetcher.sheet_for_scripts(href)
 }
 
 /// Whether `text` may hold an `@import` (or, with `data`, a `data:` URL),

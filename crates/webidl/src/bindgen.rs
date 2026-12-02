@@ -94,6 +94,7 @@ const JS_INTERFACES: &[&str] = &[
     "CSSStyleSheet",
     "StyleSheetList",
     "CSSRuleList",
+    "MediaList",
     "MediaQueryList",
     "IdleDeadline",
     "Crypto",
@@ -245,6 +246,9 @@ const HOST_OPS: &[(&str, &str)] = &[
     ("sheetDelete", "h.sheet_delete(this, a.uint(0)?)"),
     ("sheetGeneration", "h.style_generation(this)"),
     ("sheetText", "h.style_text_of(this)"),
+    ("linkSheetState", "h.link_sheet_state(this)"),
+    ("linkSheetRules", "h.link_sheet_rules(this)"),
+    ("sheetsVersion", "h.sheets_version()"),
     ("iteratorNew", "h.iterator_new(this)"),
     ("iteratorReference", "h.iterator_reference(a.uint(0)?)"),
     ("iteratorBefore", "h.iterator_before(a.uint(0)?)"),
@@ -1829,6 +1833,7 @@ pub fn generate_bindings(
         "HTMLAnchorElement",
         "HTMLAreaElement",
         "HTMLStyleElement",
+        "HTMLLinkElement",
         "HTMLUnknownElement",
         "CharacterData",
     ]) {
@@ -2486,7 +2491,15 @@ pub const DOM_BINDINGS: &[BindInterface] = &[
     },
     BindInterface {
         name: "StyleSheet",
-        members: &["type", "href", "ownerNode", "parentStyleSheet", "title"],
+        members: &[
+            "type",
+            "href",
+            "ownerNode",
+            "parentStyleSheet",
+            "title",
+            "media",
+            "disabled",
+        ],
     },
     BindInterface {
         name: "CSSStyleSheet",
@@ -2508,6 +2521,11 @@ pub const DOM_BINDINGS: &[BindInterface] = &[
     BindInterface {
         name: "CSSRuleList",
         members: &["length"],
+    },
+    // Its indexed properties and `item` are in `glue_sheet.js` too.
+    BindInterface {
+        name: "MediaList",
+        members: &["mediaText", "length", "appendMedium", "deleteMedium"],
     },
     BindInterface {
         name: "MutationObserver",

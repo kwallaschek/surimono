@@ -5,8 +5,13 @@
   // which writes the rules in the printed page in place of the text. A new text
   // makes a new sheet, as in a browser. No stylesheet applies here: nothing asks
   // these rules anything until layout.
+  //
+  // A `<link>`'s sheet is the text the caller gave before the scripts ran
+  // (P2-DOM-26, `DomRuntime::give_link_sheets`), held in Rust; its rules are read
+  // the first time a script asks for them. An edit to one stays here: the link is
+  // printed from what the caller gives the printer.
 
-  const styleByTag = protos[I_Document].getElementsByTagName;
+  const SHEET_OWNERS = 7;
 
   // An object with indexed properties and nothing else, for what has no handle:
   // the record has `count()` and `item(i)`. WebIDL §3.9, as `exotic`, read only.
@@ -47,7 +52,9 @@
   defineProperty(protos[I_CSSRuleList], symbolIterator, { value: arrayValues, writable: true, configurable: true });
   defineProperty(protos[I_StyleSheetList], symbolIterator, { value: arrayValues, writable: true, configurable: true });
 
-  for (const id of [I_CSSRuleList, I_StyleSheetList]) {
+  defineProperty(protos[I_MediaList], symbolIterator, { value: arrayValues, writable: true, configurable: true });
+
+  for (const id of [I_CSSRuleList, I_StyleSheetList, I_MediaList]) {
     op(id, 'item', function item(index) {
       const l = self(this, id);
       need(arguments.length, 1, 'item');
@@ -75,17 +82,44 @@
     }
   }
   function newSheet(owner, text) {
-    const s = make(I_CSSStyleSheet);
-    s.owner = owner; s.source = text; s.rules = list();
+    const s = sheetRecord(owner);
+    s.rules = list();
     eachRule(n.cssRules(text), (kind, prelude, rule) => {
       add(s.rules, makeRule(s, kind, prelude, rule));
     });
+    return s;
+  }
+  // What every sheet has; `rules` is filled by the caller, or by `rulesOf`.
+  function sheetRecord(owner) {
+    const s = make(I_CSSStyleSheet);
+    s.owner = owner; s.link = false; s.crossOrigin = false; s.href = null;
+    s.mediaText = serializeMedia(attrOf(owner, 'media'));
+    s.mediaList = undefined;
+    s.disabled = startsDisabled(owner);
     const l = make(I_CSSRuleList);
     l.sheet = s;
-    l.count = () => s.rules.n;
-    l.item = (i) => s.rules[i].w;
+    l.count = () => rulesOf(s).n;
+    l.item = (i) => rulesOf(s)[i].w;
     s.list = indexed(l).w;
     return s;
+  }
+  // A linked sheet's rules, read when first needed: a page that only looks
+  // at `link.sheet` pays nothing for a large sheet.
+  function rulesOf(s) {
+    if (s.rules === undefined) {
+      const rules = list();
+      eachRule(D.call(OP_linkSheetRules, s.owner.g, s.owner.h), (kind, prelude, rule) => {
+        add(rules, makeRule(s, kind, prelude, rule));
+      });
+      s.rules = rules;
+    }
+    return s.rules;
+  }
+  // CSSOM §6.1.1: a sheet whose origin-clean flag is unset keeps its rules
+  // from scripts. Chromium 153 throws for another origin's sheet without
+  // CORS (`cross-origin`), read or written.
+  function clean(s) {
+    if (s.crossOrigin) throwDom('SecurityError', 'Cannot access rules');
   }
   // HTML §4.2.6: a `type` of anything but CSS has no sheet.
   function cssType(e) {
@@ -104,65 +138,123 @@
     }
     return e.sheet.w;
   };
-  H.HTMLLinkElement_sheet = () => null;
+  // HTML §4.2.4: a link has a sheet while it is in the document as a style
+  // sheet link: `rel` has `stylesheet`, no `disabled`, a CSS `type` and an
+  // `href` (Chromium 153: `rel-change`, `disabled-attr`, `empty-href` give
+  // null), and the caller gave it one before the scripts ran. One that didn't
+  // block the parser's scripts (`alternate`, or a `media` the window doesn't
+  // match) loads while the page does: null until the document is complete,
+  // as Chromium 153 has it at the parser's scripts and `DOMContentLoaded`,
+  // and a sheet at `load`.
+  const linkHref = rdescriptor(protos[I_HTMLLinkElement], 'href').get;
+  let lateSheets = false;
+  function linkLoads(e) {
+    const rel = attrOf(e, 'rel');
+    if (rel === null || !hasToken(rel, 'stylesheet')) return false;
+    if (attrOf(e, 'disabled') !== null || !cssType(e)) return false;
+    const href = attrOf(e, 'href');
+    return href !== null && !isSpaces(href);
+  }
+  const isSpace = (c) => c === 9 || c === 10 || c === 12 || c === 13 || c === 32;
+  // Whether `value`, split at ASCII whitespace, has `token`, ASCII case-insensitively.
+  function hasToken(value, token) {
+    const v = asciiLower(value);
+    let from = 0;
+    for (let i = 0; i <= v.length; i++) {
+      if (i === v.length || isSpace(apply(charCodeAt, v, [i]))) {
+        if (i - from === token.length && apply(slice, v, [from, i]) === token) return true;
+        from = i + 1;
+      }
+    }
+    return false;
+  }
+  function isSpaces(v) {
+    for (let i = 0; i < v.length; i++) if (!isSpace(apply(charCodeAt, v, [i]))) return false;
+    return true;
+  }
+  H.HTMLLinkElement_sheet = (e) => {
+    if (!connected(e) || !linkLoads(e)) return null;
+    const state = D.call(OP_linkSheetState, e.g, e.h);
+    if (state === 0 || ((state & 2) === 0 && !lateSheets)) return null;
+    if (e.sheet === undefined) {
+      const s = sheetRecord(e);
+      s.link = true;
+      s.crossOrigin = (state & 4) !== 0;
+      s.href = apply(linkHref, e.w, []);
+      s.rules = undefined;
+      e.sheet = s;
+    }
+    return e.sheet.w;
+  };
   H.StyleSheet_type = () => 'text/css';
-  H.StyleSheet_href = () => null;
+  H.StyleSheet_href = (s) => s.href;
   H.StyleSheet_ownerNode = (s) => (current_(s) ? s.owner.w : null);
+  H.StyleSheet_media = (s) => mediaOf(s);
+  H.StyleSheet_disabled = (s) => s.disabled;
+  H.set_StyleSheet_disabled = (s, v) => { s.disabled = v; };
   H.StyleSheet_parentStyleSheet = () => null;
   H.StyleSheet_title = (s) => {
     const v = attrOf(s.owner, 'title');
     return v === null || v === '' ? null : v;
   };
   H.CSSStyleSheet_ownerRule = () => null;
-  H.CSSStyleSheet_cssRules = (s) => s.list;
-  H.CSSStyleSheet_rules = (s) => s.list;
+  H.CSSStyleSheet_cssRules = (s) => { clean(s); return s.list; };
+  H.CSSStyleSheet_rules = (s) => { clean(s); return s.list; };
   // A sheet its element has replaced still works, and is nothing to the page.
   function current_(s) {
     const e = s.owner;
+    if (s.link) return e.sheet === s && connected(e) && linkLoads(e);
     return e.sheet === s && e.sheetGeneration === generation(e) && connected(e);
   }
+  // Whether an edit goes to Rust, for the printed page: a style element's.
+  const printed = (s) => !s.link && current_(s);
   // CSSOM "insert a CSS rule", without what needs a rule's meaning: `@import`
   // comes before other rules, and a statement can't follow a style rule.
   function insertRule(s, text, index) {
+    clean(s);
+    const rules = rulesOf(s);
     const fields = n.cssRule(text);
-    if (index > s.rules.n) indexError('the index');
+    if (index > rules.n) indexError('the index');
     if (fields === undefined) throwDom('SyntaxError', 'the rule can\'t be parsed');
     eachRule(fields, (kind, prelude, rule) => {
       if (kind === 3) {
         for (let i = 0; i < index; i++) {
-          if (s.rules[i].kind !== 3) hierarchy('an @import comes before other rules');
+          if (rules[i].kind !== 3) hierarchy('an @import comes before other rules');
         }
       } else {
         if (kind === 10) {
-          for (let i = 0; i < s.rules.n; i++) {
-            if (s.rules[i].kind !== 3 && s.rules[i].kind !== 10) {
+          for (let i = 0; i < rules.n; i++) {
+            if (rules[i].kind !== 3 && rules[i].kind !== 10) {
               throwDom('InvalidStateError', 'a sheet with rules takes no @namespace');
             }
           }
         }
-        for (let i = index; i < s.rules.n; i++) {
-          if (s.rules[i].kind === 3) hierarchy('an @import comes before other rules');
+        for (let i = index; i < rules.n; i++) {
+          if (rules[i].kind === 3) hierarchy('an @import comes before other rules');
         }
       }
-      if (current_(s)) D.call(OP_sheetInsert, s.owner.g, s.owner.h, index, rule);
-      for (let i = s.rules.n; i > index; i--) s.rules[i] = s.rules[i - 1];
-      s.rules[index] = makeRule(s, kind, prelude, rule);
-      s.rules.n++;
+      if (printed(s)) D.call(OP_sheetInsert, s.owner.g, s.owner.h, index, rule);
+      for (let i = rules.n; i > index; i--) rules[i] = rules[i - 1];
+      rules[index] = makeRule(s, kind, prelude, rule);
+      rules.n++;
     });
     return index;
   }
   function deleteRule(s, index) {
-    if (index >= s.rules.n) indexError('the index');
-    if (current_(s)) D.call(OP_sheetDelete, s.owner.g, s.owner.h, index);
-    s.rules[index].sheet = null;
-    for (let i = index + 1; i < s.rules.n; i++) s.rules[i - 1] = s.rules[i];
-    delete s.rules[--s.rules.n];
+    clean(s);
+    const rules = rulesOf(s);
+    if (index >= rules.n) indexError('the index');
+    if (printed(s)) D.call(OP_sheetDelete, s.owner.g, s.owner.h, index);
+    rules[index].sheet = null;
+    for (let i = index + 1; i < rules.n; i++) rules[i - 1] = rules[i];
+    delete rules[--rules.n];
   }
   H.CSSStyleSheet_insertRule = insertRule;
   H.CSSStyleSheet_deleteRule = deleteRule;
   H.CSSStyleSheet_removeRule = deleteRule;
   H.CSSStyleSheet_addRule = (s, selector, style, index) => {
-    const at = index === undefined ? s.rules.n : index;
+    clean(s);
+    const at = index === undefined ? rulesOf(s).n : index;
     insertRule(s, `${selector} { ${style} }`, at);
     return -1;
   };
@@ -186,7 +278,7 @@
       if (kind !== 1) return;
       let at = 0;
       while (s.rules[at] !== r) at++;
-      if (current_(s)) {
+      if (printed(s)) {
         D.call(OP_sheetDelete, s.owner.g, s.owner.h, at);
         D.call(OP_sheetInsert, s.owner.g, s.owner.h, at, rule);
       }
@@ -196,16 +288,23 @@
   H.Document_styleSheets = (d) => {
     if (d.styleSheets === undefined) {
       const l = make(I_StyleSheetList);
-      const elements = apply(styleByTag, d.w, ['style']);
+      // CSSOM §6.2: the sheets of the document's HTML `style` and `link`
+      // elements, in tree order.
+      const elements = htmlList(d, SHEET_OWNERS);
+      let known, knownAt = -1, knownLate = false;
       const sheets = () => {
+        const at_ = D.call(OP_sheetsVersion, d.g, d.h);
+        if (at_ === knownAt && knownLate === lateSheets) return known;
         const out = list();
         const m = size(elements);
         for (let i = 0; i < m; i++) {
           const e = stateOf(at(elements, i));
-          if (e.m[I_HTMLStyleElement] !== true) continue;
-          const sheet = H.HTMLStyleElement_sheet(e);
+          let sheet = null;
+          if (e.m[I_HTMLStyleElement] === true) sheet = H.HTMLStyleElement_sheet(e);
+          else if (e.m[I_HTMLLinkElement] === true) sheet = H.HTMLLinkElement_sheet(e);
           if (sheet !== null) add(out, sheet);
         }
+        known = out; knownAt = at_; knownLate = lateSheets;
         return out;
       };
       l.count = () => sheets().n;
@@ -214,3 +313,93 @@
     }
     return d.styleSheets;
   };
+
+  // ------ MediaList (CSSOM §4.1) ------
+  //
+  // A sheet's media, from its element's `media` when the sheet was made,
+  // serialized as matchMedia's (media.rs): a list of queries, each kept as its
+  // serialization. A change here is the sheet's, not the attribute's
+  // (Chromium 153: `media-set`).
+  const MAX_MEDIA = 65536;
+  const trimString = String.prototype.trim;
+  function serializeMedia(text) {
+    if (text === null || text === '') return '';
+    if (text.length > MAX_MEDIA) return 'not all';
+    return apply(slice, n.matchMedia(text, 0, 0, 1), [2]);
+  }
+  // The queries of a serialized list, split at its commas outside brackets.
+  function queries(text) {
+    const out = list();
+    if (text === '') return out;
+    let depth = 0, from = 0;
+    for (let i = 0; i <= text.length; i++) {
+      const c = i < text.length ? apply(charCodeAt, text, [i]) : 44;
+      if (c === 40 || c === 91 || c === 123) depth++;
+      else if ((c === 41 || c === 93 || c === 125) && depth > 0) depth--;
+      else if (c === 44 && depth === 0) {
+        add(out, apply(trimString, apply(slice, text, [from, i]), []));
+        from = i + 1;
+      }
+    }
+    return out;
+  }
+  function mediaOf(s) {
+    if (s.mediaList === undefined) {
+      const m = make(I_MediaList);
+      m.queries = queries(s.mediaText);
+      m.count = () => m.queries.n;
+      m.item = (i) => m.queries[i];
+      s.mediaList = indexed(m);
+    }
+    return s.mediaList.w;
+  }
+  function joinQueries(q) {
+    let out = '';
+    for (let i = 0; i < q.n; i++) out += (i > 0 ? ', ' : '') + q[i];
+    return out;
+  }
+  H.MediaList_mediaText = (m) => joinQueries(m.queries);
+  H.set_MediaList_mediaText = (m, v) => { m.queries = queries(serializeMedia(v)); };
+  H.MediaList_length = (m) => m.queries.n;
+  // CSSOM §4.1: one query, appended unless it is there already.
+  H.MediaList_appendMedium = (m, medium) => {
+    const q = queries(serializeMedia(medium));
+    if (q.n !== 1) return;
+    for (let i = 0; i < m.queries.n; i++) if (m.queries[i] === q[0]) return;
+    add(m.queries, q[0]);
+  };
+  H.MediaList_deleteMedium = (m, medium) => {
+    const q = queries(serializeMedia(medium));
+    if (q.n !== 1) return;
+    const kept = list();
+    for (let i = 0; i < m.queries.n; i++) if (m.queries[i] !== q[0]) add(kept, m.queries[i]);
+    if (kept.n === m.queries.n) throwDom('NotFoundError', 'the medium isn\'t in the list');
+    m.queries = kept;
+  };
+
+  // CSSOM §6.1 "add a CSS style sheet", for the disabled flag a sheet starts
+  // with: one with a title is disabled unless its title names the preferred
+  // style sheet set, the title of the first sheet in tree order with a title
+  // that isn't an alternate's. (Chromium 153 says false for an alternate
+  // sheet and a second set: `later-alternate`, `later-two-titles`. The spec
+  // wins for DOM behaviour; logged in COMPAT.)
+  function startsDisabled(e) {
+    const title = attrOf(e, 'title');
+    if (title === null || title === '') return false;
+    return preferredSet(e) !== title;
+  }
+  function alternate(e) {
+    if (e.m[I_HTMLLinkElement] !== true) return false;
+    const rel = attrOf(e, 'rel');
+    return rel !== null && hasToken(rel, 'alternate');
+  }
+  function preferredSet(e) {
+    const owners = htmlList(documentOf(e), SHEET_OWNERS);
+    const m = size(owners);
+    for (let i = 0; i < m; i++) {
+      const o = stateOf(at(owners, i));
+      const title = attrOf(o, 'title');
+      if (title !== null && title !== '' && !alternate(o)) return title;
+    }
+    return '';
+  }
