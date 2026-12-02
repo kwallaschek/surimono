@@ -48,6 +48,24 @@ pub fn cost_limits() -> Limits {
     Limits::default().with_time(Duration::from_secs(600))
 }
 
+/// Runs the process's first script, and the bindings' first install, in a
+/// runtime whose time limit no machine reaches; once per process. A test
+/// that installs the bindings in a call of its own under a short limit,
+/// unwrapped, calls this first: the first install in a process pages in the
+/// engine's code and pays its one-time setup, 83 ms of a debug build alone
+/// and 250 ms with the test binary out of the page cache and four busy loops
+/// on two cores, against 5 ms and 50 ms for any later one (P2-DOM-27).
+pub fn warm_up() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let mut rt =
+            surimono_dom::DomRuntime::new(limits().with_time(scaled(Duration::from_secs(120))))
+                .unwrap();
+        rt.load(surimono_dom::Document::parse("<!doctype html><p>warm</p>").unwrap());
+        let _: () = rt.eval("0").unwrap();
+    });
+}
+
 /// How much longer `f(big)` takes than `f(small)`, each the fastest of five
 /// runs in this process, the two sizes taking turns so that a change in the
 /// machine's load reaches both. `f` times only the work it is about; a ratio

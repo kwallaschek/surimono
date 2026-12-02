@@ -16,6 +16,8 @@ const LIMIT: Duration = Duration::from_millis(300);
 /// Runs `script` on `page` under [`LIMIT`], and checks how it ended.
 /// `Some(result)` if it finished.
 fn bounded(page: &str, script: &str) -> Option<String> {
+    // The bindings' install below is a call under the limit, unwrapped.
+    common::warm_up();
     let limit = scaled(LIMIT);
     let mut rt = DomRuntime::new(limits().with_time(limit)).unwrap();
     let doc = Document::parse_with_limits(

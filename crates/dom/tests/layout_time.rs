@@ -79,9 +79,20 @@ fn slow_page(words: usize) -> String {
 const SLOW_WORDS: usize = 60_000;
 
 /// The time limit the slow page's calls run with, before scaling: short of
-/// the slow page's layout by four times, and long enough for the glue and an
-/// ordinary page with two of these test binaries on two cores at once.
+/// the slow page's layout by four times. Only calls expected to end with the
+/// time limit run under it; a page expected to lay out runs in a
+/// [`relaxed`] runtime (P2-DOM-27).
 const LIMIT_MS: u64 = 150;
+
+/// A runtime for the pages that must lay out: a time limit no slow or busy
+/// machine reaches. The first Raikiri layout in a process also pages in the
+/// engine's code and makes its one-time state, inside the call's limit:
+/// 2.6 ms warm on the fleet's machine, 15 ms with the test binary out of the
+/// page cache, 50 ms with that and four busy loops on its two cores, and past
+/// 150 ms once on GitHub's `linux` runner (main at 9b6e268e, 2 Dec).
+fn relaxed() -> DomRuntime {
+    runtime(common::scaled(Duration::from_secs(120)))
+}
 
 /// Renders of the slow page in a row in the second test.
 const HOSTILE_RENDERS: usize = 12;
@@ -96,8 +107,15 @@ const QUERY: &str = "const r = document.getElementById('e').getBoundingClientRec
 fn measure(rt: &mut DomRuntime, html: &str) -> (Result<String, DomError>, Duration) {
     rt.reset().unwrap();
     rt.load(Document::parse(html).unwrap());
-    // The glue's install, before the clock starts.
-    let _: String = rt.eval("document.body.id").unwrap();
+    // The glue's install, before the clock starts. Under a limited
+    // runtime it is a call of its own under that limit: 5 ms warm, up to
+    // 50 ms with four busy loops on two cores, so each test first lays a
+    // page out in a [`relaxed`] runtime, which pays the process's first
+    // glue (83 ms alone, 250 ms under load with the binary out of the page
+    // cache) where no limit is near.
+    let _: String = rt
+        .eval("document.body.id")
+        .unwrap_or_else(|e| panic!("the glue's install: {e:?}"));
     let start = Instant::now();
     let got = rt.eval(QUERY);
     (got, start.elapsed())
@@ -167,8 +185,8 @@ fn a_layout_past_the_time_limit_ends_the_call_at_the_limit() {
         // How long the slow page takes with time to spare: the layout must
         // outlast the limit below many times over for the test to mean
         // anything.
-        let mut rt = runtime(common::scaled(Duration::from_secs(120)));
-        let (got, full) = measure(&mut rt, &slow_page(SLOW_WORDS));
+        let mut relaxed = relaxed();
+        let (got, full) = measure(&mut relaxed, &slow_page(SLOW_WORDS));
         // 12 px margins about 60,000 lines of 17 px.
         assert_eq!(
             got.as_deref(),
@@ -195,10 +213,20 @@ fn a_layout_past_the_time_limit_ends_the_call_at_the_limit() {
             "limit {limit:?}: the call ended after {took:?}; the layout it gave up on ({full:?} alone) ended {waited:?} later"
         );
 
-        // The same runtime lays the next page out.
-        let (got, _) = measure(&mut rt, &ordinary_page());
+        // The same runtime runs the next page, and the engine lays it out
+        // (in a runtime whose limit no machine reaches: P2-DOM-27).
+        assert_eq!(page_runs(&mut rt), Ok("e".to_owned()));
+        let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
     });
+}
+
+/// Whether `rt` runs an ordinary page's script after a call that ended at its
+/// limit: no layout, so nothing near the limit.
+fn page_runs(rt: &mut DomRuntime) -> Result<String, DomError> {
+    rt.reset()?;
+    rt.load(Document::parse(&ordinary_page()).unwrap());
+    rt.eval("document.getElementById('e').id")
 }
 
 /// A page that does this again and again holds at most `MAX_LAYOUT_THREADS`
@@ -212,16 +240,20 @@ fn hostile_pages_again_and_again_hold_a_bounded_number_of_layouts() {
     on_big_stack(|| {
         let limit = common::scaled(Duration::from_millis(LIMIT_MS));
         let mut rt = runtime(limit);
+        // The ordinary pages lay out in a runtime of their own, whose limit
+        // no machine reaches (P2-DOM-27); it lives through the test, so the
+        // heap holds it before and after.
+        let mut relaxed = relaxed();
         let slow = slow_page(SLOW_WORDS);
-        // Warm-up: the runtime, the glue, the fonts, one layout, and one call
-        // that ends at its limit (after which the sandbox makes its runtime
-        // anew, once).
-        let (got, _) = measure(&mut rt, &ordinary_page());
+        // Warm-up: the runtimes, the glue, the fonts, the process's first
+        // layout, and one call that ends at its limit (after which the
+        // sandbox makes its runtime anew, once).
+        let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
         let (got, _) = measure(&mut rt, &slow);
         assert!(is_time_limit(&got), "{got:?}");
         drained(Duration::from_secs(120));
-        let (got, _) = measure(&mut rt, &ordinary_page());
+        let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
         let (threads_before, live_before) = (threads(), live_bytes());
         let mut most = 0;
@@ -245,7 +277,7 @@ fn hostile_pages_again_and_again_hold_a_bounded_number_of_layouts() {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(threads(), threads_before);
-        let (got, _) = measure(&mut rt, &ordinary_page());
+        let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
         let grew = live_bytes() - live_before;
         eprintln!(
@@ -266,6 +298,10 @@ fn several_runtimes_at_once_share_the_bounded_layout_threads() {
     let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     const CALLERS: usize = 6;
     let limit = common::scaled(Duration::from_millis(300));
+    // The process's first glue and layout outside the callers' limit: each
+    // caller installs the glue under it, unwrapped (P2-DOM-27).
+    let warm = on_big_stack(|| measure(&mut relaxed(), &ordinary_page()).0);
+    assert_eq!(warm.as_deref(), Ok("0,0,5,5"));
     let start = Arc::new(Barrier::new(CALLERS));
     let stop = Arc::new(AtomicBool::new(false));
     let most = Arc::new(AtomicUsize::new(0));
@@ -321,6 +357,11 @@ fn an_ordinary_page_ends_with_the_time_limit_while_the_slots_are_held() {
     on_big_stack(|| {
         let limit = common::scaled(Duration::from_millis(LIMIT_MS));
         let mut rt = runtime(limit);
+        // The process's first glue and layout, where no limit is near
+        // (P2-DOM-27).
+        let mut relaxed = relaxed();
+        let (got, _) = measure(&mut relaxed, &ordinary_page());
+        assert_eq!(got.as_deref(), Ok("0,0,5,5"));
         // Twice the slow page, so that the first layout given up on still
         // runs when the last slot is taken.
         let slow = slow_page(2 * SLOW_WORDS);
@@ -333,7 +374,6 @@ fn an_ordinary_page_ends_with_the_time_limit_while_the_slots_are_held() {
         assert!(is_time_limit(&got), "{got:?}");
         assert!(took < limit + margin(), "{took:?}");
         drained(Duration::from_secs(240));
-        let mut relaxed = runtime(common::scaled(Duration::from_secs(10)));
         let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
     });
