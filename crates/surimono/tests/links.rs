@@ -460,3 +460,40 @@ fn mainstream_css_is_written_in() {
         assert_eq!(out.report.failed_count, 0, "{}", path.display());
     }
 }
+
+/// Review of #221, B2 (second round): pages main renders whose `<link>`s
+/// carry many names render here too, with the links kept or written in as
+/// the capped guard decides and a reason in the report when kept. At
+/// 23816871 the first failed with a time-limit error (the guard's sets took
+/// the page's time). The guard's cost is held in steps by the unit test
+/// `the_names_on_links_cost_steps_bounded_by_the_cap`; here the limit is
+/// generous for a debug build, times `time_scale()`.
+#[test]
+fn links_with_many_names_render() {
+    let classes = |n: usize| -> String { (0..n).map(|i| format!("c{i} ")).collect() };
+    let loader = || ResourceLoader::from_map([("a.css", b".x{color:red}".to_vec())]);
+    let r = Renderer::new(options().resource_loader(loader()).limits(Limits {
+        time: Duration::from_secs(60) * time_scale(),
+        ..Limits::default()
+    }))
+    .unwrap_or_else(|e| panic!("{e}"));
+    let one = format!(
+        "<!doctype html><title>t</title><link rel=stylesheet href=a.css class=\"{}\"><p class=x>x",
+        classes(1_000_000)
+    );
+    let out = r.render_page(&one).unwrap_or_else(|e| panic!("{e}"));
+    // `.x` names a class: past the cap every class may be on the link, and
+    // nothing in `.x{color:red}` can tell a link from a style.
+    assert!(
+        out.html
+            .contains("<style rel=\"stylesheet\" href=\"a.css\"")
+    );
+    assert_eq!(out.report.failed_count, 0, "{:?}", out.report.failed);
+    let kept = format!(
+        "<!doctype html><title>t</title><style>.c5:empty{{}}</style><link rel=stylesheet href=a.css class=\"{}\"><p class=x>x",
+        classes(1_000_000)
+    );
+    let out = r.render_page(&kept).unwrap_or_else(|e| panic!("{e}"));
+    assert!(out.html.contains("<link rel=\"stylesheet\" href=\"a.css\""));
+    assert!(left(&out, "a.css"), "{:?}", out.report.failed);
+}
