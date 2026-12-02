@@ -1,6 +1,6 @@
 {
   "test": {
-    "result": "abandoned",
+    "result": "success",
     "outputs": {}
   },
   "ruby": {
@@ -12,7 +12,7 @@
     "outputs": {}
   },
   "linux-extra": {
-    "result": "success",
+    "result": "failure",
     "outputs": {}
   }
 }
