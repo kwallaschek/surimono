@@ -1,0 +1,1 @@
+{"workflow":"full","job":"native-gems","matrix":"x86_64-darwin","status":"success","reported":"success","needs_result":"success","reported_job":"native-gems","sha":"35b02af45ad5f7f64acaa4877c22b06388eb1dd3","ref":"main","event":"push","run_id":"46989910876","attempt":"1","finished_at":"2026-12-02T23:37:50Z"}
