@@ -251,9 +251,22 @@ page's resolver, the one external scripts use, and no resolver means no frame.
 - `document.hidden` and `visibilityState` (HTML "Page visibility") say `false` and
   `"visible"` for the page and for a frame's document while the frame is fully
   active, as in Chromium 153's headless print; any other document is `"hidden"`:
-  one with no browsing context keeps the initial state, and a removed frame's was
-  made hidden by unloading. Nothing changes it during a render, so
-  `visibilitychange` never fires and `onvisibilitychange` isn't bound.
+  one with no browsing context keeps the initial state, and a removed frame's
+  has no browsing context any more (#219). The page's document never changes
+  state during a render.
+- No `visibilitychange` fires at a frame's document (P2-DOM-25);
+  `onvisibilitychange` is bound on `Document` (not on `Window`, as in Chromium) and
+  never called. On removal that is HTML: "destroy a child navigable" (step 5,
+  "destroy a document and its descendants", then "destroy a document") never
+  unloads, so no `pagehide`, no visibility update, no `unload`. **Conflict, spec
+  kept:** Chromium 153 fires `pagehide`, `visibilitychange` and `unload` at a frame
+  whose iframe is removed, by every path. **Known gap:** a load that replaces a
+  frame's finished document unloads it ("unload a document" step 10 makes it hidden
+  and fires `visibilitychange`, bubbling), and Chromium 153 fires it there too
+  (`outer:hidden inner:hidden load2` for a `srcdoc` reload); surimono doesn't yet.
+  Doing it properly needs it fired from a task after the frames' loop, the unload
+  counter that makes a navigation from the listener be ignored, and a counted walk
+  (#222's review).
 - `__surimonoFrameLoads` is a global, non-enumerable and fixed, because Rust has no
   other way into the glue between settles that survives a sandbox rebuild. A script
   calling it fires only what was due.
@@ -1189,13 +1202,13 @@ The checkpoint comes before inner invoke reports the listener's exception and wi
 `window.event` still set, as WebIDL's order gives; an `error` event reported from such
 a listener has one after each of its listeners too. Chrome reports first (`L1, E1, E2,
 m, em, L2`, the spec gives `L1, m, E1, em, E2, L2`). The spec wins for DOM behaviour;
-the conflict is in `docs/DECISIONS.md`. A timer or an idle callback that throws
-follows the same order (`T, m, E1, em, E2`), where Chromium 153 reports first for
-both (measured again for P2-DOM-24: `error` before the callback's microtasks for a
-timer, an idle callback and an animation frame callback); a string handler is a
-classic script, reported before its cleanup (`T, E1, E2, m, em`), as in Chrome.
-`requestAnimationFrame` and `queueMicrotask` callbacks don't yet: they report
-first, as Chromium does.
+the conflict is in `docs/DECISIONS.md`. A timer, an idle callback or an animation
+frame callback that throws follows the same order (`T, m, E1, em, E2`; the animation
+frame since P2-DOM-25), where Chromium 153 reports first for all three (measured
+again for P2-DOM-24: `error` before the callback's microtasks); a string handler is a
+classic script, reported before its cleanup (`T, E1, E2, m, em`), as in Chrome. A
+`queueMicrotask` callback runs inside the checkpoint already, so its exception is
+reported where it is thrown and the checkpoint goes on.
 
 **Gaps** (each for docs/COMPAT.md): a
 handler's scope has no form owner; MathML elements have no `on*` attributes (no
