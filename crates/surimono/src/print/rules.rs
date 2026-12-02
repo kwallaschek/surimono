@@ -291,9 +291,7 @@ pub(super) enum Origin {
 #[derive(Debug)]
 pub(super) struct Rule {
     pub(super) origin: Origin,
-    /// Which of [`Rules::texts`] it is in.
-    pub(super) text: usize,
-    /// Its selector's place in that text. Empty for an attribute.
+    /// Its selector's place in [`Rules::arena`]. Empty for an attribute.
     pub(super) prelude: Range<usize>,
     /// Directly in a sheet: in no at-rule and no other rule.
     pub(super) plain: bool,
@@ -350,12 +348,34 @@ pub(super) struct Flags {
     pub(super) transition: bool,
 }
 
-/// Every rule of a page.
+/// Whether a declaration named `name` is one the printer-safe pass reads
+/// rule by rule ([`super::safe`]'s `sheet` and the border copies): `display`,
+/// `all`, `content`, `white-space` and the border properties. A rule that
+/// declares none of them is never looked at again once read: what it says
+/// about the page as a whole is in [`Rules::flags`] and
+/// [`Rules::unmeasured`], so it isn't kept (Q-PKG-13: a page's rules held
+/// about 13 bytes per byte of CSS, all kept).
+fn read_later(name: &str) -> bool {
+    matches!(name, "display" | "all" | "content" | "white-space")
+        || (!name.starts_with("--") && name.contains("border"))
+}
+
+/// Every rule of a page that declares a property [`read_later`] names, with
+/// only those declarations: the rest are read once, into [`Rules::flags`]
+/// and [`Rules::unmeasured`], and dropped.
 #[derive(Debug, Default)]
 pub(super) struct Rules {
-    pub(super) texts: Vec<String>,
+    /// The selectors and declaration values of [`Rules::rules`], each copied
+    /// once from the CSS they were read in.
+    arena: String,
     pub(super) rules: Vec<Rule>,
     pub(super) flags: Flags,
+    /// A declaration whose property isn't custom and isn't on
+    /// [`super::safe::NEWLINE_PROPERTIES`], in any rule.
+    pub(super) unmeasured: bool,
+    /// Keep every rule and declaration, as read: for the reader's own tests.
+    #[cfg(test)]
+    every: bool,
     /// The CSS nests deeper than a printer may be given, so it wasn't read to
     /// the end: nothing can be said about it.
     pub(super) unread: bool,
@@ -366,13 +386,17 @@ pub(super) struct Rules {
 }
 
 impl Rules {
+    /// Every rule and declaration kept, as read.
+    #[cfg(test)]
+    pub(super) fn every() -> Self {
+        Self {
+            every: true,
+            ..Self::default()
+        }
+    }
+
     /// Reads the text of the `<style>` at `node`.
-    pub(super) fn read_sheet(
-        &mut self,
-        node: usize,
-        css: String,
-        gate: &Gate<'_>,
-    ) -> Result<(), Error> {
+    pub(super) fn read_sheet(&mut self, node: usize, css: &str, gate: &Gate<'_>) -> Result<(), Error> {
         self.read(Origin::Sheet(node), css, gate)
     }
 
@@ -380,15 +404,18 @@ impl Rules {
     pub(super) fn read_attribute(
         &mut self,
         node: usize,
-        css: String,
+        css: &str,
         gate: &Gate<'_>,
     ) -> Result<(), Error> {
         self.read(Origin::Attribute(node), css, gate)
     }
 
-    fn read(&mut self, origin: Origin, css: String, gate: &Gate<'_>) -> Result<(), Error> {
-        let text = self.texts.len();
-        let mut found = Found::default();
+    fn read(&mut self, origin: Origin, css: &str, gate: &Gate<'_>) -> Result<(), Error> {
+        let mut found = Found {
+            #[cfg(test)]
+            every: self.every,
+            ..Found::default()
+        };
         let mut copies = self
             .copies
             .unwrap_or(COPIES_BASE)
@@ -397,15 +424,16 @@ impl Rules {
             let mut walk = Walk {
                 found: &mut found,
                 flags: &mut self.flags,
+                unmeasured: &mut self.unmeasured,
                 tokens: &mut self.tokens,
                 unread: &mut self.unread,
                 gate,
                 halted: None,
-                css: &css,
+                css,
                 copies: &mut copies,
                 attribute: matches!(origin, Origin::Attribute(_)),
             };
-            let mut input = ParserInput::new(&css);
+            let mut input = ParserInput::new(css);
             let mut parser = Parser::new(&mut input);
             let top = match origin {
                 Origin::Sheet(_) => Context::default(),
@@ -415,34 +443,73 @@ impl Rules {
                 },
             };
             walk.block(&mut parser, top, 0);
+            // What a stop left open, innermost first.
+            walk.found.close(0);
             walk.halted
         };
         self.copies = Some(copies);
         if let Some(e) = halted {
             return Err(e);
         }
-        self.rules.extend(found.rules.into_iter().map(|r| Rule {
-            origin,
-            text,
-            prelude: r.prelude,
-            plain: r.plain,
-            subjects: r.subjects,
-            decls: r.decls,
-            keyframe: r.keyframe,
-            starting: r.starting,
-        }));
-        self.texts.push(css);
+        // Closed innermost first; kept in the order they opened, as read.
+        let mut kept = found.kept;
+        kept.sort_by_key(|(order, _)| *order);
+        self.rules.reserve_exact(kept.len());
+        for (_, r) in kept {
+            let prelude = self.copy(&css[r.prelude]);
+            let decls = r
+                .decls
+                .into_iter()
+                .map(|d| Decl {
+                    value: self.copy(&css[d.value]),
+                    ..d
+                })
+                .collect();
+            self.rules.push(Rule {
+                origin,
+                prelude,
+                plain: r.plain,
+                subjects: r.subjects,
+                decls,
+                keyframe: r.keyframe,
+                starting: r.starting,
+            });
+        }
         Ok(())
     }
 
+    /// Copies `text` into [`Rules::arena`], and says where it is.
+    fn copy(&mut self, text: &str) -> Range<usize> {
+        let start = self.arena.len();
+        self.arena.push_str(text);
+        start..self.arena.len()
+    }
+
     /// The text of `decl`'s value, a declaration of `rule`.
-    pub(super) fn value(&self, rule: &Rule, decl: &Decl) -> &str {
-        &self.texts[rule.text][decl.value.clone()]
+    pub(super) fn value(&self, _rule: &Rule, decl: &Decl) -> &str {
+        &self.arena[decl.value.clone()]
     }
 
     /// The text of `rule`'s selector.
     pub(super) fn selector(&self, rule: &Rule) -> &str {
-        &self.texts[rule.text][rule.prelude.clone()]
+        &self.arena[rule.prelude.clone()]
+    }
+
+    /// Bytes held: the rules, their subjects (the names' heap included) and
+    /// declarations, and the arena.
+    pub(super) fn held(&self) -> usize {
+        let rule = |r: &Rule| {
+            r.subjects.capacity() * std::mem::size_of::<Subject>()
+                + r.subjects
+                    .iter()
+                    .map(|s| s.bytes() - std::mem::size_of::<Subject>())
+                    .sum::<usize>()
+                + r.decls.capacity() * std::mem::size_of::<Decl>()
+                + r.decls.iter().map(|d| d.name.capacity()).sum::<usize>()
+        };
+        self.rules.capacity() * std::mem::size_of::<Rule>()
+            + self.rules.iter().map(rule).sum::<usize>()
+            + self.arena.capacity()
     }
 
     /// How many tokens were read: what reading cost.
@@ -475,6 +542,8 @@ impl Rules {
 
 /// A rule while its text is read.
 struct Open {
+    /// How many rules of the text opened before it.
+    order: usize,
     prelude: Range<usize>,
     plain: bool,
     subjects: Vec<Subject>,
@@ -485,15 +554,23 @@ struct Open {
     starting: bool,
 }
 
+/// The rules of one text while it is read: those open, innermost last (a
+/// rule's index is its place here, and stays so while it is open), and
+/// those closed that are kept, each with the order it opened in.
 #[derive(Default)]
 struct Found {
     rules: Vec<Open>,
+    kept: Vec<(usize, Open)>,
+    opened: usize,
+    #[cfg(test)]
+    every: bool,
 }
 
 impl Found {
     fn open(&mut self, prelude: Range<usize>, subjects: Vec<Subject>, plain: bool) -> usize {
         let bytes = subjects.iter().map(Subject::bytes).sum();
         self.rules.push(Open {
+            order: self.opened,
             prelude,
             plain,
             bytes,
@@ -502,7 +579,29 @@ impl Found {
             keyframe: false,
             starting: false,
         });
+        self.opened += 1;
         self.rules.len() - 1
+    }
+
+    /// Closes the rule at `index` and every rule still open inside it: each
+    /// is kept if it declares what [`read_later`] names, with only those
+    /// declarations.
+    fn close(&mut self, index: usize) {
+        while self.rules.len() > index {
+            let Some(mut rule) = self.rules.pop() else {
+                return;
+            };
+            #[cfg(test)]
+            if self.every {
+                self.kept.push((rule.order, rule));
+                continue;
+            }
+            rule.decls.retain(|d| read_later(&d.name));
+            if !rule.decls.is_empty() {
+                rule.decls.shrink_to_fit();
+                self.kept.push((rule.order, rule));
+            }
+        }
     }
 }
 
@@ -547,6 +646,7 @@ impl Item {
 struct Walk<'w, 'g> {
     found: &'w mut Found,
     flags: &'w mut Flags,
+    unmeasured: &'w mut bool,
     tokens: &'w mut usize,
     unread: &'w mut bool,
     gate: &'w Gate<'g>,
@@ -696,6 +796,12 @@ impl Walk<'_, '_> {
                         }
                     };
                     self.nested(p, depth, |w, p| w.block(p, inner, depth + 1));
+                    // The rule its block belongs to is read.
+                    if let Some(owner) = inner.owner
+                        && inner.owner != context.owner
+                    {
+                        self.found.close(owner);
+                    }
                     item = Item::default();
                     continue;
                 }
@@ -738,6 +844,10 @@ impl Walk<'_, '_> {
         };
         self.flags.animation |= name.contains("animation");
         self.flags.transition |= name.contains("transition");
+        *self.unmeasured |= !name.starts_with("--")
+            && super::safe::NEWLINE_PROPERTIES
+                .binary_search(&name.as_str())
+                .is_err();
         self.found.rules[owner].decls.push(Decl {
             name: name.clone(),
             value: start..end.max(start),
@@ -977,9 +1087,9 @@ mod tests {
     fn read(css: &str) -> Rules {
         let stop = AtomicBool::new(false);
         let gate = Gate::new(&stop, Duration::from_secs(60));
-        let mut rules = Rules::default();
+        let mut rules = Rules::every();
         rules
-            .read_sheet(1, css.to_owned(), &gate)
+            .read_sheet(1, css, &gate)
             .unwrap_or_else(|e| panic!("{e}"));
         rules
     }
@@ -1180,20 +1290,7 @@ mod tests {
     /// What `rules` holds, in bytes: each rule with its subjects (their
     /// names' heap included) and declarations, and the texts.
     fn held(rules: &Rules) -> usize {
-        let rule = |r: &Rule| {
-            std::mem::size_of::<Rule>()
-                + r.subjects.capacity() * std::mem::size_of::<Subject>()
-                + r.subjects
-                    .iter()
-                    .map(|s| s.bytes() - std::mem::size_of::<Subject>())
-                    .sum::<usize>()
-                + r.decls.capacity() * std::mem::size_of::<Decl>()
-                + r.decls.iter().map(|d| d.name.capacity()).sum::<usize>()
-        };
-        rules.rules.capacity() * std::mem::size_of::<Rule>()
-            + rules.rules.iter().map(rule).sum::<usize>()
-            - rules.rules.len() * std::mem::size_of::<Rule>()
-            + rules.texts.iter().map(String::capacity).sum::<usize>()
+        rules.held()
     }
 
     /// Most bytes the reader may hold per byte of CSS in the hostile shapes,
@@ -1283,15 +1380,15 @@ mod tests {
         for (sheets, attributes) in [(1_500, 0), (0, 1_500), (3_000, 0), (750, 750)] {
             let stop = AtomicBool::new(false);
             let gate = Gate::new(&stop, Duration::from_secs(600));
-            let mut rules = Rules::default();
+            let mut rules = Rules::every();
             for node in 0..sheets {
                 rules
-                    .read_sheet(node, small.clone(), &gate)
+                    .read_sheet(node, &small, &gate)
                     .unwrap_or_else(|e| panic!("{e}"));
             }
             for node in 0..attributes {
                 rules
-                    .read_attribute(node, small.clone(), &gate)
+                    .read_attribute(node, &small, &gate)
                     .unwrap_or_else(|e| panic!("{e}"));
             }
             let total = small.len() * (sheets + attributes);
@@ -1630,12 +1727,12 @@ mod tests {
         attribute
             .read_sheet(
                 1,
-                "@keyframes k { to { display: block } }".to_owned(),
+                "@keyframes k { to { display: block } }",
                 &gate,
             )
             .unwrap_or_else(|e| panic!("{e}"));
         attribute
-            .read_attribute(2, "animation: k 1s".to_owned(), &gate)
+            .read_attribute(2, "animation: k 1s", &gate)
             .unwrap_or_else(|e| panic!("{e}"));
         attribute.settle();
         assert!(attribute.rules[0].subjects.iter().any(|s| s.any));
@@ -1746,13 +1843,105 @@ mod tests {
         assert!(!read("a { b: ((x)) }").unread);
     }
 
+    /// The rules kept are exactly those [`read_later`] picks from every rule
+    /// read, with the same selectors, subjects and declarations, in the same
+    /// order: over the mainstream sheets of `tests/data/libs`, the
+    /// print-media pages and a few shapes of nesting, `@scope` and
+    /// attributes.
+    #[test]
+    fn the_rules_kept_are_every_rule_read_later() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data");
+        let mut sheets: Vec<String> = Vec::new();
+        let mut stack = vec![std::path::PathBuf::from(dir)];
+        while let Some(path) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&path) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path
+                    .extension()
+                    .is_some_and(|e| e == "css" || e == "html")
+                    && let Ok(text) = std::fs::read_to_string(&path)
+                {
+                    sheets.push(text);
+                }
+            }
+        }
+        assert!(sheets.len() > 20, "{}", sheets.len());
+        sheets.extend(
+            [
+                "a { color: red; & b { display: block; border: 0 } c { margin: 0 } }",
+                "@scope (a) { display: block; b { content: 'x' } } p::after { content: '' }",
+                "@media print { pre { white-space: pre; padding: 0 } } i { --border: x }",
+                "@keyframes k { to { display: block } } q { all: unset; color: red }",
+                "x { border-left-color: red } y { BORDER-BOTTOM: 1px solid; width: 1px }",
+            ]
+            .map(str::to_owned),
+        );
+        let stop = AtomicBool::new(false);
+        let gate = Gate::new(&stop, Duration::from_secs(60));
+        let mut kept = 0;
+        for css in &sheets {
+            let (mut every, mut later) = (Rules::every(), Rules::default());
+            for rules in [&mut every, &mut later] {
+                rules.read_sheet(1, css, &gate).unwrap_or_else(|e| panic!("{e}"));
+                rules
+                    .read_attribute(2, "display: none; color: red", &gate)
+                    .unwrap_or_else(|e| panic!("{e}"));
+                rules.settle();
+            }
+            let view = |rules: &Rules, keep: bool| -> Vec<String> {
+                rules
+                    .rules
+                    .iter()
+                    .filter_map(|r| {
+                        let decls: Vec<String> = r
+                            .decls
+                            .iter()
+                            .filter(|d| !keep || read_later(&d.name))
+                            .map(|d| format!("{}:{}:{}", d.name, rules.value(r, d), d.conditional))
+                            .collect();
+                        (!decls.is_empty()).then(|| {
+                            format!(
+                                "{:?} {} {} {} {} {:?} {decls:?}",
+                                r.origin,
+                                rules.selector(r),
+                                r.plain,
+                                r.keyframe,
+                                r.starting,
+                                r.subjects
+                            )
+                        })
+                    })
+                    .collect()
+            };
+            let expected = view(&every, true);
+            assert_eq!(view(&later, false), expected);
+            kept += expected.len();
+            let unmeasured = every.rules.iter().flat_map(|r| &r.decls).any(|d| {
+                !d.name.starts_with("--")
+                    && super::super::safe::NEWLINE_PROPERTIES
+                        .binary_search(&d.name.as_str())
+                        .is_err()
+            });
+            assert_eq!(later.unmeasured, unmeasured);
+            assert_eq!(format!("{:?}", later.flags), format!("{:?}", every.flags));
+            assert_eq!(later.unread, every.unread);
+            assert!(later.held() <= every.held());
+        }
+        assert!(kept > 1_000, "{kept}");
+    }
+
     #[test]
     fn an_attribute_is_one_rule_of_its_element() {
         let stop = AtomicBool::new(false);
         let gate = Gate::new(&stop, Duration::from_secs(60));
-        let mut rules = Rules::default();
+        let mut rules = Rules::every();
         rules
-            .read_attribute(7, "color: red; DISPLAY: none".to_owned(), &gate)
+            .read_attribute(7, "color: red; DISPLAY: none", &gate)
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(rules.rules.len(), 1);
         assert_eq!(rules.rules[0].origin, Origin::Attribute(7));

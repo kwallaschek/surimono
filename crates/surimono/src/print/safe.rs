@@ -639,7 +639,7 @@ const BORDER_PROPERTIES: &[&str] = &[
 /// the values on their own lists. Not here, among others: `direction`,
 /// `unicode-bidi`, `writing-mode`, `white-space-collapse`, `text-wrap-mode`,
 /// `line-clamp`, and anything prefixed that isn't listed.
-const NEWLINE_PROPERTIES: &[&str] = &[
+pub(super) const NEWLINE_PROPERTIES: &[&str] = &[
     "-moz-osx-font-smoothing",
     "-webkit-appearance",
     "-webkit-border-radius",
@@ -1468,7 +1468,7 @@ struct Sheet {
 
 fn sheet(rules: &Rules, work: &mut Work<'_>) -> Result<Sheet, Stop> {
     let mut sheet = Sheet {
-        measured: true,
+        measured: !rules.unmeasured,
         borders: !rules.flags.revert_layer,
         ..Sheet::default()
     };
@@ -2298,7 +2298,7 @@ fn may_show_within(tree: &Tree, styles: &[usize], work: &mut Work<'_>) -> Result
     for &id in &facts.styles {
         let css = own_text(tree, id);
         work.step(1 + css.len() as u64 / 64)?;
-        rules.read_sheet(id, css, work.gate).map_err(Stop::Gate)?;
+        rules.read_sheet(id, &css, work.gate).map_err(Stop::Gate)?;
         work.step((rules.tokens() - read) as u64)?;
         read = rules.tokens();
     }
@@ -2308,7 +2308,7 @@ fn may_show_within(tree: &Tree, styles: &[usize], work: &mut Work<'_>) -> Result
         };
         for a in e.attrs.iter().filter(|a| a.name.local.as_ref() == "style") {
             rules
-                .read_attribute(id, a.value.to_string(), work.gate)
+                .read_attribute(id, &a.value, work.gate)
                 .map_err(Stop::Gate)?;
             work.step(1 + (rules.tokens() - read) as u64)?;
             read = rules.tokens();
@@ -2375,7 +2375,7 @@ fn rewrite_within(tree: &mut Tree, ascii: bool, work: &mut Work<'_>) -> Result<b
     let mut rules = Rules::default();
     let mut read = 0;
     for (id, css) in texts {
-        rules.read_sheet(id, css, work.gate).map_err(Stop::Gate)?;
+        rules.read_sheet(id, &css, work.gate).map_err(Stop::Gate)?;
         work.step((rules.tokens() - read) as u64)?;
         read = rules.tokens();
     }
@@ -2385,7 +2385,7 @@ fn rewrite_within(tree: &mut Tree, ascii: bool, work: &mut Work<'_>) -> Result<b
         };
         for a in e.attrs.iter().filter(|a| a.name.local.as_ref() == "style") {
             rules
-                .read_attribute(id, a.value.to_string(), work.gate)
+                .read_attribute(id, &a.value, work.gate)
                 .map_err(Stop::Gate)?;
             work.step(1 + (rules.tokens() - read) as u64)?;
             read = rules.tokens();
