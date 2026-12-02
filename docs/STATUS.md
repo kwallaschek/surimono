@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Wed 2 Dec 2026, 10:36)
+## Now (Wed 2 Dec 2026, 12:07)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -72,8 +72,10 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   renamed a file over the node; since #220 the CLI can't do that. The rule stays: nothing is
   copied, moved or written onto a node under `/dev`. The restart killed a packaging engineer
   and a reviewer in mid-task; both were resumed from their transcripts and lost nothing (repo,
-  worktrees, target dir and scratchpad survived). **GitHub's check runs are the gate.**
-- **Disk:** it filled twice on 1 Dec; about 3.3 GB free on 2 Dec 10:35. `scripts/fleet/prune-target.sh` under the
+  worktrees, target dir and scratchpad survived). **It restarted again at about 10:45,** with
+  two engineers' uncommitted work in their worktrees; that survived too, and agents now push
+  early. Neither restart was the fleet's doing. **GitHub's check runs are the gate.**
+- **Disk:** it filled twice on 1 Dec; about 2.7 GB free on 2 Dec 12:07 (2.5 GB at the lowest today). `scripts/fleet/prune-target.sh` under the
   lock frees the workspace crates' old copies; dependency builds made against `url` 2.5.8 were
   deleted on 1 Dec.
 - **Merged 2 Dec 04:52:** #219 P2-DOM-24, the DOM leftovers. Approved at the first review at
@@ -98,8 +100,7 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   Cause, read from the code by the engineer and confirmed by the #221 reviewer, not reproduced:
   the test's `Limits` literal reset the time limit to an unscaled 2 s, so under ASan the second
   pass ran out of time and added one legitimate `PageTimeLimit` line. The fix (a scaled limit,
-  same assertions) is commit 26e7e2da in #221; **until #221 merges, main's ASan job can fail
-  on this test again**, and that failure is the test's, not the product's.
+  same assertions) is commit 26e7e2da in #221, on main since the #221 merge.
 - **Merged 2 Dec 10:34:** #222 P2-DOM-25, first part. Approved at the delta review at 9a8074d9
   after one block. Done: a queued `load` no longer fires at an iframe that was removed (main
   fired it, Chromium doesn't; 25 load shapes agree with Chromium, no page lost a `load`);
@@ -111,21 +112,38 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   inside the frames' loading loop: a panic, or a new element inheriting the old frame's
   document and `load`) and the orchestrator took it out whole; it is a known gap on the task
   line. Three DECISIONS lines.
-- **In review:** #221 Q-PKG-12, the `<link>` holes in the print promise (branch `q-pkg-12`).
-  A link is written into the page only where a guard over every sheet finds nothing that could
-  tell a `<style>` from a `<link>`; otherwise every link stays as written and is reported.
-  Two reviews, both CHANGES. First (26e7e2da): the guard didn't read imported sheets, had a
-  quadratic step outside the deadline, and kept the links of Bootstrap, Tailwind, Pico and
-  three more where Chromium prints them alike written in. Second (23816871): those are closed
-  (0 of 134 new attack pages differ; all 18 library pages written in and alike; 234 pages 9
-  to 2 differing), but the guard's name sets fail pages main renders (a link with 1,000,000
-  classes: a time-limit error at 2.37 s and 227 MB against 0.27 s and 49 MB), and the nine
-  library sheets added as test data need licence files and `THIRD_PARTY.md` rows (the
-  orchestrator asked the engineer to write the rows in the PR). **Third round with the
-  packaging engineer since 2 Dec 10:30;** the same reviewer does the delta review.
-- **Next engineering, in this order:** Q-PKG-13 (CSS memory and the second pass's time; after
-  #221, same code), Q-PKG-14 (`<base>` before a link loads the wrong sheet), P2-DOM-26 (scripts
-  see no linked sheet), P2-PKG-16 (`viewport:`), P2-RT-13, then the older list below.
+- **Main's full run at 9b6e268e (the #222 merge, 2 Dec 11:16): every job green, ASan too, but
+  `linux`,** which failed in `crates/dom/tests/layout_time.rs`
+  `hostile_pages_again_and_again_hold_a_bounded_number_of_layouts`: an ordinary page got the
+  time limit (150 ms for every page in that test) where it should lay out. #222 doesn't touch
+  layout and its PR check was green on the same code; read as a timing fault of the test, not
+  reproduced. P2-DOM-27 takes the assumption out. **Until it lands, a red `linux` on main may
+  be this test: read the log before believing either way.**
+- **Merged 2 Dec 11:51:** #221 Q-PKG-12, the `<link>` holes in the print promise. Approved at
+  the third review at cea76ec0 after two blocks. A link is written into the page only where a
+  guard over every sheet (imports included) finds nothing that could tell a `<style>` from a
+  `<link>`; otherwise every link stays as written and the report says why. Measured in
+  Chromium 153 by the reviewer: the 234 pages 9 to 2 differing (both outside link inlining:
+  P2-DOM-26 and the `text/plain` loader contract), 0 of 198 new attack pages differ where
+  main differs on 41 of the first 134, all 18 library pages (Bootstrap, Tailwind, Pico, Bulma,
+  KaTeX and more) written in and alike, the six real-world pages alike; no page main renders
+  fails. The blocks: imported sheets the guard didn't read, a quadratic step outside the
+  deadline, Bootstrap's and Tailwind's links kept out of caution; then the guard's name sets
+  failing a 1,000,000-class page, and licence files for the nine library sheets now in the
+  tests. Costs accepted (third DECISIONS line, Kay can overturn): a link's attributes are
+  kept, so huge ones cost their size in the output; one unreadable link or import keeps every
+  link; more than about 8 MiB of page CSS keeps the links. Five DECISIONS lines.
+- **Merged 2 Dec 12:07:** #223 P2-RT-13. Approved at the first review at 491edaa1; merged
+  after main with #221 was merged into the branch and `linux` and `publish` were green at that
+  head (eb3ea618). `timers_left` no longer counts the loop's own rejection tasks (no caller
+  can see the change); `surimono_core::page_thread_stack` replaces three copies of the page
+  thread's stack size. Two DECISIONS lines.
+- **Running since 2 Dec 12:10:** a DOM engineer on P2-DOM-27 (branch `p2-dom-27`) and a
+  packaging engineer on Q-PKG-13 (branch `q-pkg-13`). Each gets a fresh reviewer.
+- **Next engineering, in this order:** P2-DOM-27 (the layout test's timing; main was red on
+  it), Q-PKG-13 (CSS memory and the second pass's time), Q-PKG-14 (`<base>` before a link
+  loads the wrong sheet), P2-DOM-26 (scripts see no linked sheet), P2-PKG-16 (`viewport:`),
+  then the older list below.
 - **Asked Kay on 1 and 2 Dec:** his checkpoint-3 results; turn the scheduled resume task back
   on (it is his to enable); the window size default (642 by 971 or Chromium's 800 by 600; the
   evidence table is in `crates/dom/DESIGN.md`); P2-MOD-01 as before. (The `/dev/null` ask is
@@ -394,13 +412,11 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
 
 Next session, first: `ls -la /dev/null` (it must be a character device; a regular file means
 local builds are unreliable); `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and
-read the full run on the #222 merge (an ASan failure in
-`links_to_one_big_file_are_charged_and_end_on_time` is the known test fault, fixed in #221);
-#221 (Q-PKG-12): read the PR's last comments; if the engineer's third round is pushed and
-answered, give it to a reviewer (fresh, with the two review comments as its start), else
-continue the round from the pushed branch `q-pkg-12`; check whether Kay answered
-(checkpoint-3 results, the scheduled task, the window size, P2-MOD-01). Then Q-PKG-13,
-Q-PKG-14, P2-DOM-26, P2-PKG-16, P2-RT-13 (small), then
+read the full run on the #221 and #223 merges (a `linux` failure in `layout_time.rs`
+`hostile_pages_again_and_again_hold_a_bounded_number_of_layouts` is the known test fault,
+P2-DOM-27; anything else red is new); P2-DOM-27 first if no branch `p2-dom-27` exists, else
+continue from it; check whether Kay answered (checkpoint-3 results, the scheduled task, the
+window size, P2-MOD-01). Then Q-PKG-13, Q-PKG-14, P2-DOM-26, P2-PKG-16, then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
 Q-PKG-07, P2-MOD-06, P2-MOD-05 (`page_url`), P2-DOM-20, Q-CF-05, Q-PKG-09, E3-R7, P2-PKG-13, P2-DOM-18, P2-CF-09, P2-PKG-05, P2-DOM-15 (the 757 URL hosts), P2-DOM-14, P2-DOM-11,
 P2-DOM-10, Q-PKG-05, Q-CF-03 part 2, Q-GFX-04, P2-CF-08, P2-CF-11 to 13, P2-RT-11, P2-PKG-06,
