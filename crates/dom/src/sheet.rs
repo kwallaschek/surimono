@@ -667,7 +667,7 @@ impl Document {
     pub(crate) fn link_sheet_rules(&mut self, this: ObjectId) -> BindingResult<String> {
         let id = self.node_of(this)?;
         let Some(text) = self.link_sheets.get(&id).map(|s| Arc::clone(&s.text)) else {
-            return Ok(String::from("\00"));
+            return Ok(String::from("\0\x30"));
         };
         let most = self.text_room().min(self.script_memory);
         let mut out = String::new();
