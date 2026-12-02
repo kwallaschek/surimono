@@ -7,6 +7,9 @@
 //! test binary of its own: the count of layout threads is process-wide, and
 //! a layout waits for a slot once all four are taken.
 //!
+//! It also holds the forked-child test (module `fork`): the count is the
+//! process's own.
+//!
 //! The slow page is an ordinary one: a long text wrapped a word a line, which
 //! takes Raikiri a while to lay out and the page's copy little time to make.
 #![cfg(feature = "raikiri")]
@@ -459,3 +462,173 @@ fn an_ordinary_page_ends_with_the_time_limit_while_the_slots_are_held() {
 
 /// Tries of the last test's measured call, each after topping the fillers up.
 const TRIES: usize = 3;
+
+/// A process forked from one that has laid pages out lays its own out
+/// (P2-DOM-27 review). The count of layout threads, the threads given up on
+/// and the reaper that joins them are the process's own: a child starts with
+/// none, whatever the parent held at the fork, gives back the slots of the
+/// layouts it gives up on, and lays an ordinary page out after more of them
+/// than there are slots. Before, a child forked after the parent's reaper had
+/// started had no reaper but thought it had, kept every slot it gave up on,
+/// and after four ended every layout with the time limit (or, with no
+/// deadline, waited for good).
+///
+/// The forking needs `unsafe` (libc's `fork`, `pipe`, `waitpid`, `kill`,
+/// `_exit`); this module is opted in, and every block has a `SAFETY:`
+/// comment, as in the facade's `crates/surimono/tests/fork.rs`. The test
+/// holds [`alone`], so no other test of the binary is mid-work at a fork.
+#[cfg(target_os = "linux")]
+#[allow(unsafe_code)]
+mod fork {
+    use super::*;
+
+    /// Gives up on `n` layouts of the slow page, in a runtime whose limit is
+    /// short of it many times over.
+    fn give_up(n: usize) {
+        let mut rt = runtime(common::scaled(Duration::from_millis(50)));
+        let slow = slow_page(SLOW_WORDS);
+        for i in 0..n {
+            let (got, _) = measure(&mut rt, &slow);
+            assert!(is_time_limit(&got), "hostile {i}: {got:?}");
+        }
+    }
+
+    /// Threads of this process with this name, as the kernel lists them.
+    fn named(name: &str) -> usize {
+        std::fs::read_dir("/proc/self/task").map_or(0, |tasks| {
+            tasks
+                .filter_map(|t| std::fs::read_to_string(t.ok()?.path().join("comm")).ok())
+                .filter(|comm| comm.trim_end() == name)
+                .count()
+        })
+    }
+
+    /// In the forked child: no slot taken whatever the parent held, more
+    /// layouts given up on than there are slots, every one of them given
+    /// back, and an ordinary page laid out after. `Err` says what went wrong.
+    fn child() -> Result<(), String> {
+        if layout_threads() != 0 {
+            return Err(format!(
+                "the child starts with {} slots taken",
+                layout_threads()
+            ));
+        }
+        on_big_stack(|| {
+            give_up(MAX_LAYOUT_THREADS + 2);
+            if named("surimono-reaper") != 1 {
+                return Err(format!("{} reapers in the child", named("surimono-reaper")));
+            }
+            let within = common::scaled(Duration::from_secs(120));
+            let start = Instant::now();
+            while layout_threads() > 0 {
+                if start.elapsed() > within {
+                    return Err(format!(
+                        "{} layout threads after {within:?}",
+                        layout_threads()
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            match measure(&mut relaxed(), &ordinary_page()).0 {
+                Ok(got) if got == "0,0,5,5" => Ok(()),
+                got => Err(format!("the child's ordinary page: {got:?}")),
+            }
+        })
+    }
+
+    /// Forks; the child runs [`child`] and exits with 0 if it passed. The parent
+    /// waits for it, kills it once it has hung, and fails with its message.
+    fn fork_and_check(when: &str) {
+        // Forced before the fork: a child reading the environment could block on
+        // the lock of a thread that isn't there.
+        let hang = common::scaled(Duration::from_secs(300));
+        let _ = common::limits();
+        let (read, write) = {
+            let mut fds = [0; 2];
+            // SAFETY: `fds` is a valid array of two ints for pipe to fill.
+            assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0);
+            (fds[0], fds[1])
+        };
+        // SAFETY: the child runs only Rust code of this test and the libraries
+        // under it, reports through the pipe and leaves with `_exit`, never
+        // returning into the test harness. A lock another thread held at the fork
+        // would hang the child, not corrupt memory, and the parent kills a child
+        // that hangs.
+        let pid = unsafe { libc::fork() };
+        assert!(pid >= 0, "fork failed");
+        if pid == 0 {
+            let message = match std::panic::catch_unwind(child) {
+                Ok(Ok(())) => String::new(),
+                Ok(Err(m)) => m,
+                Err(_) => "the child panicked".to_owned(),
+            };
+            let code = i32::from(!message.is_empty());
+            // SAFETY: writes the message's bytes, which live across the call, to
+            // the pipe's write end, which this process owns.
+            let _ = unsafe { libc::write(write, message.as_ptr().cast(), message.len()) };
+            // SAFETY: ends the forked child without running the parent's
+            // atexit handlers or the harness's code.
+            unsafe { libc::_exit(code) };
+        }
+        // SAFETY: closes the parent's copy of the write end, which it owns.
+        unsafe { libc::close(write) };
+        let start = Instant::now();
+        let mut status = 0;
+        loop {
+            // SAFETY: waits on our own child, without blocking.
+            let r = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+            if r == pid {
+                break;
+            }
+            assert!(r == 0, "waitpid failed");
+            if start.elapsed() > hang {
+                // SAFETY: kills and reaps our own hung child.
+                unsafe {
+                    libc::kill(pid, libc::SIGKILL);
+                    libc::waitpid(pid, &mut status, 0);
+                }
+                panic!("{when}: the child hung for {hang:?}");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let mut buf = vec![0u8; 4096];
+        // SAFETY: reads into `buf`, valid for its length, from the read end,
+        // which this process owns; then closes it.
+        let n = unsafe { libc::read(read, buf.as_mut_ptr().cast(), buf.len()) };
+        // SAFETY: as above.
+        unsafe { libc::close(read) };
+        let message = String::from_utf8_lossy(&buf[..usize::try_from(n).unwrap_or(0)]).into_owned();
+        assert!(
+            libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0,
+            "{when}: the child failed (status {status:#x}): {message}"
+        );
+    }
+
+    #[test]
+    fn a_forked_child_has_layout_slots_of_its_own() {
+        let _alone = alone();
+        // The process's first glue and layout, where no limit is near.
+        let got = on_big_stack(|| measure(&mut relaxed(), &ordinary_page()).0);
+        assert_eq!(got.as_deref(), Ok("0,0,5,5"));
+
+        // The parent has given up on a layout (so its reaper runs) and
+        // nothing runs at the fork: the case that broke.
+        on_big_stack(|| give_up(1));
+        drained(Duration::from_secs(120));
+        assert_eq!(named("surimono-reaper"), 1);
+        fork_and_check("forked after the parent's reaper started");
+
+        // The parent's slots held by layouts given up on, still running at
+        // the fork: none of them is the child's.
+        on_big_stack(|| give_up(MAX_LAYOUT_THREADS));
+        let running = named("surimono-layout");
+        assert!(running >= 1, "no layout of the parent runs at the fork");
+        fork_and_check("forked while the parent's layouts ran");
+        eprintln!("{running} layouts of the parent ran at the second fork");
+
+        // The parent's own count is untouched by its children.
+        drained(Duration::from_secs(240));
+        let got = on_big_stack(|| measure(&mut relaxed(), &ordinary_page()).0);
+        assert_eq!(got.as_deref(), Ok("0,0,5,5"));
+    }
+}
