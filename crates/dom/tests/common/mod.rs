@@ -94,6 +94,115 @@ pub fn install_bindings(rt: &mut surimono_dom::DomRuntime) {
     }
 }
 
+/// The calling thread's wait for a CPU so far: the time it was ready to run
+/// but not running, the second field of Linux's `/proc/thread-self/schedstat`
+/// (ns). `None` where that can't be read (not Linux, or a kernel without
+/// schedstats).
+fn run_queue_wait() -> Option<Duration> {
+    let s = std::fs::read_to_string("/proc/thread-self/schedstat").ok()?;
+    let ns: u64 = s.split_whitespace().nth(1)?.parse().ok()?;
+    Some(Duration::from_nanos(ns))
+}
+
+/// Times a call for a wall-clock bound on what the product does, without the
+/// time the calling thread waited for a CPU (P2-DOM-27). On a shared machine
+/// with many more runnable threads than cores (the fleet's 2-core machine at a
+/// load of 5 to 14) the caller can wait hundreds of ms for a CPU, past any
+/// bound, with the product's own part of the call 20 to 40 ms: the bound then
+/// measures the scheduler. Only that wait comes off, not the time the call
+/// sleeps: the call sleeps by design while it waits on a layout, and a product
+/// that overslept its deadline must still fail. Where the wait can't be read
+/// (macOS, a kernel without schedstats), the plain wall-clock time.
+///
+/// Read on the thread that makes the call: the wait is that thread's.
+#[derive(Clone, Copy)]
+pub struct CallClock {
+    started: std::time::Instant,
+    waited: Option<Duration>,
+}
+
+/// A call's time: wall-clock, and the caller's wait for a CPU through it.
+#[derive(Clone, Copy)]
+pub struct Took {
+    /// Wall-clock time.
+    pub wall: Duration,
+    /// The calling thread's run-queue wait through the call, if known.
+    pub waited: Option<Duration>,
+}
+
+impl CallClock {
+    /// Starts timing on this thread.
+    pub fn start() -> Self {
+        let waited = run_queue_wait();
+        Self {
+            started: std::time::Instant::now(),
+            waited,
+        }
+    }
+
+    /// The call's time so far. Call it on the thread that started the clock.
+    pub fn took(&self) -> Took {
+        let wall = self.started.elapsed();
+        let waited = match (self.waited, run_queue_wait()) {
+            (Some(before), Some(after)) => Some(after.saturating_sub(before)),
+            _ => None,
+        };
+        Took { wall, waited }
+    }
+}
+
+impl Took {
+    /// What a bound is checked against: the wall-clock time less the
+    /// caller's run-queue wait, or the wall-clock time where that is
+    /// unknown.
+    pub fn own(&self) -> Duration {
+        self.wall.saturating_sub(self.waited.unwrap_or_default())
+    }
+}
+
+impl std::fmt::Debug for Took {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.waited {
+            Some(w) => write!(
+                f,
+                "{:?} ({:?} wall, {w:?} waiting for a CPU)",
+                self.own(),
+                self.wall
+            ),
+            None => write!(f, "{:?} (wall; the CPU wait unknown)", self.wall),
+        }
+    }
+}
+
+/// Runs `call`, a call of its own under a runtime's time limit `limit` that a
+/// test needs to succeed (setup, or a check after the limit), and tries it
+/// again, at most [`INSTALL_TRIES`] times, only when it met the time limit
+/// with its own part ([`Took::own`]) under the limit: the caller waited for
+/// a CPU past it, which says nothing of the product. A call that met the
+/// limit on its own time is returned as it is, for the test to fail on.
+pub fn again_if_starved<T>(
+    limit: Duration,
+    mut call: impl FnMut() -> Result<T, surimono_dom::DomError>,
+) -> Result<T, surimono_dom::DomError> {
+    let mut attempt = 1;
+    loop {
+        let clock = CallClock::start();
+        let got = call();
+        let took = clock.took();
+        match got {
+            Err(surimono_dom::DomError::Sandbox(surimono_core::SandboxError::TimeLimit))
+                if attempt < INSTALL_TRIES && took.waited.is_some() && took.own() < limit =>
+            {
+                eprintln!(
+                    "a call met its time limit of {limit:?} after {took:?}, waiting for a CPU; again"
+                );
+                attempt += 1;
+            }
+            got => return got,
+        }
+    }
+}
+
 /// How much longer `f(big)` takes than `f(small)`, each the fastest of five
 /// runs in this process, the two sizes taking turns so that a change in the
 /// machine's load reaches both. `f` times only the work it is about; a ratio

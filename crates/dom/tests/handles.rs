@@ -259,7 +259,13 @@ fn sandbox_limits_apply_and_bindings_survive_a_rebuild() {
     let r = rt
         .eval::<()>("for (;;) { try { document.getElementById('p').textContent; } catch (e) {} }");
     assert_eq!(r, Err(DomError::Sandbox(SandboxError::TimeLimit)));
-    let p: String = rt.eval("document.getElementById('p').textContent").unwrap();
+    // The bindings' reinstall after the rebuild is a call under the 200 ms;
+    // one the machine starved of a CPU past it is tried again (P2-DOM-27
+    // review: 1 run in 100 under load).
+    let p: String = common::again_if_starved(scaled(Duration::from_millis(200)), || {
+        rt.eval("document.getElementById('p').textContent")
+    })
+    .unwrap();
     assert_eq!(p, "x");
     // The memory and stack limits must be what end their calls, whatever the
     // machine's speed: the memory loop takes 50 ms alone and 330 ms with four

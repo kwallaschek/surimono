@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant};
 
+use common::{CallClock, Took};
 use stats_alloc::{INSTRUMENTED_SYSTEM, StatsAlloc};
 use surimono_core::SandboxError;
 use surimono_dom::{
@@ -105,14 +106,27 @@ fn ordinary_page() -> String {
 
 const QUERY: &str = "const r = document.getElementById('e').getBoundingClientRect(); [r.x, r.y, r.width, r.height].join()";
 
-/// The query's answer, or its error, and how long the call took.
-fn measure(rt: &mut DomRuntime, html: &str) -> (Result<String, DomError>, Duration) {
+/// The query's answer, or its error, and how long the call took. A bound is
+/// checked against [`Took::own`]: the wall-clock time less the caller's wait
+/// for a CPU, which on the fleet's shared 2-core machine reached 1.8 s in a
+/// call whose own part took 27 ms (P2-DOM-27 review).
+fn measure(rt: &mut DomRuntime, html: &str) -> (Result<String, DomError>, Took) {
+    load(rt, html);
+    query(rt)
+}
+
+/// `html` loaded in `rt`, with the bindings installed: what [`query`] needs.
+fn load(rt: &mut DomRuntime, html: &str) {
     rt.reset().unwrap();
     rt.load(Document::parse(html).unwrap());
     install_glue(rt);
-    let start = Instant::now();
+}
+
+/// The query on the page [`load`] loaded, timed.
+fn query(rt: &mut DomRuntime) -> (Result<String, DomError>, Took) {
+    let clock = CallClock::start();
     let got = rt.eval(QUERY);
-    (got, start.elapsed())
+    (got, clock.took())
 }
 
 /// The glue's install, before the clock starts: setup, not what a test
@@ -201,6 +215,7 @@ fn a_layout_past_the_time_limit_ends_the_call_at_the_limit() {
         // anything.
         let mut relaxed = relaxed();
         let (got, full) = measure(&mut relaxed, &slow_page(SLOW_WORDS));
+        let full = full.wall;
         // 12 px margins about 60,000 lines of 17 px.
         assert_eq!(
             got.as_deref(),
@@ -217,7 +232,7 @@ fn a_layout_past_the_time_limit_ends_the_call_at_the_limit() {
         let (got, took) = measure(&mut rt, &slow_page(SLOW_WORDS));
         assert!(is_time_limit(&got), "{got:?}");
         assert!(
-            took < limit + margin(),
+            took.own() < limit + margin(),
             "the call took {took:?} with a limit of {limit:?} (the layout takes {full:?})"
         );
         // The layout runs on, and ends of itself.
@@ -227,9 +242,15 @@ fn a_layout_past_the_time_limit_ends_the_call_at_the_limit() {
             "limit {limit:?}: the call ended after {took:?}; the layout it gave up on ({full:?} alone) ended {waited:?} later"
         );
 
-        // The same runtime runs the next page, and the engine lays it out
-        // (in a runtime whose limit no machine reaches: P2-DOM-27).
+        // The same runtime runs the next page, and lays it out; the engine
+        // does in a runtime whose limit no machine reaches, too.
         assert_eq!(page_runs(&mut rt), Ok("e".to_owned()));
+        let (got, _) = measure(&mut rt, &ordinary_page());
+        assert_eq!(
+            got.as_deref(),
+            Ok("0,0,5,5"),
+            "the runtime that met the limit"
+        );
         let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
     });
@@ -267,6 +288,9 @@ fn hostile_pages_again_and_again_hold_a_bounded_number_of_layouts() {
         let (got, _) = measure(&mut rt, &slow);
         assert!(is_time_limit(&got), "{got:?}");
         drained(Duration::from_secs(120));
+        // The runtime that met the limit lays the next page out.
+        let (got, _) = measure(&mut rt, &ordinary_page());
+        assert_eq!(got.as_deref(), Ok("0,0,5,5"), "after the warm-up's limit");
         let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
         let (threads_before, live_before) = (threads(), live_bytes());
@@ -274,7 +298,7 @@ fn hostile_pages_again_and_again_hold_a_bounded_number_of_layouts() {
         for i in 0..HOSTILE_RENDERS {
             let (got, took) = measure(&mut rt, &slow);
             assert!(is_time_limit(&got), "render {i}: {got:?}");
-            assert!(took < limit + margin(), "render {i}: {took:?}");
+            assert!(took.own() < limit + margin(), "render {i}: {took:?}");
             most = most.max(layout_threads());
             assert!(layout_threads() <= MAX_LAYOUT_THREADS, "render {i}");
             assert!(
@@ -291,6 +315,13 @@ fn hostile_pages_again_and_again_hold_a_bounded_number_of_layouts() {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(threads(), threads_before);
+        // The runtime that met the hostile pages lays an ordinary one out.
+        let (got, _) = measure(&mut rt, &ordinary_page());
+        assert_eq!(
+            got.as_deref(),
+            Ok("0,0,5,5"),
+            "after {HOSTILE_RENDERS} hostile renders"
+        );
         let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
         let grew = live_bytes() - live_before;
@@ -338,9 +369,9 @@ fn several_runtimes_at_once_share_the_bounded_layout_threads() {
                     rt.load(Document::parse(&slow_page(SLOW_WORDS)).unwrap());
                     install_glue(&mut rt);
                     start.wait();
-                    let begun = Instant::now();
+                    let clock = CallClock::start();
                     let got: Result<String, DomError> = rt.eval(QUERY);
-                    (got, begun.elapsed())
+                    (got, clock.took())
                 })
                 .unwrap()
         })
@@ -351,7 +382,7 @@ fn several_runtimes_at_once_share_the_bounded_layout_threads() {
             is_time_limit(got) || got.as_deref() == Ok("0,1020024,5,5"),
             "caller {i}: {got:?}"
         );
-        assert!(*took < limit + margin(), "caller {i}: {took:?}");
+        assert!(took.own() < limit + margin(), "caller {i}: {took:?}");
     }
     drained(Duration::from_secs(120));
     stop.store(true, Ordering::Relaxed);
@@ -370,31 +401,61 @@ fn an_ordinary_page_ends_with_the_time_limit_while_the_slots_are_held() {
     let _alone = alone();
     on_big_stack(|| {
         let limit = common::scaled(Duration::from_millis(LIMIT_MS));
-        let mut rt = runtime(limit);
         // The process's first glue and layout, where no limit is near
         // (P2-DOM-27).
         let mut relaxed = relaxed();
         let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
-        // Twice the slow page, so that the first layout given up on still
-        // runs when the last slot is taken. On a machine slow enough that
-        // one has ended by then, another filler takes its slot, up to twice
-        // as many (P2-DOM-27: three were held once, with the machine at a
-        // load of 11).
+        // The runtimes whose query is measured: the ordinary page loaded and
+        // the bindings installed now, before any slot is held. Installing
+        // them while four layouts take the two cores is a call under the
+        // limit too, and took 698 ms once (P2-DOM-27 review); a runtime's
+        // limit is fixed when it is made. One for each try below.
+        let mut ready: Vec<DomRuntime> = (0..TRIES)
+            .map(|_| {
+                let mut rt = runtime(limit);
+                load(&mut rt, &ordinary_page());
+                rt
+            })
+            .collect();
+        // The fillers run in a runtime of their own. Twice the slow page, so
+        // that the first layout given up on still runs when the last slot is
+        // taken; on a machine slow enough that one has ended by then, another
+        // filler takes its slot (P2-DOM-27: three were held once, with the
+        // machine at a load of 11).
+        let mut fillers = runtime(limit);
         let slow = slow_page(2 * SLOW_WORDS);
-        for i in 0..2 * MAX_LAYOUT_THREADS {
-            if i >= MAX_LAYOUT_THREADS && layout_threads() == MAX_LAYOUT_THREADS {
+        let mut filled = 0;
+        for (attempt, measured) in ready.iter_mut().enumerate() {
+            while layout_threads() < MAX_LAYOUT_THREADS {
+                assert!(filled < 4 * MAX_LAYOUT_THREADS, "{filled} fillers");
+                let (got, _) = measure(&mut fillers, &slow);
+                assert!(is_time_limit(&got), "filler {filled}: {got:?}");
+                filled += 1;
+            }
+            assert_eq!(layout_threads(), MAX_LAYOUT_THREADS, "every slot held");
+            let (got, took) = query(measured);
+            if is_time_limit(&got) {
+                assert!(took.own() < limit + margin(), "{took:?}");
                 break;
             }
-            let (got, _) = measure(&mut rt, &slow);
-            assert!(is_time_limit(&got), "filler {i}: {got:?}");
+            // A filler that ended between the check and the call left its
+            // slot to the page, which then laid out: a race, not the cap.
+            // Only then is fewer than every slot held now; a fifth slot
+            // would leave all four fillers holding theirs.
+            assert_eq!(got.as_deref(), Ok("0,0,5,5"), "try {attempt}");
+            assert!(
+                layout_threads() < MAX_LAYOUT_THREADS,
+                "the page laid out while every slot was held (try {attempt})"
+            );
+            assert!(attempt + 1 < TRIES, "a filler ended first in every try");
+            eprintln!("try {attempt}: a filler ended just before the call; again");
         }
-        assert_eq!(layout_threads(), MAX_LAYOUT_THREADS, "every slot held");
-        let (got, took) = measure(&mut rt, &ordinary_page());
-        assert!(is_time_limit(&got), "{got:?}");
-        assert!(took < limit + margin(), "{took:?}");
         drained(Duration::from_secs(240));
         let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
     });
 }
+
+/// Tries of the last test's measured call, each after topping the fillers up.
+const TRIES: usize = 3;
