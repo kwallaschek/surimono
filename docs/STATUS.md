@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Thu 3 Dec 2026, 03:28)
+## Now (Thu 3 Dec 2026, 07:56)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -179,17 +179,38 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   too, P2-DOM-28), `handles` 100 of 100, `natives` 50 of 50. Not checked: a release build and
   soak with the feature on, a real Puma or Unicorn fork through the gem (P2-DOM-31). Two
   DECISIONS lines of 3 Dec. Evidence: `/home/claude/evidence/review-224/`.
-- **A test on main fails under load:** `finish_memory` (from #225), 2 of 100 runs at a load
-  of 7 to 14; its sampling, not the product (Q-PKG-17's first item, in work). GitHub is green
-  on it. Other load-sensitive tests on the fleet machine are listed in P2-DOM-28 and P2-RT-14;
+- **Main's full run on the #224 merge (01298c2a): 17 of 18 jobs green; `test (macos-15)` was
+  cancelled by GitHub again** for lack of a runner (the second time in three merges). #224's
+  test helper has a macOS fallback that has only been read, not run; the full run on the #227
+  merge must be read for macOS, and for the memory test's figures on macOS and arm64
+  (Q-PKG-17 g).
+- **Merged 3 Dec 07:56:** #227 Q-PKG-17 (a), the memory test that failed under load.
+  The fault was the test's 1 ms sampling, never the product. The test now counts its peak
+  exactly in its own allocator. Approved at the delta review at 19c02eb2 after one block: the
+  first version no longer saw work moved to another thread, and its bounds had become looser
+  than main's. Now a case fails when other threads allocate as much as its CSS, and the bounds
+  are 4 held and 30 allocated a byte (exact figures 0.5 to 3.2 and 17.2 to 20.3). The
+  reviewer's mutations fail at one extra copy; 370 runs under load passed with byte-identical
+  figures. GitHub started no run for one push of this branch (3 Dec 02:16); an empty
+  commit started one. One DECISIONS line of 3 Dec. Evidence: `/home/claude/evidence/review-227/`.
+- **#228 P2-DOM-26 (scripts see linked sheets) is in its delta review** at a5bc295b. Reviewed
+  at 5c9d3b66 (3 Dec 06:10): changes asked, one block: reading a large linked sheet's rules
+  took about 56 bytes a byte of CSS outside every limit (45 MB sheet: 1.46 GB peak, a process
+  abort under a 2 GB cap). The engineer bounded it and, by my decision, also made sheets the
+  loader served readable whatever their URL (no `SecurityError` until the page has an
+  address), bound `CSSStyleRule.style`, charged `data:` sheets, took the base from the parsed
+  page and made sheet records lazy. Ordinary pages were not slower at the first review (0.82 to
+  1.03 of main); the second round's numbers (0.93 to 1.13 on a loaded machine) are for the
+  reviewer to settle. Lines to write on merge: `/home/claude/evidence/p2-dom-26/orc-decisions-compat-a5bc295b.md`.
+  Evidence: `/home/claude/evidence/review-228/`.
+- **Load-sensitive tests on the fleet machine** are listed in P2-DOM-28 and P2-RT-14;
   GitHub's runs are green on them.
-- **Running:** since 3 Dec 00:45 a packaging engineer on Q-PKG-17 (a) (branch `q-pkg-17`,
-  PR #227 opened, not handed back at 03:28); it gets a fresh reviewer. Since 3 Dec 03:28 a
-  DOM engineer on P2-DOM-26 (branch `p2-dom-26`).
-- **Next engineering, in this order:** Q-PKG-17 (a) to its merge, P2-DOM-26 (scripts see no
-  linked sheet), P2-PKG-16 (`viewport:`), Q-PKG-16 (what #225 left of CSS memory and time),
-  P2-DOM-30 (the base URL in the DOM), P2-DOM-28 and P2-RT-14 (the timing sweeps), P2-DOM-29,
-  P2-DOM-31, then the older list below.
+- **Running:** since 3 Dec 07:50 the delta review of #228. One slot is free at 07:56; the DOM
+  engineer's next task is P2-DOM-32, which waits for #228 (same code).
+- **Next engineering, in this order:** #228 to its merge, P2-DOM-32 (a `<style>`'s rules read
+  outside every limit, on main), P2-PKG-16 (`viewport:`), Q-PKG-16 (what #225 left of CSS
+  memory and time), P2-DOM-30 (the base URL in the DOM), P2-DOM-28 and P2-RT-14 (the timing
+  sweeps), P2-DOM-29, P2-DOM-31, P2-RT-15, then the older list below.
 - **Asked Kay on 1 and 2 Dec:** his checkpoint-3 results; turn the scheduled resume task back
   on (it is his to enable); the window size default (642 by 971 or Chromium's 800 by 600; the
   evidence table is in `crates/dom/DESIGN.md`); P2-MOD-01 as before. (The `/dev/null` ask is
@@ -458,12 +479,15 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
 
 Next session, first: `ls -la /dev/null` (it must be a character device; a regular file means
 local builds are unreliable); `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and
-read the full run on the #224 merge (the #226 merge's was green on all 18 jobs; a `linux`
-failure in `layout_time.rs` "after the warm-up's limit" is the known 150 ms recovery check,
-P2-DOM-28; anything else red is new); #227 (Q-PKG-17 a): if its engineer has handed back and
-`linux`/`publish` are green at its head, start a fresh reviewer, else pick the task up from
-the branch `q-pkg-17`; P2-DOM-26 on branch `p2-dom-26` likewise; check whether Kay answered
-(checkpoint-3 results, the scheduled task, the window size, P2-MOD-01). Then P2-PKG-16, Q-PKG-16, P2-DOM-30, P2-DOM-28, P2-RT-14, P2-DOM-29, P2-DOM-31, then
+read the full run on the #227 merge: macOS must have run this time (GitHub cancelled it on
+the #225 and #224 merges for lack of a runner), and the `finish_memory` figure lines in the
+macOS and arm64 logs must equal Linux's (Q-PKG-17 g); a `linux` failure in `layout_time.rs`
+"after the warm-up's limit" is the known 150 ms recovery check, P2-DOM-28; anything else red
+is new. #228 (P2-DOM-26): read the last PR comment; on `REVIEW: APPROVE` at the branch's
+head with `linux`/`publish` green there, merge it and write the lines in
+`/home/claude/evidence/p2-dom-26/orc-decisions-compat-a5bc295b.md`, else send the findings to
+a DOM engineer. Check whether Kay answered (checkpoint-3 results, the scheduled task, the
+window size, P2-MOD-01). Then P2-DOM-32, P2-PKG-16, Q-PKG-16, P2-DOM-30, P2-DOM-28, P2-RT-14, P2-DOM-29, P2-DOM-31, P2-RT-15, then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
 Q-PKG-07, P2-MOD-06, P2-MOD-05 (`page_url`), P2-DOM-20, Q-CF-05, Q-PKG-09, E3-R7, P2-PKG-13, P2-DOM-18, P2-CF-09, P2-PKG-05, P2-DOM-15 (the 757 URL hosts), P2-DOM-14, P2-DOM-11,
 P2-DOM-10, Q-PKG-05, Q-CF-03 part 2, Q-GFX-04, P2-CF-08, P2-CF-11 to 13, P2-RT-11, P2-PKG-06,
