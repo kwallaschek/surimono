@@ -1184,3 +1184,31 @@ fn checked_rebases_are_counted_and_capped() {
         (None, true, 2)
     );
 }
+
+/// A page under a Windows drive letter (`file:///C:/…`) reads a segment like
+/// `C:` or `c|` as a drive: a join that holds on every other page address
+/// may not hold there, and is refused (review of #226, from its fuzzing
+/// against the `url` crate: the key `/C:/a:b/C:` gives `file:///C:/a:b/C:`,
+/// the sheet's own resolution `file:///C:/C:/a:b/C:`).
+#[test]
+fn a_join_is_checked_on_a_drive_letter_page_too() {
+    let page = url::Url::parse("file:///C:/p.html").unwrap_or_else(|e| panic!("{e}"));
+    for (base, reference) in [
+        ("/x#y/a:b/x.css", "../../C:/a:b/C:"),
+        ("a/b.css", "../c|/x.png"),
+        ("C:/s.css", "../../x.png"),
+    ] {
+        let expected = page.join(base).and_then(|b| b.join(reference));
+        if let Some(rebased) = rebase(Some(base), reference, false) {
+            assert_eq!(
+                page.join(&rebased).ok(),
+                expected.ok(),
+                "{base} {reference}"
+            );
+        }
+    }
+    assert_eq!(
+        rebase(Some("/x#y/a:b/x.css"), "../../C:/a:b/C:", false),
+        None
+    );
+}

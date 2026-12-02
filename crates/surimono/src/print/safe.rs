@@ -996,6 +996,28 @@ fn javascript_url(value: &str) -> bool {
         .all(|wanted| rest.next().is_some_and(|c| c.eq_ignore_ascii_case(&wanted)))
 }
 
+/// Whether Chromium may run a script while it loads and prints the page
+/// `tree` (a printer's parse of the page as it came, so the markup in a
+/// `<noscript>` counts too): a `<script>` other than an island's, an event
+/// handler a person's input doesn't fire, a `srcdoc`, a `javascript:` URL,
+/// or a frame's document, which may reach the page from the same origin.
+/// More than Chromium runs, never less (Q-PKG-14: such a page may have
+/// moved its `<base>`).
+pub(crate) fn may_run_script(tree: &Tree) -> bool {
+    tree.nodes.iter().any(|node| {
+        let Data::Element(e) = &node.data else {
+            return false;
+        };
+        (e.local().eq_ignore_ascii_case("script")
+            && !(e.is_html("script") && e.attr("type").is_some_and(is_island_type)))
+            || e.attrs
+                .iter()
+                .any(|a| runs_script(a) && !links::on_input(a))
+            || loads_document(e)
+            || e.is_html("frame")
+    })
+}
+
 /// Whether `e` loads a document of its own from a URL, whose scripts may reach
 /// this one when it is served from the same origin: an `<iframe>`, `<object>`
 /// or `<embed>` with a `src` or `data`. (A `srcdoc` is a script already.)
@@ -2481,6 +2503,7 @@ mod tests {
             keep_scripts: false,
             max_bytes,
             printer_safe,
+            base: crate::resources::BaseHint::None,
         };
         finish_page(Cow::from(html), finish, None, &gate)
     }
@@ -2831,6 +2854,7 @@ mod tests {
                 keep_scripts,
                 max_bytes: WIDE,
                 printer_safe,
+                base: crate::resources::BaseHint::None,
             };
             finish_page(Cow::from(&*html), finish, None, &gate).unwrap_or_else(|e| panic!("{e}"))
         };
@@ -3168,6 +3192,7 @@ mod tests {
             keep_scripts: false,
             max_bytes: WIDE,
             printer_safe: true,
+            base: crate::resources::BaseHint::None,
         };
         let stop = AtomicBool::new(false);
         let gate = Gate::new(&stop, Duration::from_secs(600));

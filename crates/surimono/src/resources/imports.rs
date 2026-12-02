@@ -95,7 +95,7 @@ use std::sync::Arc;
 use cssparser::{Parser, ParserInput, Token};
 use encoding_rs::Encoding;
 
-use super::{Fetcher, ResourceFailureReason, ResourceKind};
+use super::{Bases, Fetcher, ResourceFailureReason, ResourceKind};
 use crate::error::Error;
 use crate::print::{Gate, MAX_NESTING};
 
@@ -154,6 +154,10 @@ pub(crate) struct Inliner<'f, 'a> {
     /// The URL of the first import or `data:` sheet met, for the report
     /// when the time runs out (cut to [`REPORT_URL_BYTES`]).
     first_url: Option<String>,
+    /// The page's `<base>`, if it has one ([`Bases`]), and the element whose
+    /// sheet is being read: an import is asked for with its base applied.
+    bases: Option<&'f Bases>,
+    at: usize,
 }
 
 /// Most bytes of a URL kept for the report.
@@ -222,7 +226,22 @@ impl<'f, 'a> Inliner<'f, 'a> {
             checked_cap: None,
             too_many: false,
             first_url: None,
+            bases: None,
+            at: 0,
         }
+    }
+
+    /// Asks the loader for imports with the page's `<base>` applied
+    /// ([`Bases::key`]).
+    pub(crate) fn bases(mut self, bases: Option<&'f Bases>) -> Self {
+        self.bases = bases;
+        self
+    }
+
+    /// The sheets read from here on are the element `id`'s: a `<style>`'s,
+    /// or a `<link>`'s.
+    pub(crate) fn at(&mut self, id: usize) {
+        self.at = id;
     }
 
     /// Lets at most `cap` URLs be rebased by the checked path, at about 4
@@ -443,7 +462,19 @@ impl<'f, 'a> Inliner<'f, 'a> {
             let Some(url) = rebase(base, &import.url, true) else {
                 return Ok(None);
             };
-            self.met(&url);
+            // What the loader is asked for: `url` against the page's
+            // `<base>` where the element has one (Q-PKG-14). One that can't
+            // be known leaves the sheet as written.
+            let Ok(key) = super::base::key_of(self.bases, self.at, &url) else {
+                return Ok(None);
+            };
+            if let Some(bases) = self.bases
+                && key.joined().is_some()
+                && !bases.pay(&url, |bytes| self.fetcher.charge(bytes))
+            {
+                return Ok(None);
+            }
+            self.met(&key);
             self.tried += 1;
             if self.tried > MAX_IMPORTS || depth + 1 > MAX_DEPTH || chain.contains(&url) {
                 return Ok(None);
@@ -461,10 +492,10 @@ impl<'f, 'a> Inliner<'f, 'a> {
                 }
                 Some((Arc::<str>::from(text), protocol))
             } else {
-                if !self.loads || !self.fetcher.allows(&url) {
+                if !self.loads || !self.fetcher.allows(&key) {
                     return Ok(None);
                 }
-                match self.fetcher.sheet(&url) {
+                match self.fetcher.sheet(&key) {
                     // A loader can't say what a server's charset would be
                     // (see `ResourceLoader`).
                     Ok(text) => Some((text, None)),
@@ -485,7 +516,7 @@ impl<'f, 'a> Inliner<'f, 'a> {
                     if !self.fetcher.charge_finish(text.len()) {
                         self.fetcher.failures.add(
                             ResourceKind::Stylesheet,
-                            &url,
+                            &key,
                             ResourceFailureReason::TooLarge,
                         );
                         return Ok(None);
@@ -1265,7 +1296,7 @@ pub(crate) fn declared_charset(text: &str) -> Option<&'static Encoding> {
 
 /// A URL as the URL parser takes it in: leading and trailing C0 controls and
 /// spaces off, tabs and newlines out.
-fn trimmed(url: &str) -> String {
+pub(crate) fn trimmed(url: &str) -> String {
     url.trim_matches(|c: char| c <= ' ')
         .chars()
         .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
@@ -1311,7 +1342,7 @@ pub(crate) fn rebase(base: Option<&str>, reference: &str, import: bool) -> Optio
 /// What a segment of a plain path may hold: ASCII letters and digits and
 /// `-._~!$&'()*+,;=@`, which the URL parser keeps as they are in a path; not
 /// empty and not only dots.
-fn plain_segment(segment: &str) -> bool {
+pub(crate) fn plain_segment(segment: &str) -> bool {
     !segment.is_empty()
         && !segment.bytes().all(|b| b == b'.')
         && segment
@@ -1408,12 +1439,23 @@ fn resolves_alike(sheet: &str, reference: &str, rebased: &str) -> bool {
     // Not checked: a page at a non-special URL (`foo://h/`), where `..`
     // past the root gives `foo://h` against `foo://h/` (review of #217:
     // 3 of 889 forms); nothing a printer fetches from.
-    let pages = [
+    let mut pages = vec![
         format!("https://h.invalid/{dirs}p.html?q#f"),
         format!("file:///{dirs}p.html?q#f"),
         "https://h.invalid/p.html".to_owned(),
         "file:///p.html".to_owned(),
     ];
+    // A file page under a Windows drive letter reads a segment like `C:` or
+    // `c|` as a drive (URL Standard, "file path state"), which only a `:` or
+    // a `|` can make: checked on such pages too when one is there (review
+    // of #226: 8,614 of 3,000,000 fuzzed forms differed there).
+    if [sheet, reference, rebased]
+        .iter()
+        .any(|s| s.contains([':', '|']))
+    {
+        pages.push(format!("file:///C:/{dirs}p.html?q#f"));
+        pages.push("file:///C:/p.html".to_owned());
+    }
     pages.iter().all(|page| {
         let Ok(page) = url::Url::parse(page) else {
             return false;

@@ -85,7 +85,8 @@ use url::Url;
 use crate::error::Error;
 use crate::prepass::is_island_type;
 use crate::resources::{
-    Fetcher, ResourceFailureReason, ResourceKind, Sheets, known_sheet, plan_imports, plan_links,
+    BaseHint, Bases, Fetcher, ResourceFailureReason, ResourceKind, Sheets, key_of, known_sheet,
+    plan_imports, plan_links,
 };
 use chains::References;
 use tree::TreeLimits;
@@ -583,6 +584,8 @@ pub(crate) struct Finish {
     pub(crate) max_bytes: usize,
     /// [`Options::printer_safe`](crate::Options::printer_safe).
     pub(crate) printer_safe: bool,
+    /// Whether the page may have a `<base>` ([`base_hint`]).
+    pub(crate) base: BaseHint,
 }
 
 /// A serialized page as a printer may have it; see the module docs. With a
@@ -620,13 +623,24 @@ pub(crate) fn finish_page(
         tree.to_html(finish.max_bytes, gate)
     };
     let loads = fetcher.as_ref().is_some_and(|f| f.has_loader());
+    // The page's `<base>` (Q-PKG-14), read from the first parse; every
+    // later parse is of the same text, so its node ids are the same.
+    let mut bases = None;
     let (sheets, mut tree) = match fetcher.as_deref_mut() {
         Some(fetcher) if loads => {
             let tree = Tree::parse(&html, limits, gate)?;
             let doc = safe::declared_encoding(&tree);
-            (plan_links(&tree, fetcher, gate, doc)?, tree)
+            bases = Bases::of(&tree, finish.base, gate)?;
+            (plan_links(&tree, fetcher, gate, doc, bases.as_ref())?, tree)
         }
         _ => (Sheets::default(), Tree::parse(&html, limits, gate)?),
+    };
+    // What the loader is asked for for a URL written at an element, and the
+    // sheet there if surimono has it, for the guard.
+    let known_at = |fetcher: &Fetcher<'_>, id: usize, url: &str| {
+        let key = key_of(bases.as_ref(), id, url).ok()?;
+        let css = known_sheet(fetcher, &key)?;
+        Some((key.shared(), key.joined().is_some(), css))
     };
     sheets.apply(&mut tree, None);
     // Q-PKG-12: the links written in, only where the page prints alike
@@ -637,7 +651,7 @@ pub(crate) fn finish_page(
     if let Some(fetcher) = fetcher.as_deref_mut()
         && !written.is_empty()
     {
-        let known = |href: &str| known_sheet(fetcher, href);
+        let known = |id: usize, url: &str| known_at(fetcher, id, url);
         first_why = safe::links::not_neutral(&tree, &written, finish.keep_scripts, &known, gate)?;
         if first_why.is_some() {
             tree = Tree::parse(&html, limits, gate)?;
@@ -709,6 +723,7 @@ pub(crate) fn finish_page(
             doc,
             &mut first_url,
             &mut refused,
+            bases.as_ref(),
         )?;
         if imports.is_empty() && first_why.is_none() {
             return Ok(None);
@@ -716,7 +731,7 @@ pub(crate) fn finish_page(
         let written = sheets.written(Some(&imports));
         let styles = imports.page_styles();
         sheets.apply(&mut tree, Some(imports));
-        let known = |href: &str| known_sheet(fetcher, href);
+        let known = |id: usize, url: &str| known_at(fetcher, id, url);
         if !written.is_empty() {
             second_why =
                 safe::links::not_neutral(&tree, &written, finish.keep_scripts, &known, gate)?;
@@ -779,6 +794,57 @@ pub(crate) fn finish_page(
             .add(ResourceKind::Stylesheet, url, reason.clone());
     }
     Ok(plain)
+}
+
+/// What [`finish_page`] needs to know of the page's `<base>` (Q-PKG-14):
+/// nothing when neither the page as it came, `source`, nor its output so
+/// far, `out`, has a `<base` tag in any case, which costs a scan of each
+/// and keeps every other page as it was; otherwise whether the page may run
+/// a script ([`safe::may_run_script`] on a printer's parse of `source`),
+/// and whether it has a `<base>` element; a `<base` only in a script's or a
+/// comment's text is none. A parse that fails (a limit) counts as a page
+/// that runs one and has one: its links then stay as written. Only a cancel
+/// is an error.
+pub(crate) fn base_hint(source: &str, out: &str, gate: &Gate<'_>) -> Result<BaseHint, Error> {
+    if !has_base_tag(source) && !has_base_tag(out) {
+        return Ok(BaseHint::None);
+    }
+    let limits = TreeLimits {
+        max_nodes: MAX_NODES,
+        max_depth: MAX_DEPTH,
+        max_attributes: MAX_ATTRIBUTES,
+    };
+    match Tree::parse(source, limits, gate) {
+        Ok(tree) => {
+            let had = tree
+                .nodes
+                .iter()
+                .any(|n| matches!(&n.data, Data::Element(e) if e.is_html("base")));
+            Ok(if safe::may_run_script(&tree) {
+                BaseHint::Scripted(had)
+            } else if had || has_base_tag(out) {
+                BaseHint::Static(crate::resources::was_fostered(&tree))
+            } else {
+                BaseHint::None
+            })
+        }
+        Err(Error::Cancelled) => Err(Error::Cancelled),
+        Err(_) => Ok(BaseHint::Scripted(true)),
+    }
+}
+
+/// Whether `html` has `<base` in any case followed by what ends a tag name
+/// (so not `<basefont`): every `<base>` element a parser makes has one.
+fn has_base_tag(html: &str) -> bool {
+    let b = html.as_bytes();
+    // `match_indices` on a `char` finds each `<` with `memchr`: a scan of a
+    // page costs well under a millisecond per MiB.
+    html.match_indices('<').any(|(i, _)| {
+        b.get(i + 1..i + 5)
+            .is_some_and(|w| w.eq_ignore_ascii_case(b"base"))
+            && b.get(i + 5)
+                .is_none_or(|&c| matches!(c, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ' | b'/' | b'>'))
+    })
 }
 
 /// The report's reason for a link the guard kept for `why`.
@@ -906,6 +972,7 @@ mod tests {
             keep_scripts,
             max_bytes,
             printer_safe: false,
+            base: BaseHint::None,
         };
         finish_page(Cow::from(html), finish, None, &gate)
     }
@@ -1403,6 +1470,50 @@ mod tests {
         assert_eq!(ok(&declaration), declaration);
     }
 
+    /// Q-PKG-14: only a page with a `<base` tag is parsed again; one that
+    /// runs a script counts as one whose base may have moved (HTML §4.2.3
+    /// for what a `base` element is; `<basefont>` is another element).
+    #[test]
+    fn a_base_hint_reads_only_pages_with_a_base_tag() {
+        let stop = AtomicBool::new(false);
+        let gate = Gate::new(&stop, Duration::from_secs(60));
+        let hint = |source: &str| base_hint(source, "", &gate).unwrap_or_else(|e| panic!("{e}"));
+        for none in ["", "<basefont>", "<p>base</p>", "<bases>", "&lt;base>"] {
+            assert_eq!(hint(none), BaseHint::None, "{none}");
+        }
+        for plain in [
+            "<base href=a/>",
+            "<BASE\thref=a/>",
+            "<base/>",
+            "<p onclick=x><base>",
+        ] {
+            assert_eq!(hint(plain), BaseHint::Static(false), "{plain}");
+        }
+        for scripted in [
+            "<base><script>1</script>",
+            "<base><svg><script>1</script></svg>",
+            "<base><body onload=x>",
+            "<base><iframe srcdoc=x></iframe>",
+            "<base><iframe src=x></iframe>",
+            "<base><a href=' javascript:x'>",
+            "<base><noscript><script>1</script></noscript>",
+            "<base><frameset><frame src=x></frameset>",
+        ] {
+            assert_eq!(hint(scripted), BaseHint::Scripted(true), "{scripted}");
+        }
+        assert_eq!(
+            base_hint("<p>", "<base href=a/>", &gate).ok(),
+            Some(BaseHint::Static(false))
+        );
+        // A `<base` in a script's or a comment's text is no element.
+        assert_eq!(hint("<script>'<base>'</script>"), BaseHint::Scripted(false));
+        assert_eq!(hint("<!--<base>-->"), BaseHint::None);
+        assert_eq!(
+            hint("<base><script type=application/vnd.surimono+json>{}</script>"),
+            BaseHint::Static(false)
+        );
+    }
+
     #[test]
     fn no_doctype_stays_no_doctype() {
         let out = finish("<p>x", false, WIDE).unwrap_or_else(|e| panic!("{e}"));
@@ -1440,6 +1551,7 @@ mod tests {
             keep_scripts: false,
             max_bytes: WIDE,
             printer_safe: true,
+            base: BaseHint::None,
         };
         let stop = AtomicBool::new(true);
         let gate = Gate::new(&stop, Duration::from_secs(60));

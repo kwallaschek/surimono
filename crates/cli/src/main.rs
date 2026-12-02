@@ -90,7 +90,10 @@ Options:
                            this file, read once at the start. Only these load.
                            An @import loads with its URL resolved against
                            the sheet that names it (\"css/a.css\" importing
-                           \"b.css\" asks for \"css/b.css\"). Repeat it for more.
+                           \"b.css\" asks for \"css/b.css\"), and after a
+                           <base href> a stylesheet's URL is resolved against
+                           it (<base href=\"sub/\"> then \"a.css\" asks for
+                           \"sub/a.css\"). Repeat it for more.
 
   The output file is written only after the render succeeded, through a
   temporary file renamed into place, so it is either complete or untouched.

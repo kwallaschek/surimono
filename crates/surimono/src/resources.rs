@@ -14,8 +14,10 @@ use html5ever::{LocalName, QualName};
 use crate::error::Error;
 use crate::print::{Data, Element, Gate, Tree};
 
+mod base;
 mod imports;
 
+pub(crate) use base::{BaseHint, Bases, key_of, was_fostered};
 use encoding_rs::Encoding;
 use imports::{Inliner, is_data};
 
@@ -40,8 +42,21 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// surimono itself never does any I/O for a page, with or without a loader:
 /// the only code that does is the function you pass in.
 ///
-/// The URL is the attribute as written, with no base applied. It reaches the
-/// function only if the allowlist allows it. An allowlist entry allows a URL
+/// The URL is the attribute as written, relative to the page's own
+/// address. Where a `<base href>` is in effect, a stylesheet's `href` and a
+/// page `<style>`'s `@import` are resolved against it as a browser resolves
+/// them, and the function is asked for the result, relative to the page's
+/// address in turn: after `<base href="assets/">`, `<link href="a.css">`
+/// asks for `assets/a.css`, and after `<base href="https://cdn.example/x/">`
+/// for `https://cdn.example/x/a.css`. Where that can't be known (the page
+/// runs a script, which may have changed its base; a
+/// `Content-Security-Policy` names `base-uri`; a base a browser ignores or
+/// can't resolve against), such a link is left as written for the printer,
+/// with [`ResourceFailureReason::LeftAsWritten`] in the report. A page with
+/// no `<base>` asks for exactly what it writes. A `<script src>` and an
+/// `<iframe src>` are asked for as written, `<base>` or not. A URL reaches
+/// the function only if the allowlist allows it, a resolved one too: a
+/// `<base>` reaches nothing the page couldn't name itself. An allowlist entry allows a URL
 /// equal to it; an entry ending in `/` also allows URLs under it, unless what
 /// follows the entry has a segment of only dots and spaces (Win32 strips those
 /// from a segment's end, so `.. ` is `..` there), an empty segment, a `;`, a
@@ -394,7 +409,10 @@ impl fmt::Display for ResourceFailureReason {
 pub struct ResourceFailure {
     /// What it is.
     pub kind: ResourceKind,
-    /// The URL as written in the document, cut to a few KiB.
+    /// The URL as the loader was or would have been asked for it ([`ResourceLoader`]):
+    /// as written in the document, an `@import`'s resolved against the sheet
+    /// that names it, and a stylesheet's with the page's `<base>` applied;
+    /// cut to a few KiB.
     pub url: String,
     /// Why it failed.
     pub reason: ResourceFailureReason,
@@ -441,7 +459,26 @@ pub(crate) struct Fetcher<'a> {
     /// Each URL's result, so a URL repeated in the page loads once and a
     /// repeat costs nothing until it fits.
     loaded: HashMap<String, Result<Arc<str>, ResourceFailureReason>>,
+    /// The results of URLs joined to the page's `<base>`, by the address of
+    /// the key every link to the URL shares ([`base::Key`]), each with its
+    /// key, so the address stays its own: a long joined URL is hashed and
+    /// checked against the allowlist once, not once per link (Q-PKG-14).
+    shared: HashMap<usize, Shared>,
     pub(crate) failures: Failures,
+}
+
+/// What [`Fetcher`] knows of a shared key.
+#[derive(Debug)]
+struct Shared {
+    /// Held, so no other key gets its address.
+    _key: Arc<str>,
+    allowed: bool,
+    result: Option<Result<Arc<str>, ResourceFailureReason>>,
+}
+
+/// The address `key` is known by in [`Fetcher`]'s shared results.
+fn address(key: &Arc<str>) -> usize {
+    Arc::as_ptr(key).cast::<u8>() as usize
 }
 
 impl<'a> Fetcher<'a> {
@@ -452,6 +489,7 @@ impl<'a> Fetcher<'a> {
             loads: 0,
             started: None,
             loaded: HashMap::new(),
+            shared: HashMap::new(),
             failures: Failures::default(),
         }
     }
@@ -468,6 +506,78 @@ impl<'a> Fetcher<'a> {
 
     pub(crate) fn allows(&self, url: &str) -> bool {
         self.loader.is_some_and(|l| l.allows(url))
+    }
+
+    /// [`Fetcher::allows`] for `key`, asked once for a shared one.
+    pub(crate) fn allows_key(&mut self, key: &base::Key<'_>) -> bool {
+        let Some(shared) = key.joined() else {
+            return self.allows(key);
+        };
+        if let Some(known) = self.shared.get(&address(shared)) {
+            return known.allowed;
+        }
+        let allowed = self.allows(shared);
+        self.shared.insert(
+            address(shared),
+            Shared {
+                _key: Arc::clone(shared),
+                allowed,
+                result: None,
+            },
+        );
+        allowed
+    }
+
+    /// [`Fetcher::sheet`] for `key`, found by its address for a shared one.
+    pub(crate) fn sheet_key(
+        &mut self,
+        key: &base::Key<'_>,
+    ) -> Result<Arc<str>, ResourceFailureReason> {
+        let Some(shared) = key.joined() else {
+            return self.sheet(key);
+        };
+        let known = self
+            .shared
+            .get(&address(shared))
+            .and_then(|s| s.result.clone());
+        match known {
+            Some(result) => self.use_result(ResourceKind::Stylesheet, shared, result),
+            None => {
+                let result = self.take(ResourceKind::Stylesheet, shared);
+                let first = self.loaded.get(&**shared).cloned();
+                // Never marked allowed without the allowlist's answer.
+                if !self.shared.contains_key(&address(shared)) {
+                    let allowed = self.allows(shared);
+                    self.shared.insert(
+                        address(shared),
+                        Shared {
+                            _key: Arc::clone(shared),
+                            allowed,
+                            result: None,
+                        },
+                    );
+                }
+                if let Some(entry) = self.shared.get_mut(&address(shared)) {
+                    entry.result = first;
+                }
+                result
+            }
+        }
+    }
+
+    /// The result known for `key`, if it was loaded: found by its address
+    /// for a shared one.
+    fn known(&self, key: &base::Key<'_>) -> Option<&Result<Arc<str>, ResourceFailureReason>> {
+        match key.joined() {
+            Some(shared) => match self.shared.get(&address(shared)) {
+                Some(Shared {
+                    result: Some(result),
+                    ..
+                }) => Some(result),
+                _ => self.loaded.get(&**shared),
+            },
+            None => self.loaded.get(&**key),
+        }
     }
 
     /// The text at `url`, or `None` with a failure recorded under `kind`.
@@ -511,6 +621,16 @@ impl<'a> Fetcher<'a> {
                 fresh
             }
         };
+        self.use_result(kind, url, result)
+    }
+
+    /// One use of `url`'s `result`: its room taken, or its failure recorded.
+    fn use_result(
+        &mut self,
+        kind: ResourceKind,
+        url: &str,
+        result: Result<Arc<str>, ResourceFailureReason>,
+    ) -> Result<Arc<str>, ResourceFailureReason> {
         let result = result.and_then(|source| {
             // Every use of a repeated URL is another copy held until it runs,
             // made only once it fits.
@@ -599,7 +719,10 @@ pub(crate) struct Sheets {
 #[derive(Debug)]
 struct Written {
     id: usize,
-    href: String,
+    /// What the loader was asked for: the `href` with the page's `<base>`
+    /// applied ([`Bases::key`]), shared with every link to it; the report
+    /// names it.
+    key: Arc<str>,
     /// What the `<style>` holds: empty for a sheet the loader failed,
     /// which Chromium gets nothing of either.
     text: String,
@@ -611,7 +734,11 @@ struct Written {
 #[derive(Debug)]
 struct Loaded {
     id: usize,
+    /// The `href` as written: the sheet's URLs are rebased against it, as
+    /// the `<style>` it becomes resolves them against the same base.
     href: String,
+    /// What the loader was asked for ([`Written::key`]).
+    key: Arc<str>,
     css: Arc<str>,
     /// It stays a `<link>` until the second pass writes it in.
     deferred: bool,
@@ -629,8 +756,8 @@ pub(crate) struct Imports {
     /// Each `<style>` a link became in the first pass whose `@import`s are
     /// written in: its whole new text.
     link_styles: Vec<(usize, String)>,
-    /// Each deferred `<link>` written in now: its id, `href` and text.
-    links: Vec<(usize, String, String)>,
+    /// Each deferred `<link>` written in now: its id, loader key and text.
+    links: Vec<(usize, Arc<str>, String)>,
     /// Each `<link>` to a `data:` sheet that becomes a `<style>` holding
     /// this text.
     data: Vec<(usize, String)>,
@@ -664,12 +791,13 @@ impl Sheets {
                 .any(|l| l.deferred || has_import(&l.css, false))
     }
 
-    /// The URLs of the links that wait for the second pass, in tree order.
+    /// The URLs of the links that wait for the second pass, in tree order,
+    /// as the loader was asked for them.
     pub(crate) fn deferred_urls(&self) -> Vec<&str> {
         self.loaded
             .iter()
             .filter(|l| l.deferred)
-            .map(|l| l.href.as_str())
+            .map(|l| &*l.key)
             .collect()
     }
 
@@ -691,13 +819,8 @@ impl Sheets {
         self.links
             .iter()
             .filter(|l| !l.failed)
-            .map(|l| l.href.as_str())
-            .chain(
-                self.loaded
-                    .iter()
-                    .filter(|l| l.deferred)
-                    .map(|l| l.href.as_str()),
-            )
+            .map(|l| &*l.key)
+            .chain(self.loaded.iter().filter(|l| l.deferred).map(|l| &*l.key))
             .collect()
     }
 
@@ -841,12 +964,15 @@ fn decodes_alike(
 /// can't be rebased, a `</` outside a string, URL or comment), with
 /// [`ResourceFailureReason::LeftAsWritten`] in the report, and those past
 /// the first pass's budget, for the second. `doc` is the encoding the page
-/// declares.
+/// declares. `bases` is the page's `<base>`, if it has one: the loader is
+/// asked for each `href` with it applied, and a link whose URL can't be
+/// resolved against it stays as written ([`Bases::key`]).
 pub(crate) fn plan_links(
     tree: &Tree,
     fetcher: &mut Fetcher<'_>,
     gate: &Gate<'_>,
     doc: Option<&'static Encoding>,
+    bases: Option<&Bases>,
 ) -> Result<Sheets, Error> {
     let mut sheets = Sheets::default();
     let mut inliner = Inliner::new(fetcher, gate, true, doc).cap_checked(MAX_EARLY_CHECKED_URLS);
@@ -857,21 +983,48 @@ pub(crate) fn plan_links(
     let mut deferred = 0usize;
     for (id, href) in stylesheet_links(tree) {
         gate.check()?;
-        if is_data(href) || !inliner.fetcher().allows(href) {
+        if is_data(href) {
+            continue;
+        }
+        let found = match key_of(bases, id, href) {
+            Ok(key) => key,
+            Err(why) => {
+                // An empty `href` loads nothing in a browser either.
+                if !href.trim_matches(|c: char| c <= ' ').is_empty() {
+                    left(
+                        inliner.fetcher(),
+                        href,
+                        ResourceFailureReason::LeftAsWritten(why.to_owned()),
+                    );
+                }
+                continue;
+            }
+        };
+        // A URL joined to the base takes room as a load does (Q-PKG-14):
+        // one that doesn't fit stays as written, at every link to it.
+        if let Some(bases) = bases
+            && found.joined().is_some()
+            && !bases.pay(href, |bytes| inliner.fetcher().charge(bytes))
+        {
+            left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
+            continue;
+        }
+        let key: &str = &found;
+        if !inliner.fetcher().allows_key(&found) {
             continue;
         }
         let Some(element) = tree.element(id) else {
             continue;
         };
-        let unfit = fits(element, href);
-        let css = match inliner.fetcher().sheet(href) {
+        let unfit = fits(element, key);
+        let css = match inliner.fetcher().sheet_key(&found) {
             Ok(css) => css,
             // Chromium gets nothing either; an empty `<style>` is as empty
             // as the link, so `:empty` says what it said.
             Err(ResourceFailureReason::Failed(_)) if unfit.is_none() => {
                 sheets.links.push(Written {
                     id,
-                    href: href.to_owned(),
+                    key: found.shared(),
                     text: String::new(),
                     failed: true,
                 });
@@ -883,7 +1036,7 @@ pub(crate) fn plan_links(
         if let Some(why) = unfit.or_else(|| decodes_alike(&inliner, element, &css, doc)) {
             left(
                 inliner.fetcher(),
-                href,
+                key,
                 ResourceFailureReason::LeftAsWritten(why.to_owned()),
             );
             continue;
@@ -900,7 +1053,7 @@ pub(crate) fn plan_links(
         // Writing it in takes room too: a link that doesn't fit stays.
         let rebased = match rebased {
             Some(text) if !inliner.fetcher().charge_finish(text.len()) => {
-                left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
+                left(inliner.fetcher(), key, ResourceFailureReason::TooLarge);
                 continue;
             }
             rebased => rebased,
@@ -911,6 +1064,7 @@ pub(crate) fn plan_links(
                     sheets.loaded.push(Loaded {
                         id,
                         href: href.to_owned(),
+                        key: found.shared(),
                         css,
                         deferred: false,
                         charged: false,
@@ -918,7 +1072,7 @@ pub(crate) fn plan_links(
                 }
                 sheets.links.push(Written {
                     id,
-                    href: href.to_owned(),
+                    key: found.shared(),
                     text,
                     failed: false,
                 });
@@ -930,7 +1084,7 @@ pub(crate) fn plan_links(
                 && deferred.saturating_add(css.len()) <= imports::MAX_INLINED_BYTES
                 && !inliner.fetcher().charge_finish(css.len()) =>
             {
-                left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
+                left(inliner.fetcher(), key, ResourceFailureReason::TooLarge);
             }
             None if !early || inliner.too_many() => {
                 // Charged above if it fits the cap; past it, the second
@@ -942,6 +1096,7 @@ pub(crate) fn plan_links(
                 sheets.loaded.push(Loaded {
                     id,
                     href: href.to_owned(),
+                    key: found.shared(),
                     css,
                     deferred: true,
                     charged,
@@ -949,7 +1104,7 @@ pub(crate) fn plan_links(
             }
             None => left(
                 inliner.fetcher(),
-                href,
+                key,
                 ResourceFailureReason::LeftAsWritten(UNREBASED.to_owned()),
             ),
         }
@@ -982,9 +1137,12 @@ pub(crate) fn plan_imports(
     doc: Option<&'static Encoding>,
     first_url: &mut Option<String>,
     refused: &mut Vec<String>,
+    bases: Option<&Bases>,
 ) -> Result<Imports, Error> {
     let mut imports = Imports::default();
-    let mut inliner = Inliner::new(fetcher, gate, loads, doc).cap_checked(MAX_CHECKED_URLS);
+    let mut inliner = Inliner::new(fetcher, gate, loads, doc)
+        .cap_checked(MAX_CHECKED_URLS)
+        .bases(bases);
     let result = (|| -> Result<(), Error> {
         for (id, href) in stylesheet_links(tree) {
             gate.check()?;
@@ -998,19 +1156,21 @@ pub(crate) fn plan_imports(
         for link in &sheets.loaded {
             gate.check()?;
             let (id, href, css) = (link.id, link.href.as_str(), &*link.css);
+            let key: &str = &link.key;
+            inliner.at(id);
             let mut text = None;
             if link.deferred {
-                inliner.met(href);
+                inliner.met(key);
                 // The room writing it in takes was taken in the first pass,
                 // if it fit the cap then. Its text is rewritten here: it
                 // counts as written.
                 if !link.charged || !inliner.write(css.len()) {
                     left(
                         inliner.fetcher(),
-                        href,
+                        key,
                         ResourceFailureReason::UrlsNotRebased,
                     );
-                    refused.push(href.to_owned());
+                    refused.push(key.to_owned());
                     continue;
                 }
                 match inliner.rebased(css, href)? {
@@ -1021,8 +1181,8 @@ pub(crate) fn plan_imports(
                         } else {
                             ResourceFailureReason::LeftAsWritten(UNREBASED.to_owned())
                         };
-                        left(inliner.fetcher(), href, reason);
-                        refused.push(href.to_owned());
+                        left(inliner.fetcher(), key, reason);
+                        refused.push(key.to_owned());
                         continue;
                     }
                 }
@@ -1036,7 +1196,7 @@ pub(crate) fn plan_imports(
                 continue;
             };
             if link.deferred {
-                imports.links.push((id, href.to_owned(), text));
+                imports.links.push((id, Arc::clone(&link.key), text));
             } else if sheets.links.iter().any(|l| l.id == id && l.text != text) {
                 imports.link_styles.push((id, text));
             }
@@ -1061,6 +1221,7 @@ pub(crate) fn plan_imports(
             if !text_only || !css.contains('@') {
                 continue;
             }
+            inliner.at(id);
             if let Some(full) = inliner.sheet(&css, None)?.filter(|f| *f != css) {
                 imports.styles.push((id, not_empty(full)));
             }
@@ -1082,11 +1243,11 @@ pub(crate) fn import_target(base: Option<&str>, url: &str) -> Option<String> {
 /// applies, where surimono has it: what the loader gave for it in this
 /// render (nothing, where it failed), or a `data:` URL's `text/css`. For the
 /// guard over a page's links.
-pub(crate) fn known_sheet(fetcher: &Fetcher<'_>, href: &str) -> Option<Arc<str>> {
+pub(crate) fn known_sheet(fetcher: &Fetcher<'_>, href: &base::Key<'_>) -> Option<Arc<str>> {
     if is_data(href) {
         return imports::decode_data_url(href).map(|(css, _)| Arc::from(css));
     }
-    match fetcher.loaded.get(href)? {
+    match fetcher.known(href)? {
         Ok(css) => Some(Arc::clone(css)),
         // The loader failed: Chromium gets nothing either (a server's 404).
         Err(ResourceFailureReason::Failed(_)) => Some(Arc::from("")),
@@ -1338,6 +1499,7 @@ mod tests {
             loaded: vec![Loaded {
                 id: 1,
                 href: "a.css".into(),
+                key: Arc::from("a.css"),
                 css: "@Import 'b.css';".into(),
                 deferred: false,
                 charged: false,
