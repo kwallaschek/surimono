@@ -154,11 +154,15 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// goes on without them. The time cap, the page's time limit and a cancel
 /// are looked at before each load, never during one, so the function must
 /// bound its own wait for a single resource: past the limit a render waits
-/// for the one load in hand, however long it takes. Stylesheets also fall
-/// under the time limit for everything after the scripts: past it while
-/// links load, the render fails with
-/// [`Error::PageTimeLimit`](crate::Error::PageTimeLimit), and while imports
-/// load, the page is finished without them (see above).
+/// for the one load in hand, however long it takes. Loads made before the
+/// page's first script runs, its parser's scripts and frames and, on a page
+/// that runs a script, its own links' stylesheets, are under these caps and
+/// a cancel only, not the page's time limit. Loads after the scripts fall
+/// under the time limit for everything after them: the stylesheets of a page
+/// that runs no script and of `<link>`s a script added, past it while they
+/// load, fail the render with
+/// [`Error::PageTimeLimit`](crate::Error::PageTimeLimit); imports, past it,
+/// leave the page finished without them (see above).
 ///
 /// ```
 /// use surimono::{Options, Renderer, ResourceLoader};
@@ -656,6 +660,26 @@ impl<'a> Fetcher<'a> {
         self.charge(bytes.saturating_mul(FINISH_BYTES_PER_BYTE))
     }
 
+    /// Takes `bytes` for the `data:` sheet `url` from the room now, for the
+    /// page's scripts, and marks the finish pass's next charge for it as paid.
+    pub(crate) fn prepay(&mut self, url: &str, bytes: usize) -> bool {
+        if !self.charge(bytes) {
+            return false;
+        }
+        *self.paid.entry(url.to_owned()).or_default() += 1;
+        true
+    }
+
+    /// [`Fetcher::charge`] for the `data:` sheet `url`, free once if the
+    /// scripts' copy paid for it ([`Fetcher::prepay`]).
+    pub(crate) fn charge_for(&mut self, url: &str, bytes: usize) -> bool {
+        if let Some(paid) = self.paid.get_mut(url).filter(|p| **p > 0) {
+            *paid -= 1;
+            return true;
+        }
+        self.charge(bytes)
+    }
+
     /// Takes `bytes` from what this render's resources may hold, if they fit.
     pub(crate) fn charge(&mut self, bytes: usize) -> bool {
         match self.room.checked_sub(bytes) {
@@ -944,7 +968,10 @@ pub(crate) fn sheet_for_scripts(
     base: bool,
 ) -> Option<Arc<str>> {
     if is_data(&imports::trimmed(href)) {
-        return imports::decode_data_url(href).map(|(css, _)| Arc::from(css));
+        // Charged as a load is, once: the finish pass's write of it doesn't
+        // charge it again ([`Fetcher::charge_for`]).
+        let (css, _) = imports::decode_data_url(href)?;
+        return fetcher.prepay(href, css.len()).then(|| Arc::from(css));
     }
     if base && imports::scheme_of(&imports::trimmed(href)).is_none() {
         return None;

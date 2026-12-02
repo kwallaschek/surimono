@@ -218,32 +218,34 @@ fn a_sheet_that_did_not_block_the_scripts_is_there_by_load() {
 }
 
 #[test]
-fn another_origins_rules_are_its_own() {
-    // `cross-origin-insert`.
+fn a_sheet_the_caller_gave_is_readable_whatever_its_url() {
+    // `abs-same-origin`: Chromium 153 reads a same-origin sheet linked by an
+    // absolute URL. With no page address (P2-MOD-05) every URL may be the
+    // page's own, so a sheet the caller gave is readable, also one Chromium
+    // would keep from a cross-origin page (`cross-origin`: SecurityError
+    // there; COMPAT). On 5c9d3b66 these threw SecurityError.
+    for href in [
+        "http://probe.test/abs-same-origin/a.css",
+        "//other.test/a.css",
+        "https://cdn.example/a.css",
+    ] {
+        assert_eq!(
+            run(&page(
+                &format!("<link rel=stylesheet href={href}>"),
+                "",
+                REPORTED
+            )),
+            "1 || LINK,a.css,,false,#0,text/css,2:1/p { color: red; };1/.x { margin: 1px; } ## L:LINK,a.css,,false,#0,text/css,2:1/p { color: red; };1/.x { margin: 1px; }",
+            "{href}"
+        );
+    }
     assert_eq!(
         run(&page(
             "<link rel=stylesheet href=http://other.test/a.css>",
             "",
-            r#"var s=document.querySelector("link").sheet;var r=[];try{s.insertRule("a{}",0);r.push("ok")}catch(e){r.push(e.name)}try{s.deleteRule(0);r.push("ok")}catch(e){r.push(e.name)}try{r.push(s.rules.length)}catch(e){r.push(e.name)}r.push(s.disabled,s.media.mediaText,s.href.slice(0,17));o.textContent=r.join(",")"#
+            r#"var s=document.querySelector("link").sheet;var r=[];try{s.insertRule("a { }",0);r.push("ok")}catch(e){r.push(e.name)}try{s.deleteRule(0);r.push("ok")}catch(e){r.push(e.name)}r.push(s.rules.length);o.textContent=r.join(",")"#
         )),
-        "SecurityError,SecurityError,SecurityError,false,,http://other.test"
-    );
-    // `scheme-relative`, and `cross-origin-cors`: a CORS load is readable.
-    assert!(
-        run(&page(
-            "<link rel=stylesheet href=//other.test/a.css>",
-            "",
-            REPORTED
-        ))
-        .ends_with("E:SecurityError")
-    );
-    assert_eq!(
-        run(&page(
-            "<link rel=stylesheet crossorigin href=http://other.test/a.css>",
-            "",
-            REPORTED
-        )),
-        "1 || LINK,a.css,,false,#0,text/css,2:1/p { color: red; };1/.x { margin: 1px; } ## L:LINK,a.css,,false,#0,text/css,2:1/p { color: red; };1/.x { margin: 1px; }"
+        "ok,ok,2"
     );
     // `data-link`: a `data:` sheet is the page's.
     let data = "data:text/css,p%20%7B%20color:%20red;%20%7D";
@@ -426,4 +428,84 @@ fn a_large_sheets_rules_are_read_within_the_time_limit() {
         matches!(out, Err(DomError::Sandbox(SandboxError::TimeLimit))),
         "{out:?}"
     );
+}
+
+#[test]
+fn a_rules_style_reads_as_chromiums() {
+    // `rule-style-read`, `rule-style-write`, `rule-style-in-style` (Chromium
+    // 153; this suite's probes), and the reviewer's `r-rule-style` and
+    // `r-cssom-vars` of #228: on 5c9d3b66 `rule.style` was undefined and
+    // these threw TypeError. `parentRule` is null here (COMPAT).
+    let sheet: Arc<str> =
+        Arc::from("p { color: red !important; margin-top: 2px; }\n:root { --brand: #123456; }");
+    let read = |script: &str| {
+        run_with(
+            &page("<link rel=stylesheet href=s.css>", "", script),
+            limits(),
+            |_| Some(Arc::clone(&sheet)),
+        )
+        .0
+        .unwrap()
+    };
+    assert_eq!(
+        read(
+            r#"var r=document.styleSheets[0].cssRules;var a=r[0].style,b=r[1].style;o.textContent=[a===r[0].style,a instanceof CSSStyleDeclaration,a.length,a.item(0),a.item(1),a.getPropertyValue("color"),a.getPropertyPriority("color"),a.getPropertyPriority("margin-top"),a.marginTop,a.cssText,b.getPropertyValue("--brand"),b.length].join("|")"#
+        ),
+        "true|true|2|color|margin-top|red|important||2px|color: red !important; margin-top: 2px;|#123456|1"
+    );
+    // A theme reader walking every sheet's rules (`r-cssom-vars`).
+    assert_eq!(
+        read(
+            r#"var v=[];[].forEach.call(document.styleSheets,function(s){[].forEach.call(s.cssRules,function(r){if(r.selectorText===':root')v.push(r.style.getPropertyValue('--brand'))})});o.textContent=v.join(',')"#
+        ),
+        "#123456"
+    );
+    // A write is the script's: it reads back, and the link prints as given.
+    assert_eq!(
+        run(&page(
+            "<link rel=stylesheet href=a.css>",
+            "",
+            r#"var r=document.styleSheets[0].cssRules[0];r.style.color="blue";r.style.setProperty("top","1px");o.textContent=[r.style.color,r.style.top,r.style.length].join("|")"#
+        )),
+        "blue|1px|2"
+    );
+    assert_eq!(
+        run(&page(
+            "<style>p { color: red; }</style>",
+            "",
+            r#"var r=document.styleSheets[0].cssRules[0];o.textContent=[r.style.color,r.style.length].join("|")"#
+        )),
+        "red|1"
+    );
+}
+
+#[test]
+fn reading_a_sheet_past_the_scripts_room_is_a_memory_limit() {
+    // #228's review: reading the rules of a sheet as large as the caller's
+    // memory limit held about 56 bytes a byte outside any limit (45 MB:
+    // 1.46 GB, an abort under an address cap). The answer is written as the
+    // rules are found and refused once it would pass the script's heap.
+    let big: Arc<str> = Arc::from("a{}".repeat(4_000_000));
+    let mut small = limits();
+    small.memory_bytes = 8 << 20;
+    small.time = std::time::Duration::from_secs(60);
+    let html = page(
+        "<link rel=stylesheet href=big.css>",
+        "",
+        "o.textContent=document.querySelector('link').sheet.cssRules.length",
+    );
+    let (out, _) = run_with(&html, small, |_| Some(Arc::clone(&big)));
+    assert!(
+        matches!(out, Err(DomError::Sandbox(SandboxError::MemoryLimit))),
+        "{out:?}"
+    );
+    // A sheet of a few MB of real rules reads at the default limits.
+    let real: Arc<str> = Arc::from(
+        (0..60_000)
+            .map(|i| format!(".c{i} {{ color: red; margin: 0 auto; }}\n"))
+            .collect::<String>(),
+    );
+    assert!(real.len() > 2 << 20);
+    let (out, _) = run_with(&html, limits(), |_| Some(Arc::clone(&real)));
+    assert_eq!(out.unwrap(), "60000");
 }

@@ -61,6 +61,7 @@
   function makeRule(sheet, kind, prelude, text) {
     const r = make(kind === 1 ? I_CSSStyleRule : I_CSSRule);
     r.kind = kind; r.prelude = prelude; r.text = text; r.sheet = sheet;
+    r.owner = sheet.owner;
     return r;
   }
   // Fields, each after a NUL, three to a rule.
@@ -86,7 +87,7 @@
   }
   function sheetRecord(owner) {
     const s = make(I_CSSStyleSheet);
-    s.owner = owner; s.link = false; s.crossOrigin = false; s.href = null;
+    s.owner = owner; s.link = false; s.href = null;
     s.mediaText = serializeMedia(attrOf(owner, 'media'));
     s.mediaList = undefined;
     s.disabled = startsDisabled(owner);
@@ -100,18 +101,25 @@
   // A linked sheet's rules: one string and its fields' offsets, a record made
   // per rule asked for, all of them on an edit (DESIGN.md, "Linked sheets").
   const Int32ArrayCtor = Int32Array;
+  const lastIndexOf = String.prototype.lastIndexOf;
+  // `\0kind\0n\0text` per rule, then `\0count` (src/sheet.rs): only where
+  // each rule starts is kept, 4 bytes a rule.
   function lazyOf(s) {
     if (s.lazy === undefined) {
       const joined = D.call(OP_linkSheetRules, s.owner.g, s.owner.h);
-      let fields = 0;
-      for (let at = apply(indexOf, joined, ['\0', 0]); at >= 0; at = apply(indexOf, joined, ['\0', at + 1])) fields++;
-      const n = (fields / 3) | 0;
-      const ends = new Int32ArrayCtor(3 * n + 1);
-      let i = 0;
-      for (let at = apply(indexOf, joined, ['\0', 0]); at >= 0 && i < 3 * n; at = apply(indexOf, joined, ['\0', at + 1])) ends[i++] = at;
-      ends[3 * n] = joined.length;
+      const end = apply(lastIndexOf, joined, ['\0']);
+      const n = +apply(slice, joined, [end + 1]);
+      const starts = new Int32ArrayCtor(n + 1);
+      let at = 0;
+      for (let i = 0; i < n; i++) {
+        starts[i] = at;
+        const b = apply(indexOf, joined, ['\0', at + 1]);
+        const c = apply(indexOf, joined, ['\0', b + 1]);
+        at = apply(indexOf, joined, ['\0', c + 1]);
+      }
+      starts[n] = end;
       const z = create(null);
-      z.joined = joined; z.ends = ends; z.n = n; z.made = create(null);
+      z.joined = joined; z.starts = starts; z.n = n; z.made = create(null);
       s.lazy = z;
     }
     return s.lazy;
@@ -120,9 +128,12 @@
     const z = lazyOf(s);
     let r = z.made[i];
     if (r === undefined) {
-      const e = z.ends;
-      const field = (k) => apply(slice, z.joined, [e[3 * i + k] + 1, e[3 * i + k + 1]]);
-      r = makeRule(s, +field(0), field(1), field(2));
+      const j = z.joined, a = z.starts[i];
+      const b = apply(indexOf, j, ['\0', a + 1]);
+      const c = apply(indexOf, j, ['\0', b + 1]);
+      const text = apply(slice, j, [c + 1, z.starts[i + 1]]);
+      const prelude = apply(slice, text, [0, +apply(slice, j, [b + 1, c])]);
+      r = makeRule(s, +apply(slice, j, [a + 1, b]), prelude, text);
       z.made[i] = r;
     }
     return r;
@@ -136,10 +147,6 @@
       s.lazy = null;
     }
     return s.rules;
-  }
-  // CSSOM §6.1.1: no rules of a sheet whose origin-clean flag is unset.
-  function clean(s) {
-    if (s.crossOrigin) throwDom('SecurityError', 'Cannot access rules');
   }
   // HTML §4.2.6: a `type` of anything but CSS has no sheet.
   function cssType(e) {
@@ -162,13 +169,6 @@
   // document; one that didn't block the scripts from `load` on (DESIGN.md).
   const linkHref = rdescriptor(protos[I_HTMLLinkElement], 'href').get;
   let lateSheets = false;
-  function linkLoads(e) {
-    const rel = attrOf(e, 'rel');
-    if (rel === null || !hasToken(rel, 'stylesheet')) return false;
-    if (attrOf(e, 'disabled') !== null || !cssType(e)) return false;
-    const href = attrOf(e, 'href');
-    return href !== null && !isSpaces(href);
-  }
   const isSpace = (c) => c === 9 || c === 10 || c === 12 || c === 13 || c === 32;
   function hasToken(value, token) {
     const v = asciiLower(value);
@@ -181,19 +181,16 @@
     }
     return false;
   }
-  function isSpaces(v) {
-    for (let i = 0; i < v.length; i++) if (!isSpace(apply(charCodeAt, v, [i]))) return false;
-    return true;
-  }
   H.HTMLLinkElement_sheet = (e) => {
-    if (!connected(e) || !linkLoads(e)) return null;
+    // Rust reads `rel`, `disabled`, `type` and `href` (src/sheet.rs).
+    if (!connected(e)) return null;
     const state = D.call(OP_linkSheetState, e.g, e.h);
     if (state === 0 || ((state & 2) === 0 && !lateSheets)) return null;
     if (e.sheet === undefined) {
       const s = sheetRecord(e);
       s.link = true;
-      s.crossOrigin = (state & 4) !== 0;
-      s.href = apply(linkHref, e.w, []);
+      // `link.href` when first asked for, not for every sheet a list makes.
+      s.href = undefined;
       s.rules = undefined;
       s.lazy = undefined;
       e.sheet = s;
@@ -201,7 +198,10 @@
     return e.sheet.w;
   };
   H.StyleSheet_type = () => 'text/css';
-  H.StyleSheet_href = (s) => s.href;
+  H.StyleSheet_href = (s) => {
+    if (s.href === undefined) s.href = apply(linkHref, s.owner.w, []);
+    return s.href;
+  };
   H.StyleSheet_ownerNode = (s) => (current_(s) ? s.owner.w : null);
   H.StyleSheet_media = (s) => mediaOf(s);
   H.StyleSheet_disabled = (s) => s.disabled;
@@ -212,12 +212,12 @@
     return v === null || v === '' ? null : v;
   };
   H.CSSStyleSheet_ownerRule = () => null;
-  H.CSSStyleSheet_cssRules = (s) => { clean(s); return s.list; };
-  H.CSSStyleSheet_rules = (s) => { clean(s); return s.list; };
+  H.CSSStyleSheet_cssRules = (s) => s.list;
+  H.CSSStyleSheet_rules = (s) => s.list;
   // A sheet its element has replaced still works, and is nothing to the page.
   function current_(s) {
     const e = s.owner;
-    if (s.link) return e.sheet === s && connected(e) && linkLoads(e);
+    if (s.link) return e.sheet === s && connected(e) && D.call(OP_linkSheetState, e.g, e.h) !== 0;
     return e.sheet === s && e.sheetGeneration === generation(e) && connected(e);
   }
   // An edit to a style element's sheet goes to Rust, for the print.
@@ -225,7 +225,6 @@
   // CSSOM "insert a CSS rule", without what needs a rule's meaning: `@import`
   // comes before other rules, and a statement can't follow a style rule.
   function insertRule(s, text, index) {
-    clean(s);
     const rules = rulesOf(s);
     const fields = n.cssRule(text);
     if (index > rules.n) indexError('the index');
@@ -255,7 +254,6 @@
     return index;
   }
   function deleteRule(s, index) {
-    clean(s);
     const rules = rulesOf(s);
     if (index >= rules.n) indexError('the index');
     if (printed(s)) D.call(OP_sheetDelete, s.owner.g, s.owner.h, index);
@@ -267,7 +265,6 @@
   H.CSSStyleSheet_deleteRule = deleteRule;
   H.CSSStyleSheet_removeRule = deleteRule;
   H.CSSStyleSheet_addRule = (s, selector, style, index) => {
-    clean(s);
     const at = index === undefined ? rulesOf(s).n : index;
     insertRule(s, `${selector} { ${style} }`, at);
     return -1;
@@ -280,6 +277,19 @@
   H.CSSRule_parentStyleSheet = (r) => (r.sheet === null ? null : r.sheet.w);
   H.CSSRule_type = (r) => r.kind;
   H.CSSStyleRule_selectorText = (r) => r.prelude;
+  // CSSOM §6.4.3: the rule's declarations, made when first asked for, from
+  // its text after the selector, `{ … }`: read as an element's `style` is,
+  // on an element in no tree, so a change stays with the script (host.rs).
+  H.CSSStyleRule_style = (r) => {
+    if (r.style === undefined) {
+      const t = apply(slice, r.text, [r.prelude.length]);
+      const open = apply(indexOf, t, ['{']);
+      const close = apply(lastIndexOf, t, ['}']);
+      const body = open >= 0 && close > open ? apply(slice, t, [open + 1, close]) : '';
+      r.style = wrap(r.owner.g, D.call(OP_ruleStyle, r.owner.g, r.owner.h, body));
+    }
+    return r.style;
+  };
   // Only a selector with no rule's shape changes nothing: as for `insertRule`, what
   // the selector means isn't judged.
   H.set_CSSStyleRule_selectorText = (r, v) => {

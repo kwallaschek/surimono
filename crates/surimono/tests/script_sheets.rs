@@ -354,3 +354,140 @@ fn a_cancel_while_sheets_load_ends_the_render() {
     let asked = *asked.lock().unwrap();
     assert!(asked < 10, "{asked}");
 }
+
+#[test]
+fn a_base_in_a_comment_is_no_base() {
+    // #228's review: `<!-- <base href=x/> -->` gave the scripts an empty
+    // sheet, as the page's text has `<base`; Chromium 153 shows the sheet's 2
+    // rules (`base-in-comment`), and the finish pass writes it in.
+    let page = format!(
+        "{HEAD}<!-- <base href=\"x/\"> --><link rel=stylesheet href=a.css></head><body><p id=o>?</p><script>document.getElementById('o').textContent=document.styleSheets[0].cssRules.length</script></body></html>"
+    );
+    let a = ("a.css", "p { color: red; }\n.x { margin: 1px; }".to_owned());
+    let (out, asked) = render(&page, &[a], roomy());
+    assert_eq!(shown(&out), "2");
+    assert_eq!(asked, ["a.css"]);
+    // A real `<base>` on a page that runs a script still keeps the link's
+    // URL from the loader (#226), and the scripts see an empty sheet.
+    let page = page.replace("<!-- <base href=\"x/\"> -->", "<base href=\"x/\">");
+    let (out, asked) = render(&page, &[("x/a.css", "p{top:0}".to_owned())], roomy());
+    assert_eq!(shown(&out), "0");
+    assert!(asked.is_empty(), "{asked:?}");
+}
+
+#[test]
+fn a_data_sheet_for_the_scripts_is_charged_once() {
+    // #228's review: a `data:` sheet decoded for the scripts took no room. It
+    // takes its bytes once: the finish pass's write of it doesn't take them
+    // again, so a limit with room for the write (1 + 4 bytes a byte, #225)
+    // still writes it in; a sheet past the room is an empty sheet to them.
+    let page_of = |rules: usize| {
+        let css: String = (0..rules).map(|i| format!(".d{i}{{top:0}}\n")).collect();
+        let href = format!(
+            "data:text/css,{}",
+            css.replace('\n', "%0A")
+                .replace('{', "%7B")
+                .replace('}', "%7D")
+        );
+        let page = format!(
+            "{HEAD}<link rel=stylesheet href=\"{href}\"></head><body><p id=o>?</p><script>document.getElementById('o').textContent=document.styleSheets[0].cssRules.length</script></body></html>"
+        );
+        (css.len(), page)
+    };
+    let render_at = |room: usize, page: &str| {
+        let limits = Limits {
+            memory_bytes: room,
+            ..roomy()
+        };
+        let renderer = Renderer::new(options(limits)).unwrap();
+        renderer
+            .render_page(page)
+            .unwrap_or_else(|e| panic!("{room}: {e}"))
+    };
+    // About 0.9 MB: room for the scripts' copy and the write, not for a
+    // second charge of its bytes.
+    let (len, page) = page_of(60_000);
+    let out = render_at(5 * len + len / 2 + (2 << 20), &page);
+    assert_eq!(shown(&out), "60000");
+    assert!(out.html.contains(".d59999{top:0}"));
+    // About 6.6 MB against a 5 MiB limit: the scripts see an empty sheet.
+    let (len, page) = page_of(450_000);
+    assert!(len > 5 << 20);
+    let out = render_at(5 << 20, &page);
+    assert_eq!(shown(&out), "0");
+}
+
+#[test]
+fn many_links_cost_the_scripts_little() {
+    // #228's review: one `document.styleSheets.length` over 10,000 links took
+    // 2.3 s more than main (each sheet read `link.href`), past the default
+    // time limit; main rendered. The `href` is read when asked for.
+    let links: String = (0..10_000)
+        .map(|i| format!("<link rel=stylesheet href=s{i}.css>"))
+        .collect();
+    let page = format!(
+        "{HEAD}{links}</head><body><p id=o>?</p><script>document.getElementById('o').textContent=document.styleSheets.length+','+document.styleSheets[9999].href</script></body></html>"
+    );
+    let renderer = Renderer::new(options(Limits::default())).unwrap();
+    let out = renderer
+        .render_page(&page)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(shown(&out), "10000,s9999.css");
+}
+
+#[test]
+fn a_sheet_too_large_to_read_ends_in_a_typed_error() {
+    // #228's review: reading the rules of a 45 MB sheet of `a{}`s took 1.46
+    // GB and, under an address cap, aborted the process. The answer the
+    // script would get is past its heap: a typed error, in a fraction of
+    // the time limit.
+    let page = format!(
+        "{HEAD}<link rel=stylesheet href=a.css></head><body><p id=o>?</p><script>document.getElementById('o').textContent=document.querySelector('link').sheet.cssRules.length</script></body></html>"
+    );
+    let (loader, _) = loader(&[("a.css", "a{}".repeat(15_000_000))], Duration::ZERO);
+    let limits = Limits {
+        time: Duration::from_secs(60),
+        ..Limits::default()
+    };
+    let renderer = Renderer::new(options(limits).resource_loader(loader)).unwrap();
+    let started = Instant::now();
+    let result = renderer.render_page(&page);
+    assert!(
+        matches!(result, Err(surimono::Error::PageMemoryLimit)),
+        "{:?}",
+        result.map(|o| o.report)
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(30),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn sheets_loaded_for_the_scripts_are_not_under_the_page_time_limit() {
+    // `ResourceLoader`'s doc (#228's review): the links of a page that runs a
+    // script load before it, as its parser scripts do, under the loads' caps
+    // and not the page's time limit. 30 links at 100 ms, a 1 s limit.
+    let mut links = String::new();
+    let mut files = Vec::new();
+    for i in 0..30 {
+        links.push_str(&format!("<link rel=stylesheet href=s{i}.css>"));
+        files.push((format!("s{i}.css"), format!(".s{i}{{top:0}}")));
+    }
+    let files: Vec<(&str, String)> = files.iter().map(|(u, t)| (u.as_str(), t.clone())).collect();
+    let (loader, asked) = loader(&files, Duration::from_millis(100));
+    let limits = Limits {
+        time: Duration::from_secs(1),
+        ..Limits::default()
+    };
+    let renderer = Renderer::new(options(limits).resource_loader(loader)).unwrap();
+    let page = format!(
+        "{HEAD}{links}</head><body><p id=o>?</p><script>document.getElementById('o').textContent=document.styleSheets.length</script></body></html>"
+    );
+    let out = renderer
+        .render_page(&page)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(shown(&out), "30");
+    assert_eq!(asked.lock().unwrap().len(), 30);
+}

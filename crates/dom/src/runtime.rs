@@ -554,7 +554,7 @@ impl DomRuntime {
             let text = sheet(&href);
             let mut host = self.host.borrow_mut();
             let doc = host.doc.as_mut().ok_or(DomError::NoDocument)?;
-            doc.set_link_sheet(id, &href, text);
+            doc.set_link_sheet(id, text);
         }
         Ok(count)
     }
@@ -783,6 +783,10 @@ impl DomRuntime {
         let mut host = self.host.borrow_mut();
         host.fault = None;
         host.deadline = Some(self.sandbox.deadline());
+        let memory = self.sandbox.limits().memory_bytes;
+        if let Some(doc) = host.doc.as_mut() {
+            doc.script_memory = memory;
+        }
         host.event_loop = self.sandbox.event_loop();
     }
 

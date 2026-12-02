@@ -717,100 +717,100 @@ konst(33, "DOCUMENT_POSITION_FOLLOWING", 0x04);
 konst(33, "DOCUMENT_POSITION_CONTAINS", 0x08);
 konst(33, "DOCUMENT_POSITION_CONTAINED_BY", 0x10);
 konst(33, "DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC", 0x20);
-attr(33, "nodeType", function () { const s = self(this, 33); const r = D.call(52, s.g, s.h); return r; });
-attr(33, "nodeName", function () { const s = self(this, 33); const r = D.call(53, s.g, s.h); return r; });
-attr(33, "baseURI", function () { const s = self(this, 33); const r = D.call(54, s.g, s.h); return r; });
-attr(33, "isConnected", function () { const s = self(this, 33); const r = D.call(55, s.g, s.h); return r; });
-attr(33, "ownerDocument", function () { const s = self(this, 33); const r = D.call(56, s.g, s.h); return wrap(s.g, r); });
-attr(33, "parentNode", function () { const s = self(this, 33); const r = D.call(57, s.g, s.h); return wrap(s.g, r); });
-attr(33, "parentElement", function () { const s = self(this, 33); const r = D.call(58, s.g, s.h); return wrap(s.g, r); });
-op(33, "hasChildNodes", { "hasChildNodes"() { const s = self(this, 33); const argc = arguments.length; const r = D.call(59, s.g, s.h); return r; } }["hasChildNodes"]);
-attr(33, "firstChild", function () { const s = self(this, 33); const r = D.call(60, s.g, s.h); return wrap(s.g, r); });
-attr(33, "lastChild", function () { const s = self(this, 33); const r = D.call(61, s.g, s.h); return wrap(s.g, r); });
-attr(33, "previousSibling", function () { const s = self(this, 33); const r = D.call(62, s.g, s.h); return wrap(s.g, r); });
-attr(33, "nextSibling", function () { const s = self(this, 33); const r = D.call(63, s.g, s.h); return wrap(s.g, r); });
-attr(33, "nodeValue", function () { const s = self(this, 33); const r = D.call(64, s.g, s.h); return r; }, function (v) { const s = self(this, 33); D.call(65, s.g, s.h, (v === null || v === undefined ? null : str(v))); });
-attr(33, "textContent", function () { const s = self(this, 33); const r = D.call(66, s.g, s.h); return r; }, function (v) { const s = self(this, 33); D.call(67, s.g, s.h, (v === null || v === undefined ? null : str(v))); });
-op(33, "getRootNode", { "getRootNode"() { const s = self(this, 33); const argc = arguments.length; const r = D.call(68, s.g, s.h, (((o0) => o0 === undefined ? undefined : undefined)((argc > 0 ? arguments[0] : undefined)))); return wrap(s.g, r); } }["getRootNode"]);
-attr(33, "childNodes", function () { const s = self(this, 33); const r = D.call(69, s.g, s.h); return wrap(s.g, r); });
-op(33, "normalize", { "normalize"() { const s = self(this, 33); const argc = arguments.length; const r = D.call(70, s.g, s.h); return r; } }["normalize"]);
-op(33, "cloneNode", { "cloneNode"() { const s = self(this, 33); const argc = arguments.length; const r = D.call(71, s.g, s.h, (((o0) => o0 === undefined ? false : !!o0)((argc > 0 ? arguments[0] : undefined)))); return wrap(s.g, r); } }["cloneNode"]);
-op(33, "isEqualNode", { "isEqualNode"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "isEqualNode"); const r = D.call(72, s.g, s.h, (a0 === null || a0 === undefined ? 0 : obj(a0, 33, s.g))); return r; } }["isEqualNode"]);
-op(33, "isSameNode", { "isSameNode"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "isSameNode"); const r = D.call(73, s.g, s.h, (a0 === null || a0 === undefined ? 0 : obj(a0, 33, s.g))); return r; } }["isSameNode"]);
-op(33, "lookupPrefix", { "lookupPrefix"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "lookupPrefix"); const r = D.call(74, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0))); return r; } }["lookupPrefix"]);
-op(33, "lookupNamespaceURI", { "lookupNamespaceURI"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "lookupNamespaceURI"); const r = D.call(75, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0))); return r; } }["lookupNamespaceURI"]);
-op(33, "isDefaultNamespace", { "isDefaultNamespace"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "isDefaultNamespace"); const r = D.call(76, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0))); return r; } }["isDefaultNamespace"]);
-op(33, "compareDocumentPosition", { "compareDocumentPosition"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "compareDocumentPosition"); const r = D.call(77, s.g, s.h, obj(a0, 33, s.g)); return r; } }["compareDocumentPosition"]);
-op(33, "contains", { "contains"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "contains"); const r = D.call(78, s.g, s.h, (a0 === null || a0 === undefined ? 0 : obj(a0, 33, s.g))); return r; } }["contains"]);
-op(33, "insertBefore", { "insertBefore"(a0, a1) { const s = self(this, 33); const argc = arguments.length; need(argc, 2, "insertBefore"); const r = D.call(79, s.g, s.h, obj(a0, 33, s.g), (a1 === null || a1 === undefined ? 0 : obj(a1, 33, s.g))); return wrap(s.g, r); } }["insertBefore"]);
-op(33, "appendChild", { "appendChild"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "appendChild"); const r = D.call(80, s.g, s.h, obj(a0, 33, s.g)); return wrap(s.g, r); } }["appendChild"]);
-op(33, "replaceChild", { "replaceChild"(a0, a1) { const s = self(this, 33); const argc = arguments.length; need(argc, 2, "replaceChild"); const r = D.call(81, s.g, s.h, obj(a0, 33, s.g), obj(a1, 33, s.g)); return wrap(s.g, r); } }["replaceChild"]);
-op(33, "removeChild", { "removeChild"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "removeChild"); const r = D.call(82, s.g, s.h, obj(a0, 33, s.g)); return wrap(s.g, r); } }["removeChild"]);
+attr(33, "nodeType", function () { const s = self(this, 33); const r = D.call(53, s.g, s.h); return r; });
+attr(33, "nodeName", function () { const s = self(this, 33); const r = D.call(54, s.g, s.h); return r; });
+attr(33, "baseURI", function () { const s = self(this, 33); const r = D.call(55, s.g, s.h); return r; });
+attr(33, "isConnected", function () { const s = self(this, 33); const r = D.call(56, s.g, s.h); return r; });
+attr(33, "ownerDocument", function () { const s = self(this, 33); const r = D.call(57, s.g, s.h); return wrap(s.g, r); });
+attr(33, "parentNode", function () { const s = self(this, 33); const r = D.call(58, s.g, s.h); return wrap(s.g, r); });
+attr(33, "parentElement", function () { const s = self(this, 33); const r = D.call(59, s.g, s.h); return wrap(s.g, r); });
+op(33, "hasChildNodes", { "hasChildNodes"() { const s = self(this, 33); const argc = arguments.length; const r = D.call(60, s.g, s.h); return r; } }["hasChildNodes"]);
+attr(33, "firstChild", function () { const s = self(this, 33); const r = D.call(61, s.g, s.h); return wrap(s.g, r); });
+attr(33, "lastChild", function () { const s = self(this, 33); const r = D.call(62, s.g, s.h); return wrap(s.g, r); });
+attr(33, "previousSibling", function () { const s = self(this, 33); const r = D.call(63, s.g, s.h); return wrap(s.g, r); });
+attr(33, "nextSibling", function () { const s = self(this, 33); const r = D.call(64, s.g, s.h); return wrap(s.g, r); });
+attr(33, "nodeValue", function () { const s = self(this, 33); const r = D.call(65, s.g, s.h); return r; }, function (v) { const s = self(this, 33); D.call(66, s.g, s.h, (v === null || v === undefined ? null : str(v))); });
+attr(33, "textContent", function () { const s = self(this, 33); const r = D.call(67, s.g, s.h); return r; }, function (v) { const s = self(this, 33); D.call(68, s.g, s.h, (v === null || v === undefined ? null : str(v))); });
+op(33, "getRootNode", { "getRootNode"() { const s = self(this, 33); const argc = arguments.length; const r = D.call(69, s.g, s.h, (((o0) => o0 === undefined ? undefined : undefined)((argc > 0 ? arguments[0] : undefined)))); return wrap(s.g, r); } }["getRootNode"]);
+attr(33, "childNodes", function () { const s = self(this, 33); const r = D.call(70, s.g, s.h); return wrap(s.g, r); });
+op(33, "normalize", { "normalize"() { const s = self(this, 33); const argc = arguments.length; const r = D.call(71, s.g, s.h); return r; } }["normalize"]);
+op(33, "cloneNode", { "cloneNode"() { const s = self(this, 33); const argc = arguments.length; const r = D.call(72, s.g, s.h, (((o0) => o0 === undefined ? false : !!o0)((argc > 0 ? arguments[0] : undefined)))); return wrap(s.g, r); } }["cloneNode"]);
+op(33, "isEqualNode", { "isEqualNode"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "isEqualNode"); const r = D.call(73, s.g, s.h, (a0 === null || a0 === undefined ? 0 : obj(a0, 33, s.g))); return r; } }["isEqualNode"]);
+op(33, "isSameNode", { "isSameNode"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "isSameNode"); const r = D.call(74, s.g, s.h, (a0 === null || a0 === undefined ? 0 : obj(a0, 33, s.g))); return r; } }["isSameNode"]);
+op(33, "lookupPrefix", { "lookupPrefix"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "lookupPrefix"); const r = D.call(75, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0))); return r; } }["lookupPrefix"]);
+op(33, "lookupNamespaceURI", { "lookupNamespaceURI"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "lookupNamespaceURI"); const r = D.call(76, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0))); return r; } }["lookupNamespaceURI"]);
+op(33, "isDefaultNamespace", { "isDefaultNamespace"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "isDefaultNamespace"); const r = D.call(77, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0))); return r; } }["isDefaultNamespace"]);
+op(33, "compareDocumentPosition", { "compareDocumentPosition"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "compareDocumentPosition"); const r = D.call(78, s.g, s.h, obj(a0, 33, s.g)); return r; } }["compareDocumentPosition"]);
+op(33, "contains", { "contains"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "contains"); const r = D.call(79, s.g, s.h, (a0 === null || a0 === undefined ? 0 : obj(a0, 33, s.g))); return r; } }["contains"]);
+op(33, "insertBefore", { "insertBefore"(a0, a1) { const s = self(this, 33); const argc = arguments.length; need(argc, 2, "insertBefore"); const r = D.call(80, s.g, s.h, obj(a0, 33, s.g), (a1 === null || a1 === undefined ? 0 : obj(a1, 33, s.g))); return wrap(s.g, r); } }["insertBefore"]);
+op(33, "appendChild", { "appendChild"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "appendChild"); const r = D.call(81, s.g, s.h, obj(a0, 33, s.g)); return wrap(s.g, r); } }["appendChild"]);
+op(33, "replaceChild", { "replaceChild"(a0, a1) { const s = self(this, 33); const argc = arguments.length; need(argc, 2, "replaceChild"); const r = D.call(82, s.g, s.h, obj(a0, 33, s.g), obj(a1, 33, s.g)); return wrap(s.g, r); } }["replaceChild"]);
+op(33, "removeChild", { "removeChild"(a0) { const s = self(this, 33); const argc = arguments.length; need(argc, 1, "removeChild"); const r = D.call(83, s.g, s.h, obj(a0, 33, s.g)); return wrap(s.g, r); } }["removeChild"]);
 
 // Element
 iface(34, "Element", 33, null);
-attr(34, "namespaceURI", function () { const s = self(this, 34); const r = D.call(83, s.g, s.h); return r; });
-attr(34, "prefix", function () { const s = self(this, 34); const r = D.call(84, s.g, s.h); return r; });
-attr(34, "localName", function () { const s = self(this, 34); const r = D.call(85, s.g, s.h); return r; });
-attr(34, "tagName", function () { const s = self(this, 34); const r = D.call(86, s.g, s.h); return r; });
-attr(34, "id", function () { const s = self(this, 34); const r = D.call(87, s.g, s.h); return r; }, function (v) { const s = self(this, 34); D.call(88, s.g, s.h, str(v)); });
-attr(34, "className", function () { const s = self(this, 34); const r = D.call(89, s.g, s.h); return r; }, function (v) { const s = self(this, 34); D.call(90, s.g, s.h, str(v)); });
-attr(34, "classList", function () { const s = self(this, 34); const r = D.call(91, s.g, s.h); return wrap(s.g, r); }, function (v) { self(this, 34); this.classList.value = v; });
-attr(34, "slot", function () { const s = self(this, 34); const r = D.call(92, s.g, s.h); return r; }, function (v) { const s = self(this, 34); D.call(93, s.g, s.h, str(v)); });
-attr(34, "attributes", function () { const s = self(this, 34); const r = D.call(94, s.g, s.h); return wrap(s.g, r); });
-op(34, "hasAttributes", { "hasAttributes"() { const s = self(this, 34); const argc = arguments.length; const r = D.call(95, s.g, s.h); return r; } }["hasAttributes"]);
-op(34, "getAttributeNames", { "getAttributeNames"() { const s = self(this, 34); const argc = arguments.length; const r = D.call(96, s.g, s.h); return nameArray(r); } }["getAttributeNames"]);
-op(34, "getAttribute", { "getAttribute"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "getAttribute"); const r = D.call(97, s.g, s.h, str(a0)); return r; } }["getAttribute"]);
-op(34, "setAttribute", { "setAttribute"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "setAttribute"); const r = D.call(98, s.g, s.h, str(a0), str(a1)); return r; } }["setAttribute"]);
-op(34, "removeAttribute", { "removeAttribute"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "removeAttribute"); const r = D.call(99, s.g, s.h, str(a0)); return r; } }["removeAttribute"]);
-op(34, "toggleAttribute", { "toggleAttribute"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "toggleAttribute"); const r = D.call(100, s.g, s.h, str(a0), (((o1) => o1 === undefined ? undefined : !!o1)((argc > 1 ? arguments[1] : undefined)))); return r; } }["toggleAttribute"]);
-op(34, "hasAttribute", { "hasAttribute"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "hasAttribute"); const r = D.call(101, s.g, s.h, str(a0)); return r; } }["hasAttribute"]);
-op(34, "getAttributeNS", { "getAttributeNS"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "getAttributeNS"); const r = D.call(102, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return r; } }["getAttributeNS"]);
-op(34, "setAttributeNS", { "setAttributeNS"(a0, a1, a2) { const s = self(this, 34); const argc = arguments.length; need(argc, 3, "setAttributeNS"); const r = D.call(103, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1), str(a2)); return r; } }["setAttributeNS"]);
-op(34, "removeAttributeNS", { "removeAttributeNS"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "removeAttributeNS"); const r = D.call(104, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return r; } }["removeAttributeNS"]);
-op(34, "hasAttributeNS", { "hasAttributeNS"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "hasAttributeNS"); const r = D.call(105, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return r; } }["hasAttributeNS"]);
-op(34, "getAttributeNode", { "getAttributeNode"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "getAttributeNode"); const r = D.call(106, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getAttributeNode"]);
-op(34, "getAttributeNodeNS", { "getAttributeNodeNS"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "getAttributeNodeNS"); const r = D.call(107, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["getAttributeNodeNS"]);
-op(34, "setAttributeNode", { "setAttributeNode"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "setAttributeNode"); const r = D.call(108, s.g, s.h, obj(a0, 48, s.g)); return wrap(s.g, r); } }["setAttributeNode"]);
-op(34, "setAttributeNodeNS", { "setAttributeNodeNS"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "setAttributeNodeNS"); const r = D.call(109, s.g, s.h, obj(a0, 48, s.g)); return wrap(s.g, r); } }["setAttributeNodeNS"]);
-op(34, "removeAttributeNode", { "removeAttributeNode"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "removeAttributeNode"); const r = D.call(110, s.g, s.h, obj(a0, 48, s.g)); return wrap(s.g, r); } }["removeAttributeNode"]);
-op(34, "getElementsByTagNameNS", { "getElementsByTagNameNS"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "getElementsByTagNameNS"); const r = D.call(111, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["getElementsByTagNameNS"]);
-op(34, "closest", { "closest"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "closest"); const r = D.call(112, s.g, s.h, str(a0)); return wrap(s.g, r); } }["closest"]);
-op(34, "matches", { "matches"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "matches"); const r = D.call(113, s.g, s.h, str(a0)); return r; } }["matches"]);
-op(34, "webkitMatchesSelector", { "webkitMatchesSelector"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "webkitMatchesSelector"); const r = D.call(114, s.g, s.h, str(a0)); return r; } }["webkitMatchesSelector"]);
-op(34, "getElementsByTagName", { "getElementsByTagName"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "getElementsByTagName"); const r = D.call(115, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementsByTagName"]);
-op(34, "getElementsByClassName", { "getElementsByClassName"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "getElementsByClassName"); const r = D.call(116, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementsByClassName"]);
-op(34, "querySelector", { "querySelector"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "querySelector"); const r = D.call(117, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelector"]);
-op(34, "querySelectorAll", { "querySelectorAll"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "querySelectorAll"); const r = D.call(118, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelectorAll"]);
-attr(34, "innerHTML", function () { const s = self(this, 34); const r = D.call(119, s.g, s.h); return r; }, function (v) { const s = self(this, 34); D.call(120, s.g, s.h, (v === null ? '' : str(v))); });
-attr(34, "outerHTML", function () { const s = self(this, 34); const r = D.call(121, s.g, s.h); return r; }, function (v) { const s = self(this, 34); D.call(122, s.g, s.h, (v === null ? '' : str(v))); });
-op(34, "insertAdjacentHTML", { "insertAdjacentHTML"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "insertAdjacentHTML"); const r = D.call(123, s.g, s.h, str(a0), str(a1)); return r; } }["insertAdjacentHTML"]);
-op(34, "insertAdjacentElement", { "insertAdjacentElement"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "insertAdjacentElement"); const r = D.call(124, s.g, s.h, str(a0), obj(a1, 34, s.g)); return wrap(s.g, r); } }["insertAdjacentElement"]);
-op(34, "insertAdjacentText", { "insertAdjacentText"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "insertAdjacentText"); const r = D.call(125, s.g, s.h, str(a0), str(a1)); return r; } }["insertAdjacentText"]);
-attr(34, "children", function () { const s = self(this, 34); const r = D.call(126, s.g, s.h); return wrap(s.g, r); });
-attr(34, "firstElementChild", function () { const s = self(this, 34); const r = D.call(127, s.g, s.h); return wrap(s.g, r); });
-attr(34, "lastElementChild", function () { const s = self(this, 34); const r = D.call(128, s.g, s.h); return wrap(s.g, r); });
-attr(34, "childElementCount", function () { const s = self(this, 34); const r = D.call(129, s.g, s.h); return r; });
-op(34, "prepend", { "prepend"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(130, s, arguments, nodeOrStr); return r; } }["prepend"]);
-op(34, "append", { "append"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(131, s, arguments, nodeOrStr); return r; } }["append"]);
-op(34, "replaceChildren", { "replaceChildren"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(132, s, arguments, nodeOrStr); return r; } }["replaceChildren"]);
-attr(34, "previousElementSibling", function () { const s = self(this, 34); const r = D.call(133, s.g, s.h); return wrap(s.g, r); });
-attr(34, "nextElementSibling", function () { const s = self(this, 34); const r = D.call(134, s.g, s.h); return wrap(s.g, r); });
-op(34, "before", { "before"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(135, s, arguments, nodeOrStr); return r; } }["before"]);
-op(34, "after", { "after"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(136, s, arguments, nodeOrStr); return r; } }["after"]);
-op(34, "replaceWith", { "replaceWith"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(137, s, arguments, nodeOrStr); return r; } }["replaceWith"]);
-op(34, "remove", { "remove"() { const s = self(this, 34); const argc = arguments.length; const r = D.call(138, s.g, s.h); return r; } }["remove"]);
+attr(34, "namespaceURI", function () { const s = self(this, 34); const r = D.call(84, s.g, s.h); return r; });
+attr(34, "prefix", function () { const s = self(this, 34); const r = D.call(85, s.g, s.h); return r; });
+attr(34, "localName", function () { const s = self(this, 34); const r = D.call(86, s.g, s.h); return r; });
+attr(34, "tagName", function () { const s = self(this, 34); const r = D.call(87, s.g, s.h); return r; });
+attr(34, "id", function () { const s = self(this, 34); const r = D.call(88, s.g, s.h); return r; }, function (v) { const s = self(this, 34); D.call(89, s.g, s.h, str(v)); });
+attr(34, "className", function () { const s = self(this, 34); const r = D.call(90, s.g, s.h); return r; }, function (v) { const s = self(this, 34); D.call(91, s.g, s.h, str(v)); });
+attr(34, "classList", function () { const s = self(this, 34); const r = D.call(92, s.g, s.h); return wrap(s.g, r); }, function (v) { self(this, 34); this.classList.value = v; });
+attr(34, "slot", function () { const s = self(this, 34); const r = D.call(93, s.g, s.h); return r; }, function (v) { const s = self(this, 34); D.call(94, s.g, s.h, str(v)); });
+attr(34, "attributes", function () { const s = self(this, 34); const r = D.call(95, s.g, s.h); return wrap(s.g, r); });
+op(34, "hasAttributes", { "hasAttributes"() { const s = self(this, 34); const argc = arguments.length; const r = D.call(96, s.g, s.h); return r; } }["hasAttributes"]);
+op(34, "getAttributeNames", { "getAttributeNames"() { const s = self(this, 34); const argc = arguments.length; const r = D.call(97, s.g, s.h); return nameArray(r); } }["getAttributeNames"]);
+op(34, "getAttribute", { "getAttribute"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "getAttribute"); const r = D.call(98, s.g, s.h, str(a0)); return r; } }["getAttribute"]);
+op(34, "setAttribute", { "setAttribute"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "setAttribute"); const r = D.call(99, s.g, s.h, str(a0), str(a1)); return r; } }["setAttribute"]);
+op(34, "removeAttribute", { "removeAttribute"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "removeAttribute"); const r = D.call(100, s.g, s.h, str(a0)); return r; } }["removeAttribute"]);
+op(34, "toggleAttribute", { "toggleAttribute"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "toggleAttribute"); const r = D.call(101, s.g, s.h, str(a0), (((o1) => o1 === undefined ? undefined : !!o1)((argc > 1 ? arguments[1] : undefined)))); return r; } }["toggleAttribute"]);
+op(34, "hasAttribute", { "hasAttribute"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "hasAttribute"); const r = D.call(102, s.g, s.h, str(a0)); return r; } }["hasAttribute"]);
+op(34, "getAttributeNS", { "getAttributeNS"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "getAttributeNS"); const r = D.call(103, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return r; } }["getAttributeNS"]);
+op(34, "setAttributeNS", { "setAttributeNS"(a0, a1, a2) { const s = self(this, 34); const argc = arguments.length; need(argc, 3, "setAttributeNS"); const r = D.call(104, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1), str(a2)); return r; } }["setAttributeNS"]);
+op(34, "removeAttributeNS", { "removeAttributeNS"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "removeAttributeNS"); const r = D.call(105, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return r; } }["removeAttributeNS"]);
+op(34, "hasAttributeNS", { "hasAttributeNS"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "hasAttributeNS"); const r = D.call(106, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return r; } }["hasAttributeNS"]);
+op(34, "getAttributeNode", { "getAttributeNode"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "getAttributeNode"); const r = D.call(107, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getAttributeNode"]);
+op(34, "getAttributeNodeNS", { "getAttributeNodeNS"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "getAttributeNodeNS"); const r = D.call(108, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["getAttributeNodeNS"]);
+op(34, "setAttributeNode", { "setAttributeNode"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "setAttributeNode"); const r = D.call(109, s.g, s.h, obj(a0, 48, s.g)); return wrap(s.g, r); } }["setAttributeNode"]);
+op(34, "setAttributeNodeNS", { "setAttributeNodeNS"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "setAttributeNodeNS"); const r = D.call(110, s.g, s.h, obj(a0, 48, s.g)); return wrap(s.g, r); } }["setAttributeNodeNS"]);
+op(34, "removeAttributeNode", { "removeAttributeNode"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "removeAttributeNode"); const r = D.call(111, s.g, s.h, obj(a0, 48, s.g)); return wrap(s.g, r); } }["removeAttributeNode"]);
+op(34, "getElementsByTagNameNS", { "getElementsByTagNameNS"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "getElementsByTagNameNS"); const r = D.call(112, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["getElementsByTagNameNS"]);
+op(34, "closest", { "closest"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "closest"); const r = D.call(113, s.g, s.h, str(a0)); return wrap(s.g, r); } }["closest"]);
+op(34, "matches", { "matches"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "matches"); const r = D.call(114, s.g, s.h, str(a0)); return r; } }["matches"]);
+op(34, "webkitMatchesSelector", { "webkitMatchesSelector"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "webkitMatchesSelector"); const r = D.call(115, s.g, s.h, str(a0)); return r; } }["webkitMatchesSelector"]);
+op(34, "getElementsByTagName", { "getElementsByTagName"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "getElementsByTagName"); const r = D.call(116, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementsByTagName"]);
+op(34, "getElementsByClassName", { "getElementsByClassName"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "getElementsByClassName"); const r = D.call(117, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementsByClassName"]);
+op(34, "querySelector", { "querySelector"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "querySelector"); const r = D.call(118, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelector"]);
+op(34, "querySelectorAll", { "querySelectorAll"(a0) { const s = self(this, 34); const argc = arguments.length; need(argc, 1, "querySelectorAll"); const r = D.call(119, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelectorAll"]);
+attr(34, "innerHTML", function () { const s = self(this, 34); const r = D.call(120, s.g, s.h); return r; }, function (v) { const s = self(this, 34); D.call(121, s.g, s.h, (v === null ? '' : str(v))); });
+attr(34, "outerHTML", function () { const s = self(this, 34); const r = D.call(122, s.g, s.h); return r; }, function (v) { const s = self(this, 34); D.call(123, s.g, s.h, (v === null ? '' : str(v))); });
+op(34, "insertAdjacentHTML", { "insertAdjacentHTML"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "insertAdjacentHTML"); const r = D.call(124, s.g, s.h, str(a0), str(a1)); return r; } }["insertAdjacentHTML"]);
+op(34, "insertAdjacentElement", { "insertAdjacentElement"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "insertAdjacentElement"); const r = D.call(125, s.g, s.h, str(a0), obj(a1, 34, s.g)); return wrap(s.g, r); } }["insertAdjacentElement"]);
+op(34, "insertAdjacentText", { "insertAdjacentText"(a0, a1) { const s = self(this, 34); const argc = arguments.length; need(argc, 2, "insertAdjacentText"); const r = D.call(126, s.g, s.h, str(a0), str(a1)); return r; } }["insertAdjacentText"]);
+attr(34, "children", function () { const s = self(this, 34); const r = D.call(127, s.g, s.h); return wrap(s.g, r); });
+attr(34, "firstElementChild", function () { const s = self(this, 34); const r = D.call(128, s.g, s.h); return wrap(s.g, r); });
+attr(34, "lastElementChild", function () { const s = self(this, 34); const r = D.call(129, s.g, s.h); return wrap(s.g, r); });
+attr(34, "childElementCount", function () { const s = self(this, 34); const r = D.call(130, s.g, s.h); return r; });
+op(34, "prepend", { "prepend"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(131, s, arguments, nodeOrStr); return r; } }["prepend"]);
+op(34, "append", { "append"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(132, s, arguments, nodeOrStr); return r; } }["append"]);
+op(34, "replaceChildren", { "replaceChildren"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(133, s, arguments, nodeOrStr); return r; } }["replaceChildren"]);
+attr(34, "previousElementSibling", function () { const s = self(this, 34); const r = D.call(134, s.g, s.h); return wrap(s.g, r); });
+attr(34, "nextElementSibling", function () { const s = self(this, 34); const r = D.call(135, s.g, s.h); return wrap(s.g, r); });
+op(34, "before", { "before"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(136, s, arguments, nodeOrStr); return r; } }["before"]);
+op(34, "after", { "after"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(137, s, arguments, nodeOrStr); return r; } }["after"]);
+op(34, "replaceWith", { "replaceWith"() { const s = self(this, 34); const argc = arguments.length; const r = vcall(138, s, arguments, nodeOrStr); return r; } }["replaceWith"]);
+op(34, "remove", { "remove"() { const s = self(this, 34); const argc = arguments.length; const r = D.call(139, s.g, s.h); return r; } }["remove"]);
 
 // HTMLElement
 iface(35, "HTMLElement", 34, null);
 attr(35, "title", function () { const s = self(this, 35); return reflectStr(s, "title"); }, function (v) { const s = self(this, 35); setReflectStr(s, "title", v); });
 attr(35, "lang", function () { const s = self(this, 35); return reflectStr(s, "lang"); }, function (v) { const s = self(this, 35); setReflectStr(s, "lang", v); });
-attr(35, "dir", function () { const s = self(this, 35); const r = D.call(139, s.g, s.h); return r; }, function (v) { const s = self(this, 35); D.call(140, s.g, s.h, str(v)); });
+attr(35, "dir", function () { const s = self(this, 35); const r = D.call(140, s.g, s.h); return r; }, function (v) { const s = self(this, 35); D.call(141, s.g, s.h, str(v)); });
 attr(35, "hidden", function () { return H.HTMLElement_hidden(self(this, 35)); }, function (v) { H.set_HTMLElement_hidden(self(this, 35), v); });
-attr(35, "dataset", function () { const s = self(this, 35); const r = D.call(141, s.g, s.h); return wrap(s.g, r); });
-attr(35, "style", function () { const s = self(this, 35); const r = D.call(142, s.g, s.h); return wrap(s.g, r); }, function (v) { self(this, 35); this.style.cssText = v; });
+attr(35, "dataset", function () { const s = self(this, 35); const r = D.call(142, s.g, s.h); return wrap(s.g, r); });
+attr(35, "style", function () { const s = self(this, 35); const r = D.call(143, s.g, s.h); return wrap(s.g, r); }, function (v) { self(this, 35); this.style.cssText = v; });
 op(35, "click", { "click"() { const s = self(this, 35); const argc = arguments.length; return H.HTMLElement_click(s); } }["click"]);
-attr(35, "innerText", function () { const s = self(this, 35); const r = D.call(143, s.g, s.h); return r; }, function (v) { const s = self(this, 35); D.call(144, s.g, s.h, (v === null ? '' : str(v))); });
+attr(35, "innerText", function () { const s = self(this, 35); const r = D.call(144, s.g, s.h); return r; }, function (v) { const s = self(this, 35); D.call(145, s.g, s.h, (v === null ? '' : str(v))); });
 attr(35, "outerText", function () { return H.HTMLElement_outerText(self(this, 35)); }, function (v) { H.set_HTMLElement_outerText(self(this, 35), (v === null ? '' : str(v))); });
 attr(35, "popover", function () { return H.HTMLElement_popover(self(this, 35)); }, function (v) { H.set_HTMLElement_popover(self(this, 35), (v === null || v === undefined ? null : str(v))); });
 op(35, "focus", { "focus"() { const s = self(this, 35); const argc = arguments.length; return H.HTMLElement_focus(s, (((o0) => o0 === undefined ? undefined : o0)((argc > 0 ? arguments[0] : undefined)))); } }["focus"]);
@@ -825,8 +825,8 @@ handlers(35, ["onabort", "onauxclick", "onbeforeinput", "onbeforematch", "onbefo
 
 // SVGElement
 iface(36, "SVGElement", 34, null);
-attr(36, "dataset", function () { const s = self(this, 36); const r = D.call(145, s.g, s.h); return wrap(s.g, r); });
-attr(36, "style", function () { const s = self(this, 36); const r = D.call(146, s.g, s.h); return wrap(s.g, r); }, function (v) { self(this, 36); this.style.cssText = v; });
+attr(36, "dataset", function () { const s = self(this, 36); const r = D.call(146, s.g, s.h); return wrap(s.g, r); });
+attr(36, "style", function () { const s = self(this, 36); const r = D.call(147, s.g, s.h); return wrap(s.g, r); }, function (v) { self(this, 36); this.style.cssText = v; });
 op(36, "focus", { "focus"() { const s = self(this, 36); const argc = arguments.length; return H.SVGElement_focus(s, (((o0) => o0 === undefined ? undefined : o0)((argc > 0 ? arguments[0] : undefined)))); } }["focus"]);
 op(36, "blur", { "blur"() { const s = self(this, 36); const argc = arguments.length; return H.SVGElement_blur(s); } }["blur"]);
 attr(36, "tabIndex", function () { return H.SVGElement_tabIndex(self(this, 36)); }, function (v) { H.set_SVGElement_tabIndex(self(this, 36), (v | 0)); });
@@ -834,70 +834,70 @@ attr(36, "autofocus", function () { const s = self(this, 36); return reflectBool
 handlers(36, ["onabort", "onauxclick", "onbeforeinput", "onbeforematch", "onbeforetoggle", "onblur", "oncancel", "oncanplay", "oncanplaythrough", "onchange", "onclick", "onclose", "oncommand", "oncontextlost", "oncontextmenu", "oncontextrestored", "oncopy", "oncuechange", "oncut", "ondblclick", "ondrag", "ondragend", "ondragenter", "ondragleave", "ondragover", "ondragstart", "ondrop", "ondurationchange", "onemptied", "onended", "onerror", "onfocus", "onformdata", "oninput", "oninvalid", "onkeydown", "onkeypress", "onkeyup", "onload", "onloadeddata", "onloadedmetadata", "onloadstart", "onmousedown", "onmouseenter", "onmouseleave", "onmousemove", "onmouseout", "onmouseover", "onmouseup", "onpaste", "onpause", "onplay", "onplaying", "onprogress", "onratechange", "onreset", "onresize", "onscroll", "onscrollend", "onsecuritypolicyviolation", "onseeked", "onseeking", "onselect", "onslotchange", "onstalled", "onsubmit", "onsuspend", "ontimeupdate", "ontoggle", "onvolumechange", "onwaiting", "onwebkitanimationend", "onwebkitanimationiteration", "onwebkitanimationstart", "onwebkittransitionend", "onwheel", "onpointerover", "onpointerenter", "onpointerdown", "onpointermove", "onpointerrawupdate", "onpointerup", "onpointercancel", "onpointerout", "onpointerleave", "ongotpointercapture", "onlostpointercapture"], ["ontouchstart", "ontouchend", "ontouchmove", "ontouchcancel"]);
 
 // Document
-iface(37, "Document", 33, function Document() { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; const g = current(); return adopt(wrap(g, D.call(147, g, root())), new.target, 37); });
-attr(37, "implementation", function () { const s = self(this, 37); const r = D.call(148, s.g, s.h); return wrap(s.g, r); });
-attr(37, "URL", function () { const s = self(this, 37); const r = D.call(149, s.g, s.h); return r; });
-attr(37, "documentURI", function () { const s = self(this, 37); const r = D.call(150, s.g, s.h); return r; });
-attr(37, "charset", function () { const s = self(this, 37); const r = D.call(151, s.g, s.h); return r; });
-attr(37, "inputEncoding", function () { const s = self(this, 37); const r = D.call(152, s.g, s.h); return r; });
-attr(37, "doctype", function () { const s = self(this, 37); const r = D.call(153, s.g, s.h); return wrap(s.g, r); });
-op(37, "createCDATASection", { "createCDATASection"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createCDATASection"); const r = D.call(154, s.g, s.h, str(a0)); return wrap(s.g, r); } }["createCDATASection"]);
-attr(37, "scripts", function () { const s = self(this, 37); const r = D.call(155, s.g, s.h); return wrap(s.g, r); });
-op(37, "createAttribute", { "createAttribute"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createAttribute"); const r = D.call(156, s.g, s.h, str(a0)); return wrap(s.g, r); } }["createAttribute"]);
+iface(37, "Document", 33, function Document() { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; const g = current(); return adopt(wrap(g, D.call(148, g, root())), new.target, 37); });
+attr(37, "implementation", function () { const s = self(this, 37); const r = D.call(149, s.g, s.h); return wrap(s.g, r); });
+attr(37, "URL", function () { const s = self(this, 37); const r = D.call(150, s.g, s.h); return r; });
+attr(37, "documentURI", function () { const s = self(this, 37); const r = D.call(151, s.g, s.h); return r; });
+attr(37, "charset", function () { const s = self(this, 37); const r = D.call(152, s.g, s.h); return r; });
+attr(37, "inputEncoding", function () { const s = self(this, 37); const r = D.call(153, s.g, s.h); return r; });
+attr(37, "doctype", function () { const s = self(this, 37); const r = D.call(154, s.g, s.h); return wrap(s.g, r); });
+op(37, "createCDATASection", { "createCDATASection"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createCDATASection"); const r = D.call(155, s.g, s.h, str(a0)); return wrap(s.g, r); } }["createCDATASection"]);
+attr(37, "scripts", function () { const s = self(this, 37); const r = D.call(156, s.g, s.h); return wrap(s.g, r); });
+op(37, "createAttribute", { "createAttribute"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createAttribute"); const r = D.call(157, s.g, s.h, str(a0)); return wrap(s.g, r); } }["createAttribute"]);
 attr(37, "rootElement", function () { return H.Document_rootElement(self(this, 37)); });
-op(37, "createRange", { "createRange"() { const s = self(this, 37); const argc = arguments.length; const r = D.call(157, s.g, s.h); return wrap(s.g, r); } }["createRange"]);
-op(37, "createAttributeNS", { "createAttributeNS"(a0, a1) { const s = self(this, 37); const argc = arguments.length; need(argc, 2, "createAttributeNS"); const r = D.call(158, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["createAttributeNS"]);
-op(37, "createProcessingInstruction", { "createProcessingInstruction"(a0, a1) { const s = self(this, 37); const argc = arguments.length; need(argc, 2, "createProcessingInstruction"); const r = D.call(159, s.g, s.h, str(a0), str(a1)); return wrap(s.g, r); } }["createProcessingInstruction"]);
-attr(37, "documentElement", function () { const s = self(this, 37); const r = D.call(160, s.g, s.h); return wrap(s.g, r); });
-attr(37, "head", function () { const s = self(this, 37); const r = D.call(161, s.g, s.h); return wrap(s.g, r); });
-attr(37, "body", function () { const s = self(this, 37); const r = D.call(162, s.g, s.h); return wrap(s.g, r); }, function (v) { const s = self(this, 37); D.call(163, s.g, s.h, (v === null || v === undefined ? 0 : obj(v, 35, s.g))); });
-attr(37, "title", function () { const s = self(this, 37); const r = D.call(164, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(165, s.g, s.h, str(v)); });
-attr(37, "dir", function () { const s = self(this, 37); const r = D.call(166, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(167, s.g, s.h, str(v)); });
-attr(37, "fgColor", function () { const s = self(this, 37); const r = D.call(168, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(169, s.g, s.h, (v === null ? '' : str(v))); });
-attr(37, "linkColor", function () { const s = self(this, 37); const r = D.call(170, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(171, s.g, s.h, (v === null ? '' : str(v))); });
-attr(37, "vlinkColor", function () { const s = self(this, 37); const r = D.call(172, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(173, s.g, s.h, (v === null ? '' : str(v))); });
-attr(37, "alinkColor", function () { const s = self(this, 37); const r = D.call(174, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(175, s.g, s.h, (v === null ? '' : str(v))); });
-attr(37, "bgColor", function () { const s = self(this, 37); const r = D.call(176, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(177, s.g, s.h, (v === null ? '' : str(v))); });
-attr(37, "readyState", function () { const s = self(this, 37); const r = D.call(178, s.g, s.h); return r; });
-attr(37, "hidden", function () { const s = self(this, 37); const r = D.call(179, s.g, s.h); return r; });
-attr(37, "visibilityState", function () { const s = self(this, 37); const r = D.call(180, s.g, s.h); return r; });
-attr(37, "compatMode", function () { const s = self(this, 37); const r = D.call(181, s.g, s.h); return r; });
-attr(37, "characterSet", function () { const s = self(this, 37); const r = D.call(182, s.g, s.h); return r; });
-attr(37, "contentType", function () { const s = self(this, 37); const r = D.call(183, s.g, s.h); return r; });
-op(37, "getElementById", { "getElementById"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "getElementById"); const r = D.call(184, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementById"]);
-op(37, "getElementsByTagName", { "getElementsByTagName"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "getElementsByTagName"); const r = D.call(185, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementsByTagName"]);
-op(37, "getElementsByTagNameNS", { "getElementsByTagNameNS"(a0, a1) { const s = self(this, 37); const argc = arguments.length; need(argc, 2, "getElementsByTagNameNS"); const r = D.call(186, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["getElementsByTagNameNS"]);
-op(37, "getElementsByClassName", { "getElementsByClassName"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "getElementsByClassName"); const r = D.call(187, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementsByClassName"]);
-op(37, "querySelector", { "querySelector"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "querySelector"); const r = D.call(188, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelector"]);
-op(37, "querySelectorAll", { "querySelectorAll"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "querySelectorAll"); const r = D.call(189, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelectorAll"]);
-op(37, "createElement", { "createElement"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createElement"); const r = D.call(190, s.g, s.h, str(a0), (((o1) => o1 === undefined ? undefined : undefined)((argc > 1 ? arguments[1] : undefined)))); return wrap(s.g, r); } }["createElement"]);
-op(37, "createElementNS", { "createElementNS"(a0, a1) { const s = self(this, 37); const argc = arguments.length; need(argc, 2, "createElementNS"); const r = D.call(191, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1), (((o2) => o2 === undefined ? undefined : undefined)((argc > 2 ? arguments[2] : undefined)))); return wrap(s.g, r); } }["createElementNS"]);
-op(37, "createDocumentFragment", { "createDocumentFragment"() { const s = self(this, 37); const argc = arguments.length; const r = D.call(192, s.g, s.h); return wrap(s.g, r); } }["createDocumentFragment"]);
-op(37, "createTextNode", { "createTextNode"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createTextNode"); const r = D.call(193, s.g, s.h, str(a0)); return wrap(s.g, r); } }["createTextNode"]);
-op(37, "createComment", { "createComment"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createComment"); const r = D.call(194, s.g, s.h, str(a0)); return wrap(s.g, r); } }["createComment"]);
+op(37, "createRange", { "createRange"() { const s = self(this, 37); const argc = arguments.length; const r = D.call(158, s.g, s.h); return wrap(s.g, r); } }["createRange"]);
+op(37, "createAttributeNS", { "createAttributeNS"(a0, a1) { const s = self(this, 37); const argc = arguments.length; need(argc, 2, "createAttributeNS"); const r = D.call(159, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["createAttributeNS"]);
+op(37, "createProcessingInstruction", { "createProcessingInstruction"(a0, a1) { const s = self(this, 37); const argc = arguments.length; need(argc, 2, "createProcessingInstruction"); const r = D.call(160, s.g, s.h, str(a0), str(a1)); return wrap(s.g, r); } }["createProcessingInstruction"]);
+attr(37, "documentElement", function () { const s = self(this, 37); const r = D.call(161, s.g, s.h); return wrap(s.g, r); });
+attr(37, "head", function () { const s = self(this, 37); const r = D.call(162, s.g, s.h); return wrap(s.g, r); });
+attr(37, "body", function () { const s = self(this, 37); const r = D.call(163, s.g, s.h); return wrap(s.g, r); }, function (v) { const s = self(this, 37); D.call(164, s.g, s.h, (v === null || v === undefined ? 0 : obj(v, 35, s.g))); });
+attr(37, "title", function () { const s = self(this, 37); const r = D.call(165, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(166, s.g, s.h, str(v)); });
+attr(37, "dir", function () { const s = self(this, 37); const r = D.call(167, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(168, s.g, s.h, str(v)); });
+attr(37, "fgColor", function () { const s = self(this, 37); const r = D.call(169, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(170, s.g, s.h, (v === null ? '' : str(v))); });
+attr(37, "linkColor", function () { const s = self(this, 37); const r = D.call(171, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(172, s.g, s.h, (v === null ? '' : str(v))); });
+attr(37, "vlinkColor", function () { const s = self(this, 37); const r = D.call(173, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(174, s.g, s.h, (v === null ? '' : str(v))); });
+attr(37, "alinkColor", function () { const s = self(this, 37); const r = D.call(175, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(176, s.g, s.h, (v === null ? '' : str(v))); });
+attr(37, "bgColor", function () { const s = self(this, 37); const r = D.call(177, s.g, s.h); return r; }, function (v) { const s = self(this, 37); D.call(178, s.g, s.h, (v === null ? '' : str(v))); });
+attr(37, "readyState", function () { const s = self(this, 37); const r = D.call(179, s.g, s.h); return r; });
+attr(37, "hidden", function () { const s = self(this, 37); const r = D.call(180, s.g, s.h); return r; });
+attr(37, "visibilityState", function () { const s = self(this, 37); const r = D.call(181, s.g, s.h); return r; });
+attr(37, "compatMode", function () { const s = self(this, 37); const r = D.call(182, s.g, s.h); return r; });
+attr(37, "characterSet", function () { const s = self(this, 37); const r = D.call(183, s.g, s.h); return r; });
+attr(37, "contentType", function () { const s = self(this, 37); const r = D.call(184, s.g, s.h); return r; });
+op(37, "getElementById", { "getElementById"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "getElementById"); const r = D.call(185, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementById"]);
+op(37, "getElementsByTagName", { "getElementsByTagName"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "getElementsByTagName"); const r = D.call(186, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementsByTagName"]);
+op(37, "getElementsByTagNameNS", { "getElementsByTagNameNS"(a0, a1) { const s = self(this, 37); const argc = arguments.length; need(argc, 2, "getElementsByTagNameNS"); const r = D.call(187, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["getElementsByTagNameNS"]);
+op(37, "getElementsByClassName", { "getElementsByClassName"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "getElementsByClassName"); const r = D.call(188, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementsByClassName"]);
+op(37, "querySelector", { "querySelector"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "querySelector"); const r = D.call(189, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelector"]);
+op(37, "querySelectorAll", { "querySelectorAll"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "querySelectorAll"); const r = D.call(190, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelectorAll"]);
+op(37, "createElement", { "createElement"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createElement"); const r = D.call(191, s.g, s.h, str(a0), (((o1) => o1 === undefined ? undefined : undefined)((argc > 1 ? arguments[1] : undefined)))); return wrap(s.g, r); } }["createElement"]);
+op(37, "createElementNS", { "createElementNS"(a0, a1) { const s = self(this, 37); const argc = arguments.length; need(argc, 2, "createElementNS"); const r = D.call(192, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1), (((o2) => o2 === undefined ? undefined : undefined)((argc > 2 ? arguments[2] : undefined)))); return wrap(s.g, r); } }["createElementNS"]);
+op(37, "createDocumentFragment", { "createDocumentFragment"() { const s = self(this, 37); const argc = arguments.length; const r = D.call(193, s.g, s.h); return wrap(s.g, r); } }["createDocumentFragment"]);
+op(37, "createTextNode", { "createTextNode"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createTextNode"); const r = D.call(194, s.g, s.h, str(a0)); return wrap(s.g, r); } }["createTextNode"]);
+op(37, "createComment", { "createComment"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createComment"); const r = D.call(195, s.g, s.h, str(a0)); return wrap(s.g, r); } }["createComment"]);
 op(37, "createEvent", { "createEvent"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createEvent"); return H.Document_createEvent(s, str(a0)); } }["createEvent"]);
 attr(37, "cookie", function () { return H.Document_cookie(self(this, 37)); }, function (v) { H.set_Document_cookie(self(this, 37), str(v)); });
 attr(37, "styleSheets", function () { return H.Document_styleSheets(self(this, 37)); });
 op(37, "createNodeIterator", { "createNodeIterator"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createNodeIterator"); return H.Document_createNodeIterator(s, self(a0, 33), (((o1) => o1 === undefined ? 0xFFFFFFFF : (o1 >>> 0))((argc > 1 ? arguments[1] : undefined))), (((o2) => o2 === undefined ? null : o2)((argc > 2 ? arguments[2] : undefined)))); } }["createNodeIterator"]);
 op(37, "createTreeWalker", { "createTreeWalker"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "createTreeWalker"); return H.Document_createTreeWalker(s, self(a0, 33), (((o1) => o1 === undefined ? 0xFFFFFFFF : (o1 >>> 0))((argc > 1 ? arguments[1] : undefined))), (((o2) => o2 === undefined ? null : o2)((argc > 2 ? arguments[2] : undefined)))); } }["createTreeWalker"]);
-attr(37, "forms", function () { const s = self(this, 37); const r = D.call(195, s.g, s.h); return wrap(s.g, r); });
-attr(37, "images", function () { const s = self(this, 37); const r = D.call(196, s.g, s.h); return wrap(s.g, r); });
-attr(37, "embeds", function () { const s = self(this, 37); const r = D.call(197, s.g, s.h); return wrap(s.g, r); });
-attr(37, "plugins", function () { const s = self(this, 37); const r = D.call(198, s.g, s.h); return wrap(s.g, r); });
-attr(37, "links", function () { const s = self(this, 37); const r = D.call(199, s.g, s.h); return wrap(s.g, r); });
-attr(37, "anchors", function () { const s = self(this, 37); const r = D.call(200, s.g, s.h); return wrap(s.g, r); });
+attr(37, "forms", function () { const s = self(this, 37); const r = D.call(196, s.g, s.h); return wrap(s.g, r); });
+attr(37, "images", function () { const s = self(this, 37); const r = D.call(197, s.g, s.h); return wrap(s.g, r); });
+attr(37, "embeds", function () { const s = self(this, 37); const r = D.call(198, s.g, s.h); return wrap(s.g, r); });
+attr(37, "plugins", function () { const s = self(this, 37); const r = D.call(199, s.g, s.h); return wrap(s.g, r); });
+attr(37, "links", function () { const s = self(this, 37); const r = D.call(200, s.g, s.h); return wrap(s.g, r); });
+attr(37, "anchors", function () { const s = self(this, 37); const r = D.call(201, s.g, s.h); return wrap(s.g, r); });
 attr(37, "activeElement", function () { return H.Document_activeElement(self(this, 37)); });
 op(37, "hasFocus", { "hasFocus"() { const s = self(this, 37); const argc = arguments.length; return H.Document_hasFocus(s); } }["hasFocus"]);
-attr(37, "scrollingElement", function () { const s = self(this, 37); const r = D.call(201, s.g, s.h); return wrap(s.g, r); });
-op(37, "importNode", { "importNode"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "importNode"); const r = D.call(202, s.g, s.h, obj(a0, 33, s.g), (((o1) => o1 === undefined ? false : deepFlag(o1))((argc > 1 ? arguments[1] : undefined)))); return wrap(s.g, r); } }["importNode"]);
-op(37, "adoptNode", { "adoptNode"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "adoptNode"); const r = D.call(203, s.g, s.h, obj(a0, 33, s.g)); return wrap(s.g, r); } }["adoptNode"]);
-attr(37, "children", function () { const s = self(this, 37); const r = D.call(204, s.g, s.h); return wrap(s.g, r); });
-attr(37, "firstElementChild", function () { const s = self(this, 37); const r = D.call(205, s.g, s.h); return wrap(s.g, r); });
-attr(37, "lastElementChild", function () { const s = self(this, 37); const r = D.call(206, s.g, s.h); return wrap(s.g, r); });
-attr(37, "childElementCount", function () { const s = self(this, 37); const r = D.call(207, s.g, s.h); return r; });
-op(37, "prepend", { "prepend"() { const s = self(this, 37); const argc = arguments.length; const r = vcall(208, s, arguments, nodeOrStr); return r; } }["prepend"]);
-op(37, "append", { "append"() { const s = self(this, 37); const argc = arguments.length; const r = vcall(209, s, arguments, nodeOrStr); return r; } }["append"]);
-op(37, "replaceChildren", { "replaceChildren"() { const s = self(this, 37); const argc = arguments.length; const r = vcall(210, s, arguments, nodeOrStr); return r; } }["replaceChildren"]);
+attr(37, "scrollingElement", function () { const s = self(this, 37); const r = D.call(202, s.g, s.h); return wrap(s.g, r); });
+op(37, "importNode", { "importNode"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "importNode"); const r = D.call(203, s.g, s.h, obj(a0, 33, s.g), (((o1) => o1 === undefined ? false : deepFlag(o1))((argc > 1 ? arguments[1] : undefined)))); return wrap(s.g, r); } }["importNode"]);
+op(37, "adoptNode", { "adoptNode"(a0) { const s = self(this, 37); const argc = arguments.length; need(argc, 1, "adoptNode"); const r = D.call(204, s.g, s.h, obj(a0, 33, s.g)); return wrap(s.g, r); } }["adoptNode"]);
+attr(37, "children", function () { const s = self(this, 37); const r = D.call(205, s.g, s.h); return wrap(s.g, r); });
+attr(37, "firstElementChild", function () { const s = self(this, 37); const r = D.call(206, s.g, s.h); return wrap(s.g, r); });
+attr(37, "lastElementChild", function () { const s = self(this, 37); const r = D.call(207, s.g, s.h); return wrap(s.g, r); });
+attr(37, "childElementCount", function () { const s = self(this, 37); const r = D.call(208, s.g, s.h); return r; });
+op(37, "prepend", { "prepend"() { const s = self(this, 37); const argc = arguments.length; const r = vcall(209, s, arguments, nodeOrStr); return r; } }["prepend"]);
+op(37, "append", { "append"() { const s = self(this, 37); const argc = arguments.length; const r = vcall(210, s, arguments, nodeOrStr); return r; } }["append"]);
+op(37, "replaceChildren", { "replaceChildren"() { const s = self(this, 37); const argc = arguments.length; const r = vcall(211, s, arguments, nodeOrStr); return r; } }["replaceChildren"]);
 handlers(37, ["onreadystatechange", "onvisibilitychange", "onpointerlockchange", "onpointerlockerror", "onabort", "onauxclick", "onbeforeinput", "onbeforematch", "onbeforetoggle", "onblur", "oncancel", "oncanplay", "oncanplaythrough", "onchange", "onclick", "onclose", "oncommand", "oncontextlost", "oncontextmenu", "oncontextrestored", "oncopy", "oncuechange", "oncut", "ondblclick", "ondrag", "ondragend", "ondragenter", "ondragleave", "ondragover", "ondragstart", "ondrop", "ondurationchange", "onemptied", "onended", "onerror", "onfocus", "onformdata", "oninput", "oninvalid", "onkeydown", "onkeypress", "onkeyup", "onload", "onloadeddata", "onloadedmetadata", "onloadstart", "onmousedown", "onmouseenter", "onmouseleave", "onmousemove", "onmouseout", "onmouseover", "onmouseup", "onpaste", "onpause", "onplay", "onplaying", "onprogress", "onratechange", "onreset", "onresize", "onscroll", "onscrollend", "onsecuritypolicyviolation", "onseeked", "onseeking", "onselect", "onslotchange", "onstalled", "onsubmit", "onsuspend", "ontimeupdate", "ontoggle", "onvolumechange", "onwaiting", "onwebkitanimationend", "onwebkitanimationiteration", "onwebkitanimationstart", "onwebkittransitionend", "onwheel", "onpointerover", "onpointerenter", "onpointerdown", "onpointermove", "onpointerrawupdate", "onpointerup", "onpointercancel", "onpointerout", "onpointerleave", "ongotpointercapture", "onlostpointercapture"], ["ontouchstart", "ontouchend", "ontouchmove", "ontouchcancel"]);
 
 // XMLDocument
@@ -905,33 +905,33 @@ iface(38, "XMLDocument", 37, null);
 
 // DOMImplementation
 iface(39, "DOMImplementation", -1, null);
-op(39, "createDocumentType", { "createDocumentType"(a0, a1, a2) { const s = self(this, 39); const argc = arguments.length; need(argc, 3, "createDocumentType"); const r = D.call(211, s.g, s.h, str(a0), str(a1), str(a2)); return wrap(s.g, r); } }["createDocumentType"]);
-op(39, "createDocument", { "createDocument"(a0, a1) { const s = self(this, 39); const argc = arguments.length; need(argc, 2, "createDocument"); const r = D.call(212, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), (a1 === null ? '' : str(a1)), (((o2) => o2 === undefined ? null : (o2 === null || o2 === undefined ? 0 : obj(o2, 40, s.g)))((argc > 2 ? arguments[2] : undefined)))); return wrap(s.g, r); } }["createDocument"]);
-op(39, "createHTMLDocument", { "createHTMLDocument"() { const s = self(this, 39); const argc = arguments.length; const r = D.call(213, s.g, s.h, (((o0) => o0 === undefined ? undefined : str(o0))((argc > 0 ? arguments[0] : undefined)))); return wrap(s.g, r); } }["createHTMLDocument"]);
-op(39, "hasFeature", { "hasFeature"() { const s = self(this, 39); const argc = arguments.length; const r = D.call(214, s.g, s.h); return r; } }["hasFeature"]);
+op(39, "createDocumentType", { "createDocumentType"(a0, a1, a2) { const s = self(this, 39); const argc = arguments.length; need(argc, 3, "createDocumentType"); const r = D.call(212, s.g, s.h, str(a0), str(a1), str(a2)); return wrap(s.g, r); } }["createDocumentType"]);
+op(39, "createDocument", { "createDocument"(a0, a1) { const s = self(this, 39); const argc = arguments.length; need(argc, 2, "createDocument"); const r = D.call(213, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), (a1 === null ? '' : str(a1)), (((o2) => o2 === undefined ? null : (o2 === null || o2 === undefined ? 0 : obj(o2, 40, s.g)))((argc > 2 ? arguments[2] : undefined)))); return wrap(s.g, r); } }["createDocument"]);
+op(39, "createHTMLDocument", { "createHTMLDocument"() { const s = self(this, 39); const argc = arguments.length; const r = D.call(214, s.g, s.h, (((o0) => o0 === undefined ? undefined : str(o0))((argc > 0 ? arguments[0] : undefined)))); return wrap(s.g, r); } }["createHTMLDocument"]);
+op(39, "hasFeature", { "hasFeature"() { const s = self(this, 39); const argc = arguments.length; const r = D.call(215, s.g, s.h); return r; } }["hasFeature"]);
 
 // DocumentType
 iface(40, "DocumentType", 33, null);
-attr(40, "name", function () { const s = self(this, 40); const r = D.call(215, s.g, s.h); return r; });
-attr(40, "publicId", function () { const s = self(this, 40); const r = D.call(216, s.g, s.h); return r; });
-attr(40, "systemId", function () { const s = self(this, 40); const r = D.call(217, s.g, s.h); return r; });
-op(40, "before", { "before"() { const s = self(this, 40); const argc = arguments.length; const r = vcall(218, s, arguments, nodeOrStr); return r; } }["before"]);
-op(40, "after", { "after"() { const s = self(this, 40); const argc = arguments.length; const r = vcall(219, s, arguments, nodeOrStr); return r; } }["after"]);
-op(40, "replaceWith", { "replaceWith"() { const s = self(this, 40); const argc = arguments.length; const r = vcall(220, s, arguments, nodeOrStr); return r; } }["replaceWith"]);
-op(40, "remove", { "remove"() { const s = self(this, 40); const argc = arguments.length; const r = D.call(221, s.g, s.h); return r; } }["remove"]);
+attr(40, "name", function () { const s = self(this, 40); const r = D.call(216, s.g, s.h); return r; });
+attr(40, "publicId", function () { const s = self(this, 40); const r = D.call(217, s.g, s.h); return r; });
+attr(40, "systemId", function () { const s = self(this, 40); const r = D.call(218, s.g, s.h); return r; });
+op(40, "before", { "before"() { const s = self(this, 40); const argc = arguments.length; const r = vcall(219, s, arguments, nodeOrStr); return r; } }["before"]);
+op(40, "after", { "after"() { const s = self(this, 40); const argc = arguments.length; const r = vcall(220, s, arguments, nodeOrStr); return r; } }["after"]);
+op(40, "replaceWith", { "replaceWith"() { const s = self(this, 40); const argc = arguments.length; const r = vcall(221, s, arguments, nodeOrStr); return r; } }["replaceWith"]);
+op(40, "remove", { "remove"() { const s = self(this, 40); const argc = arguments.length; const r = D.call(222, s.g, s.h); return r; } }["remove"]);
 
 // DocumentFragment
-iface(41, "DocumentFragment", 33, function DocumentFragment() { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; const g = current(); return adopt(wrap(g, D.call(222, g, root())), new.target, 41); });
-op(41, "getElementById", { "getElementById"(a0) { const s = self(this, 41); const argc = arguments.length; need(argc, 1, "getElementById"); const r = D.call(223, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementById"]);
-op(41, "querySelector", { "querySelector"(a0) { const s = self(this, 41); const argc = arguments.length; need(argc, 1, "querySelector"); const r = D.call(224, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelector"]);
-op(41, "querySelectorAll", { "querySelectorAll"(a0) { const s = self(this, 41); const argc = arguments.length; need(argc, 1, "querySelectorAll"); const r = D.call(225, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelectorAll"]);
-attr(41, "children", function () { const s = self(this, 41); const r = D.call(226, s.g, s.h); return wrap(s.g, r); });
-attr(41, "firstElementChild", function () { const s = self(this, 41); const r = D.call(227, s.g, s.h); return wrap(s.g, r); });
-attr(41, "lastElementChild", function () { const s = self(this, 41); const r = D.call(228, s.g, s.h); return wrap(s.g, r); });
-attr(41, "childElementCount", function () { const s = self(this, 41); const r = D.call(229, s.g, s.h); return r; });
-op(41, "prepend", { "prepend"() { const s = self(this, 41); const argc = arguments.length; const r = vcall(230, s, arguments, nodeOrStr); return r; } }["prepend"]);
-op(41, "append", { "append"() { const s = self(this, 41); const argc = arguments.length; const r = vcall(231, s, arguments, nodeOrStr); return r; } }["append"]);
-op(41, "replaceChildren", { "replaceChildren"() { const s = self(this, 41); const argc = arguments.length; const r = vcall(232, s, arguments, nodeOrStr); return r; } }["replaceChildren"]);
+iface(41, "DocumentFragment", 33, function DocumentFragment() { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; const g = current(); return adopt(wrap(g, D.call(223, g, root())), new.target, 41); });
+op(41, "getElementById", { "getElementById"(a0) { const s = self(this, 41); const argc = arguments.length; need(argc, 1, "getElementById"); const r = D.call(224, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getElementById"]);
+op(41, "querySelector", { "querySelector"(a0) { const s = self(this, 41); const argc = arguments.length; need(argc, 1, "querySelector"); const r = D.call(225, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelector"]);
+op(41, "querySelectorAll", { "querySelectorAll"(a0) { const s = self(this, 41); const argc = arguments.length; need(argc, 1, "querySelectorAll"); const r = D.call(226, s.g, s.h, str(a0)); return wrap(s.g, r); } }["querySelectorAll"]);
+attr(41, "children", function () { const s = self(this, 41); const r = D.call(227, s.g, s.h); return wrap(s.g, r); });
+attr(41, "firstElementChild", function () { const s = self(this, 41); const r = D.call(228, s.g, s.h); return wrap(s.g, r); });
+attr(41, "lastElementChild", function () { const s = self(this, 41); const r = D.call(229, s.g, s.h); return wrap(s.g, r); });
+attr(41, "childElementCount", function () { const s = self(this, 41); const r = D.call(230, s.g, s.h); return r; });
+op(41, "prepend", { "prepend"() { const s = self(this, 41); const argc = arguments.length; const r = vcall(231, s, arguments, nodeOrStr); return r; } }["prepend"]);
+op(41, "append", { "append"() { const s = self(this, 41); const argc = arguments.length; const r = vcall(232, s, arguments, nodeOrStr); return r; } }["append"]);
+op(41, "replaceChildren", { "replaceChildren"() { const s = self(this, 41); const argc = arguments.length; const r = vcall(233, s, arguments, nodeOrStr); return r; } }["replaceChildren"]);
 
 // ShadowRoot
 iface(42, "ShadowRoot", 41, null);
@@ -939,89 +939,89 @@ handlers(42, ["onslotchange"]);
 
 // CharacterData
 iface(43, "CharacterData", 33, null);
-attr(43, "data", function () { const s = self(this, 43); const r = D.call(233, s.g, s.h); return r; }, function (v) { const s = self(this, 43); D.call(234, s.g, s.h, (v === null ? '' : str(v))); });
-attr(43, "length", function () { const s = self(this, 43); const r = D.call(235, s.g, s.h); return r; });
-op(43, "substringData", { "substringData"(a0, a1) { const s = self(this, 43); const argc = arguments.length; need(argc, 2, "substringData"); const r = D.call(236, s.g, s.h, (a0 >>> 0), (a1 >>> 0)); return r; } }["substringData"]);
-op(43, "appendData", { "appendData"(a0) { const s = self(this, 43); const argc = arguments.length; need(argc, 1, "appendData"); const r = D.call(237, s.g, s.h, str(a0)); return r; } }["appendData"]);
-op(43, "insertData", { "insertData"(a0, a1) { const s = self(this, 43); const argc = arguments.length; need(argc, 2, "insertData"); const r = D.call(238, s.g, s.h, (a0 >>> 0), str(a1)); return r; } }["insertData"]);
-op(43, "deleteData", { "deleteData"(a0, a1) { const s = self(this, 43); const argc = arguments.length; need(argc, 2, "deleteData"); const r = D.call(239, s.g, s.h, (a0 >>> 0), (a1 >>> 0)); return r; } }["deleteData"]);
-op(43, "replaceData", { "replaceData"(a0, a1, a2) { const s = self(this, 43); const argc = arguments.length; need(argc, 3, "replaceData"); const r = D.call(240, s.g, s.h, (a0 >>> 0), (a1 >>> 0), str(a2)); return r; } }["replaceData"]);
-attr(43, "previousElementSibling", function () { const s = self(this, 43); const r = D.call(241, s.g, s.h); return wrap(s.g, r); });
-attr(43, "nextElementSibling", function () { const s = self(this, 43); const r = D.call(242, s.g, s.h); return wrap(s.g, r); });
-op(43, "before", { "before"() { const s = self(this, 43); const argc = arguments.length; const r = vcall(243, s, arguments, nodeOrStr); return r; } }["before"]);
-op(43, "after", { "after"() { const s = self(this, 43); const argc = arguments.length; const r = vcall(244, s, arguments, nodeOrStr); return r; } }["after"]);
-op(43, "replaceWith", { "replaceWith"() { const s = self(this, 43); const argc = arguments.length; const r = vcall(245, s, arguments, nodeOrStr); return r; } }["replaceWith"]);
-op(43, "remove", { "remove"() { const s = self(this, 43); const argc = arguments.length; const r = D.call(246, s.g, s.h); return r; } }["remove"]);
+attr(43, "data", function () { const s = self(this, 43); const r = D.call(234, s.g, s.h); return r; }, function (v) { const s = self(this, 43); D.call(235, s.g, s.h, (v === null ? '' : str(v))); });
+attr(43, "length", function () { const s = self(this, 43); const r = D.call(236, s.g, s.h); return r; });
+op(43, "substringData", { "substringData"(a0, a1) { const s = self(this, 43); const argc = arguments.length; need(argc, 2, "substringData"); const r = D.call(237, s.g, s.h, (a0 >>> 0), (a1 >>> 0)); return r; } }["substringData"]);
+op(43, "appendData", { "appendData"(a0) { const s = self(this, 43); const argc = arguments.length; need(argc, 1, "appendData"); const r = D.call(238, s.g, s.h, str(a0)); return r; } }["appendData"]);
+op(43, "insertData", { "insertData"(a0, a1) { const s = self(this, 43); const argc = arguments.length; need(argc, 2, "insertData"); const r = D.call(239, s.g, s.h, (a0 >>> 0), str(a1)); return r; } }["insertData"]);
+op(43, "deleteData", { "deleteData"(a0, a1) { const s = self(this, 43); const argc = arguments.length; need(argc, 2, "deleteData"); const r = D.call(240, s.g, s.h, (a0 >>> 0), (a1 >>> 0)); return r; } }["deleteData"]);
+op(43, "replaceData", { "replaceData"(a0, a1, a2) { const s = self(this, 43); const argc = arguments.length; need(argc, 3, "replaceData"); const r = D.call(241, s.g, s.h, (a0 >>> 0), (a1 >>> 0), str(a2)); return r; } }["replaceData"]);
+attr(43, "previousElementSibling", function () { const s = self(this, 43); const r = D.call(242, s.g, s.h); return wrap(s.g, r); });
+attr(43, "nextElementSibling", function () { const s = self(this, 43); const r = D.call(243, s.g, s.h); return wrap(s.g, r); });
+op(43, "before", { "before"() { const s = self(this, 43); const argc = arguments.length; const r = vcall(244, s, arguments, nodeOrStr); return r; } }["before"]);
+op(43, "after", { "after"() { const s = self(this, 43); const argc = arguments.length; const r = vcall(245, s, arguments, nodeOrStr); return r; } }["after"]);
+op(43, "replaceWith", { "replaceWith"() { const s = self(this, 43); const argc = arguments.length; const r = vcall(246, s, arguments, nodeOrStr); return r; } }["replaceWith"]);
+op(43, "remove", { "remove"() { const s = self(this, 43); const argc = arguments.length; const r = D.call(247, s.g, s.h); return r; } }["remove"]);
 
 // Text
-iface(44, "Text", 43, function Text() { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; const g = current(); return adopt(wrap(g, D.call(247, g, root(), (((o0) => o0 === undefined ? "" : str(o0))((argc > 0 ? arguments[0] : undefined))))), new.target, 44); });
-op(44, "splitText", { "splitText"(a0) { const s = self(this, 44); const argc = arguments.length; need(argc, 1, "splitText"); const r = D.call(248, s.g, s.h, (a0 >>> 0)); return wrap(s.g, r); } }["splitText"]);
-attr(44, "wholeText", function () { const s = self(this, 44); const r = D.call(249, s.g, s.h); return r; });
+iface(44, "Text", 43, function Text() { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; const g = current(); return adopt(wrap(g, D.call(248, g, root(), (((o0) => o0 === undefined ? "" : str(o0))((argc > 0 ? arguments[0] : undefined))))), new.target, 44); });
+op(44, "splitText", { "splitText"(a0) { const s = self(this, 44); const argc = arguments.length; need(argc, 1, "splitText"); const r = D.call(249, s.g, s.h, (a0 >>> 0)); return wrap(s.g, r); } }["splitText"]);
+attr(44, "wholeText", function () { const s = self(this, 44); const r = D.call(250, s.g, s.h); return r; });
 
 // CDATASection
 iface(45, "CDATASection", 44, null);
 
 // Comment
-iface(46, "Comment", 43, function Comment() { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; const g = current(); return adopt(wrap(g, D.call(250, g, root(), (((o0) => o0 === undefined ? "" : str(o0))((argc > 0 ? arguments[0] : undefined))))), new.target, 46); });
+iface(46, "Comment", 43, function Comment() { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; const g = current(); return adopt(wrap(g, D.call(251, g, root(), (((o0) => o0 === undefined ? "" : str(o0))((argc > 0 ? arguments[0] : undefined))))), new.target, 46); });
 
 // ProcessingInstruction
 iface(47, "ProcessingInstruction", 43, null);
-attr(47, "target", function () { const s = self(this, 47); const r = D.call(251, s.g, s.h); return r; });
+attr(47, "target", function () { const s = self(this, 47); const r = D.call(252, s.g, s.h); return r; });
 
 // Attr
 iface(48, "Attr", 33, null);
-attr(48, "namespaceURI", function () { const s = self(this, 48); const r = D.call(252, s.g, s.h); return r; });
-attr(48, "prefix", function () { const s = self(this, 48); const r = D.call(253, s.g, s.h); return r; });
-attr(48, "localName", function () { const s = self(this, 48); const r = D.call(254, s.g, s.h); return r; });
-attr(48, "name", function () { const s = self(this, 48); const r = D.call(255, s.g, s.h); return r; });
-attr(48, "value", function () { const s = self(this, 48); const r = D.call(256, s.g, s.h); return r; }, function (v) { const s = self(this, 48); D.call(257, s.g, s.h, str(v)); });
-attr(48, "ownerElement", function () { const s = self(this, 48); const r = D.call(258, s.g, s.h); return wrap(s.g, r); });
-attr(48, "specified", function () { const s = self(this, 48); const r = D.call(259, s.g, s.h); return r; });
+attr(48, "namespaceURI", function () { const s = self(this, 48); const r = D.call(253, s.g, s.h); return r; });
+attr(48, "prefix", function () { const s = self(this, 48); const r = D.call(254, s.g, s.h); return r; });
+attr(48, "localName", function () { const s = self(this, 48); const r = D.call(255, s.g, s.h); return r; });
+attr(48, "name", function () { const s = self(this, 48); const r = D.call(256, s.g, s.h); return r; });
+attr(48, "value", function () { const s = self(this, 48); const r = D.call(257, s.g, s.h); return r; }, function (v) { const s = self(this, 48); D.call(258, s.g, s.h, str(v)); });
+attr(48, "ownerElement", function () { const s = self(this, 48); const r = D.call(259, s.g, s.h); return wrap(s.g, r); });
+attr(48, "specified", function () { const s = self(this, 48); const r = D.call(260, s.g, s.h); return r; });
 
 // NodeList
 iface(49, "NodeList", -1, null);
-op(49, "item", { "item"(a0) { const s = self(this, 49); const argc = arguments.length; need(argc, 1, "item"); const r = D.call(260, s.g, s.h, (a0 >>> 0)); return wrap(s.g, r); } }["item"]);
-attr(49, "length", function () { const s = self(this, 49); const r = D.call(261, s.g, s.h); return r; });
+op(49, "item", { "item"(a0) { const s = self(this, 49); const argc = arguments.length; need(argc, 1, "item"); const r = D.call(261, s.g, s.h, (a0 >>> 0)); return wrap(s.g, r); } }["item"]);
+attr(49, "length", function () { const s = self(this, 49); const r = D.call(262, s.g, s.h); return r; });
 iterable(49);
-exotic(49, { length: 262, item: 263, itemWraps: true });
+exotic(49, { length: 263, item: 264, itemWraps: true });
 
 // HTMLCollection
 iface(50, "HTMLCollection", -1, null);
-attr(50, "length", function () { const s = self(this, 50); const r = D.call(264, s.g, s.h); return r; });
-op(50, "item", { "item"(a0) { const s = self(this, 50); const argc = arguments.length; need(argc, 1, "item"); const r = D.call(265, s.g, s.h, (a0 >>> 0)); return wrap(s.g, r); } }["item"]);
-op(50, "namedItem", { "namedItem"(a0) { const s = self(this, 50); const argc = arguments.length; need(argc, 1, "namedItem"); const r = D.call(266, s.g, s.h, str(a0)); return wrap(s.g, r); } }["namedItem"]);
-exotic(50, { length: 267, item: 268, itemWraps: true, named: 269, namedWraps: true, unenumerable: true });
+attr(50, "length", function () { const s = self(this, 50); const r = D.call(265, s.g, s.h); return r; });
+op(50, "item", { "item"(a0) { const s = self(this, 50); const argc = arguments.length; need(argc, 1, "item"); const r = D.call(266, s.g, s.h, (a0 >>> 0)); return wrap(s.g, r); } }["item"]);
+op(50, "namedItem", { "namedItem"(a0) { const s = self(this, 50); const argc = arguments.length; need(argc, 1, "namedItem"); const r = D.call(267, s.g, s.h, str(a0)); return wrap(s.g, r); } }["namedItem"]);
+exotic(50, { length: 268, item: 269, itemWraps: true, named: 270, namedWraps: true, unenumerable: true });
 
 // NamedNodeMap
 iface(51, "NamedNodeMap", -1, null);
-attr(51, "length", function () { const s = self(this, 51); const r = D.call(270, s.g, s.h); return r; });
-op(51, "item", { "item"(a0) { const s = self(this, 51); const argc = arguments.length; need(argc, 1, "item"); const r = D.call(271, s.g, s.h, (a0 >>> 0)); return wrap(s.g, r); } }["item"]);
-op(51, "getNamedItem", { "getNamedItem"(a0) { const s = self(this, 51); const argc = arguments.length; need(argc, 1, "getNamedItem"); const r = D.call(272, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getNamedItem"]);
-op(51, "getNamedItemNS", { "getNamedItemNS"(a0, a1) { const s = self(this, 51); const argc = arguments.length; need(argc, 2, "getNamedItemNS"); const r = D.call(273, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["getNamedItemNS"]);
-op(51, "setNamedItem", { "setNamedItem"(a0) { const s = self(this, 51); const argc = arguments.length; need(argc, 1, "setNamedItem"); const r = D.call(274, s.g, s.h, obj(a0, 48, s.g)); return wrap(s.g, r); } }["setNamedItem"]);
-op(51, "setNamedItemNS", { "setNamedItemNS"(a0) { const s = self(this, 51); const argc = arguments.length; need(argc, 1, "setNamedItemNS"); const r = D.call(275, s.g, s.h, obj(a0, 48, s.g)); return wrap(s.g, r); } }["setNamedItemNS"]);
-op(51, "removeNamedItem", { "removeNamedItem"(a0) { const s = self(this, 51); const argc = arguments.length; need(argc, 1, "removeNamedItem"); const r = D.call(276, s.g, s.h, str(a0)); return wrap(s.g, r); } }["removeNamedItem"]);
-op(51, "removeNamedItemNS", { "removeNamedItemNS"(a0, a1) { const s = self(this, 51); const argc = arguments.length; need(argc, 2, "removeNamedItemNS"); const r = D.call(277, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["removeNamedItemNS"]);
-exotic(51, { length: 278, item: 279, itemWraps: true, named: 280, namedWraps: true, unenumerable: true });
+attr(51, "length", function () { const s = self(this, 51); const r = D.call(271, s.g, s.h); return r; });
+op(51, "item", { "item"(a0) { const s = self(this, 51); const argc = arguments.length; need(argc, 1, "item"); const r = D.call(272, s.g, s.h, (a0 >>> 0)); return wrap(s.g, r); } }["item"]);
+op(51, "getNamedItem", { "getNamedItem"(a0) { const s = self(this, 51); const argc = arguments.length; need(argc, 1, "getNamedItem"); const r = D.call(273, s.g, s.h, str(a0)); return wrap(s.g, r); } }["getNamedItem"]);
+op(51, "getNamedItemNS", { "getNamedItemNS"(a0, a1) { const s = self(this, 51); const argc = arguments.length; need(argc, 2, "getNamedItemNS"); const r = D.call(274, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["getNamedItemNS"]);
+op(51, "setNamedItem", { "setNamedItem"(a0) { const s = self(this, 51); const argc = arguments.length; need(argc, 1, "setNamedItem"); const r = D.call(275, s.g, s.h, obj(a0, 48, s.g)); return wrap(s.g, r); } }["setNamedItem"]);
+op(51, "setNamedItemNS", { "setNamedItemNS"(a0) { const s = self(this, 51); const argc = arguments.length; need(argc, 1, "setNamedItemNS"); const r = D.call(276, s.g, s.h, obj(a0, 48, s.g)); return wrap(s.g, r); } }["setNamedItemNS"]);
+op(51, "removeNamedItem", { "removeNamedItem"(a0) { const s = self(this, 51); const argc = arguments.length; need(argc, 1, "removeNamedItem"); const r = D.call(277, s.g, s.h, str(a0)); return wrap(s.g, r); } }["removeNamedItem"]);
+op(51, "removeNamedItemNS", { "removeNamedItemNS"(a0, a1) { const s = self(this, 51); const argc = arguments.length; need(argc, 2, "removeNamedItemNS"); const r = D.call(278, s.g, s.h, (a0 === null || a0 === undefined ? null : str(a0)), str(a1)); return wrap(s.g, r); } }["removeNamedItemNS"]);
+exotic(51, { length: 279, item: 280, itemWraps: true, named: 281, namedWraps: true, unenumerable: true });
 
 // DOMTokenList
 iface(52, "DOMTokenList", -1, null);
-attr(52, "length", function () { const s = self(this, 52); const r = D.call(281, s.g, s.h); return r; });
-op(52, "item", { "item"(a0) { const s = self(this, 52); const argc = arguments.length; need(argc, 1, "item"); const r = D.call(282, s.g, s.h, (a0 >>> 0)); return r; } }["item"]);
-op(52, "contains", { "contains"(a0) { const s = self(this, 52); const argc = arguments.length; need(argc, 1, "contains"); const r = D.call(283, s.g, s.h, str(a0)); return r; } }["contains"]);
-op(52, "add", { "add"() { const s = self(this, 52); const argc = arguments.length; const r = vcall(284, s, arguments, str); return r; } }["add"]);
-op(52, "remove", { "remove"() { const s = self(this, 52); const argc = arguments.length; const r = vcall(285, s, arguments, str); return r; } }["remove"]);
-op(52, "toggle", { "toggle"(a0) { const s = self(this, 52); const argc = arguments.length; need(argc, 1, "toggle"); const r = D.call(286, s.g, s.h, str(a0), (((o1) => o1 === undefined ? undefined : !!o1)((argc > 1 ? arguments[1] : undefined)))); return r; } }["toggle"]);
-op(52, "replace", { "replace"(a0, a1) { const s = self(this, 52); const argc = arguments.length; need(argc, 2, "replace"); const r = D.call(287, s.g, s.h, str(a0), str(a1)); return r; } }["replace"]);
-op(52, "supports", { "supports"(a0) { const s = self(this, 52); const argc = arguments.length; need(argc, 1, "supports"); const r = D.call(288, s.g, s.h, str(a0)); return r; } }["supports"]);
-attr(52, "value", function () { const s = self(this, 52); const r = D.call(289, s.g, s.h); return r; }, function (v) { const s = self(this, 52); D.call(290, s.g, s.h, str(v)); });
+attr(52, "length", function () { const s = self(this, 52); const r = D.call(282, s.g, s.h); return r; });
+op(52, "item", { "item"(a0) { const s = self(this, 52); const argc = arguments.length; need(argc, 1, "item"); const r = D.call(283, s.g, s.h, (a0 >>> 0)); return r; } }["item"]);
+op(52, "contains", { "contains"(a0) { const s = self(this, 52); const argc = arguments.length; need(argc, 1, "contains"); const r = D.call(284, s.g, s.h, str(a0)); return r; } }["contains"]);
+op(52, "add", { "add"() { const s = self(this, 52); const argc = arguments.length; const r = vcall(285, s, arguments, str); return r; } }["add"]);
+op(52, "remove", { "remove"() { const s = self(this, 52); const argc = arguments.length; const r = vcall(286, s, arguments, str); return r; } }["remove"]);
+op(52, "toggle", { "toggle"(a0) { const s = self(this, 52); const argc = arguments.length; need(argc, 1, "toggle"); const r = D.call(287, s.g, s.h, str(a0), (((o1) => o1 === undefined ? undefined : !!o1)((argc > 1 ? arguments[1] : undefined)))); return r; } }["toggle"]);
+op(52, "replace", { "replace"(a0, a1) { const s = self(this, 52); const argc = arguments.length; need(argc, 2, "replace"); const r = D.call(288, s.g, s.h, str(a0), str(a1)); return r; } }["replace"]);
+op(52, "supports", { "supports"(a0) { const s = self(this, 52); const argc = arguments.length; need(argc, 1, "supports"); const r = D.call(289, s.g, s.h, str(a0)); return r; } }["supports"]);
+attr(52, "value", function () { const s = self(this, 52); const r = D.call(290, s.g, s.h); return r; }, function (v) { const s = self(this, 52); D.call(291, s.g, s.h, str(v)); });
 iterable(52);
 stringifier(52, "value");
-exotic(52, { length: 291, item: 292, itemWraps: false });
+exotic(52, { length: 292, item: 293, itemWraps: false });
 
 // DOMStringMap
 iface(53, "DOMStringMap", -1, null);
-exotic(53, { named: 293, namedWraps: false, set: 294, del: 295, overrides: true });
+exotic(53, { named: 294, namedWraps: false, set: 295, del: 296, overrides: true });
 
 // CSSRule
 iface(54, "CSSRule", -1, null);
@@ -1045,6 +1045,7 @@ iface(55, "CSSGroupingRule", 54, null);
 // CSSStyleRule
 iface(56, "CSSStyleRule", 55, null);
 attr(56, "selectorText", function () { return H.CSSStyleRule_selectorText(self(this, 56)); }, function (v) { H.set_CSSStyleRule_selectorText(self(this, 56), str(v)); });
+attr(56, "style", function () { return H.CSSStyleRule_style(self(this, 56)); }, function (v) { H.CSSStyleRule_style(self(this, 56)).cssText = v; });
 
 // StyleSheet
 iface(57, "StyleSheet", -1, null);
@@ -1088,19 +1089,19 @@ op(62, "takeRecords", { "takeRecords"() { const s = self(this, 62); const argc =
 
 // MutationRecord
 iface(63, "MutationRecord", -1, null);
-attr(63, "type", function () { const s = self(this, 63); const r = D.call(296, s.g, s.h); return r; });
-attr(63, "target", function () { const s = self(this, 63); const r = D.call(297, s.g, s.h); return wrap(s.g, r); });
-attr(63, "addedNodes", function () { const s = self(this, 63); const r = D.call(298, s.g, s.h); return wrap(s.g, r); });
-attr(63, "removedNodes", function () { const s = self(this, 63); const r = D.call(299, s.g, s.h); return wrap(s.g, r); });
-attr(63, "previousSibling", function () { const s = self(this, 63); const r = D.call(300, s.g, s.h); return wrap(s.g, r); });
-attr(63, "nextSibling", function () { const s = self(this, 63); const r = D.call(301, s.g, s.h); return wrap(s.g, r); });
-attr(63, "attributeName", function () { const s = self(this, 63); const r = D.call(302, s.g, s.h); return r; });
-attr(63, "attributeNamespace", function () { const s = self(this, 63); const r = D.call(303, s.g, s.h); return r; });
-attr(63, "oldValue", function () { const s = self(this, 63); const r = D.call(304, s.g, s.h); return r; });
+attr(63, "type", function () { const s = self(this, 63); const r = D.call(297, s.g, s.h); return r; });
+attr(63, "target", function () { const s = self(this, 63); const r = D.call(298, s.g, s.h); return wrap(s.g, r); });
+attr(63, "addedNodes", function () { const s = self(this, 63); const r = D.call(299, s.g, s.h); return wrap(s.g, r); });
+attr(63, "removedNodes", function () { const s = self(this, 63); const r = D.call(300, s.g, s.h); return wrap(s.g, r); });
+attr(63, "previousSibling", function () { const s = self(this, 63); const r = D.call(301, s.g, s.h); return wrap(s.g, r); });
+attr(63, "nextSibling", function () { const s = self(this, 63); const r = D.call(302, s.g, s.h); return wrap(s.g, r); });
+attr(63, "attributeName", function () { const s = self(this, 63); const r = D.call(303, s.g, s.h); return r; });
+attr(63, "attributeNamespace", function () { const s = self(this, 63); const r = D.call(304, s.g, s.h); return r; });
+attr(63, "oldValue", function () { const s = self(this, 63); const r = D.call(305, s.g, s.h); return r; });
 
 // HTMLTemplateElement
 iface(64, "HTMLTemplateElement", 35, null);
-attr(64, "content", function () { const s = self(this, 64); const r = D.call(305, s.g, s.h); return wrap(s.g, r); });
+attr(64, "content", function () { const s = self(this, 64); const r = D.call(306, s.g, s.h); return wrap(s.g, r); });
 attr(64, "htmlFor", function () { const s = self(this, 64); return reflectStr(s, "for"); }, function (v) { const s = self(this, 64); setReflectStr(s, "for", v); });
 attr(64, "shadowRootDelegatesFocus", function () { const s = self(this, 64); return reflectBool(s, "shadowrootdelegatesfocus"); }, function (v) { const s = self(this, 64); setReflectBool(s, "shadowrootdelegatesfocus", v); });
 attr(64, "shadowRootSerializable", function () { const s = self(this, 64); return reflectBool(s, "shadowrootserializable"); }, function (v) { const s = self(this, 64); setReflectBool(s, "shadowrootserializable", v); });
@@ -1109,7 +1110,7 @@ attr(64, "shadowRootCustomElementRegistry", function () { const s = self(this, 6
 
 // HTMLAnchorElement
 iface(65, "HTMLAnchorElement", 35, null);
-attr(65, "href", function () { const s = self(this, 65); const r = D.call(306, s.g, s.h); return r; }, function (v) { const s = self(this, 65); D.call(307, s.g, s.h, str(v)); });
+attr(65, "href", function () { const s = self(this, 65); const r = D.call(307, s.g, s.h); return r; }, function (v) { const s = self(this, 65); D.call(308, s.g, s.h, str(v)); });
 attr(65, "rel", function () { const s = self(this, 65); return reflectStr(s, "rel"); }, function (v) { const s = self(this, 65); setReflectStr(s, "rel", v); });
 attr(65, "target", function () { const s = self(this, 65); return reflectStr(s, "target"); }, function (v) { const s = self(this, 65); setReflectStr(s, "target", v); });
 attr(65, "download", function () { const s = self(this, 65); return reflectStr(s, "download"); }, function (v) { const s = self(this, 65); setReflectStr(s, "download", v); });
@@ -1171,10 +1172,10 @@ attr(67, "target", function () { const s = self(this, 67); return reflectStr(s, 
 
 // HTMLScriptElement
 iface(68, "HTMLScriptElement", 35, null);
-attr(68, "src", function () { const s = self(this, 68); const r = D.call(308, s.g, s.h); return r; }, function (v) { const s = self(this, 68); D.call(309, s.g, s.h, str(v)); });
+attr(68, "src", function () { const s = self(this, 68); const r = D.call(309, s.g, s.h); return r; }, function (v) { const s = self(this, 68); D.call(310, s.g, s.h, str(v)); });
 attr(68, "type", function () { const s = self(this, 68); return reflectStr(s, "type"); }, function (v) { const s = self(this, 68); setReflectStr(s, "type", v); });
 attr(68, "text", function () { return H.HTMLScriptElement_text(self(this, 68)); }, function (v) { H.set_HTMLScriptElement_text(self(this, 68), str(v)); });
-attr(68, "async", function () { const s = self(this, 68); const r = D.call(310, s.g, s.h); return r; }, function (v) { const s = self(this, 68); D.call(311, s.g, s.h, !!v); });
+attr(68, "async", function () { const s = self(this, 68); const r = D.call(311, s.g, s.h); return r; }, function (v) { const s = self(this, 68); D.call(312, s.g, s.h, !!v); });
 attr(68, "defer", function () { const s = self(this, 68); return reflectBool(s, "defer"); }, function (v) { const s = self(this, 68); setReflectBool(s, "defer", v); });
 attr(68, "integrity", function () { const s = self(this, 68); return reflectStr(s, "integrity"); }, function (v) { const s = self(this, 68); setReflectStr(s, "integrity", v); });
 attr(68, "charset", function () { const s = self(this, 68); return reflectStr(s, "charset"); }, function (v) { const s = self(this, 68); setReflectStr(s, "charset", v); });
@@ -1183,10 +1184,10 @@ attr(68, "htmlFor", function () { const s = self(this, 68); return reflectStr(s,
 
 // HTMLInputElement
 iface(69, "HTMLInputElement", 35, null);
-attr(69, "value", function () { const s = self(this, 69); const r = D.call(312, s.g, s.h); return r; }, function (v) { const s = self(this, 69); D.call(313, s.g, s.h, (v === null ? '' : str(v))); });
-attr(69, "type", function () { const s = self(this, 69); const r = D.call(314, s.g, s.h); return r; }, function (v) { const s = self(this, 69); D.call(315, s.g, s.h, str(v)); });
+attr(69, "value", function () { const s = self(this, 69); const r = D.call(313, s.g, s.h); return r; }, function (v) { const s = self(this, 69); D.call(314, s.g, s.h, (v === null ? '' : str(v))); });
+attr(69, "type", function () { const s = self(this, 69); const r = D.call(315, s.g, s.h); return r; }, function (v) { const s = self(this, 69); D.call(316, s.g, s.h, str(v)); });
 attr(69, "name", function () { const s = self(this, 69); return reflectStr(s, "name"); }, function (v) { const s = self(this, 69); setReflectStr(s, "name", v); });
-attr(69, "checked", function () { const s = self(this, 69); const r = D.call(316, s.g, s.h); return r; }, function (v) { const s = self(this, 69); D.call(317, s.g, s.h, !!v); });
+attr(69, "checked", function () { const s = self(this, 69); const r = D.call(317, s.g, s.h); return r; }, function (v) { const s = self(this, 69); D.call(318, s.g, s.h, !!v); });
 attr(69, "defaultChecked", function () { const s = self(this, 69); return reflectBool(s, "checked"); }, function (v) { const s = self(this, 69); setReflectBool(s, "checked", v); });
 attr(69, "defaultValue", function () { const s = self(this, 69); return reflectStr(s, "value"); }, function (v) { const s = self(this, 69); setReflectStr(s, "value", v); });
 attr(69, "disabled", function () { const s = self(this, 69); return reflectBool(s, "disabled"); }, function (v) { const s = self(this, 69); setReflectBool(s, "disabled", v); });
@@ -1227,44 +1228,44 @@ op(71, "serializeToString", { "serializeToString"(a0) { const s = self(this, 71)
 
 // AbstractRange
 iface(72, "AbstractRange", -1, null);
-attr(72, "startContainer", function () { const s = self(this, 72); const r = D.call(318, s.g, s.h); return wrap(s.g, r); });
-attr(72, "startOffset", function () { const s = self(this, 72); const r = D.call(319, s.g, s.h); return r; });
-attr(72, "endContainer", function () { const s = self(this, 72); const r = D.call(320, s.g, s.h); return wrap(s.g, r); });
-attr(72, "endOffset", function () { const s = self(this, 72); const r = D.call(321, s.g, s.h); return r; });
-attr(72, "collapsed", function () { const s = self(this, 72); const r = D.call(322, s.g, s.h); return r; });
+attr(72, "startContainer", function () { const s = self(this, 72); const r = D.call(319, s.g, s.h); return wrap(s.g, r); });
+attr(72, "startOffset", function () { const s = self(this, 72); const r = D.call(320, s.g, s.h); return r; });
+attr(72, "endContainer", function () { const s = self(this, 72); const r = D.call(321, s.g, s.h); return wrap(s.g, r); });
+attr(72, "endOffset", function () { const s = self(this, 72); const r = D.call(322, s.g, s.h); return r; });
+attr(72, "collapsed", function () { const s = self(this, 72); const r = D.call(323, s.g, s.h); return r; });
 
 // StaticRange
 iface(73, "StaticRange", 72, function StaticRange(a0) { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; need(argc, 1, "StaticRange"); return H.new_StaticRange(new.target, a0); });
 
 // Range
-iface(74, "Range", 72, function Range() { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; const g = current(); return adopt(wrap(g, D.call(323, g, root())), new.target, 74); });
+iface(74, "Range", 72, function Range() { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; const g = current(); return adopt(wrap(g, D.call(324, g, root())), new.target, 74); });
 konst(74, "START_TO_START", 0);
 konst(74, "START_TO_END", 1);
 konst(74, "END_TO_END", 2);
 konst(74, "END_TO_START", 3);
-attr(74, "commonAncestorContainer", function () { const s = self(this, 74); const r = D.call(324, s.g, s.h); return wrap(s.g, r); });
-op(74, "setStart", { "setStart"(a0, a1) { const s = self(this, 74); const argc = arguments.length; need(argc, 2, "setStart"); const r = D.call(325, s.g, s.h, obj(a0, 33, s.g), (a1 >>> 0)); return r; } }["setStart"]);
-op(74, "setEnd", { "setEnd"(a0, a1) { const s = self(this, 74); const argc = arguments.length; need(argc, 2, "setEnd"); const r = D.call(326, s.g, s.h, obj(a0, 33, s.g), (a1 >>> 0)); return r; } }["setEnd"]);
-op(74, "setStartBefore", { "setStartBefore"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "setStartBefore"); const r = D.call(327, s.g, s.h, obj(a0, 33, s.g)); return r; } }["setStartBefore"]);
-op(74, "setStartAfter", { "setStartAfter"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "setStartAfter"); const r = D.call(328, s.g, s.h, obj(a0, 33, s.g)); return r; } }["setStartAfter"]);
-op(74, "setEndBefore", { "setEndBefore"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "setEndBefore"); const r = D.call(329, s.g, s.h, obj(a0, 33, s.g)); return r; } }["setEndBefore"]);
-op(74, "setEndAfter", { "setEndAfter"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "setEndAfter"); const r = D.call(330, s.g, s.h, obj(a0, 33, s.g)); return r; } }["setEndAfter"]);
-op(74, "collapse", { "collapse"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(331, s.g, s.h, (((o0) => o0 === undefined ? false : !!o0)((argc > 0 ? arguments[0] : undefined)))); return r; } }["collapse"]);
-op(74, "selectNode", { "selectNode"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "selectNode"); const r = D.call(332, s.g, s.h, obj(a0, 33, s.g)); return r; } }["selectNode"]);
-op(74, "selectNodeContents", { "selectNodeContents"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "selectNodeContents"); const r = D.call(333, s.g, s.h, obj(a0, 33, s.g)); return r; } }["selectNodeContents"]);
-op(74, "compareBoundaryPoints", { "compareBoundaryPoints"(a0, a1) { const s = self(this, 74); const argc = arguments.length; need(argc, 2, "compareBoundaryPoints"); const r = D.call(334, s.g, s.h, ((a0 >>> 0) & 65535), obj(a1, 74, s.g)); return r; } }["compareBoundaryPoints"]);
-op(74, "deleteContents", { "deleteContents"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(335, s.g, s.h); return r; } }["deleteContents"]);
-op(74, "extractContents", { "extractContents"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(336, s.g, s.h); return wrap(s.g, r); } }["extractContents"]);
-op(74, "cloneContents", { "cloneContents"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(337, s.g, s.h); return wrap(s.g, r); } }["cloneContents"]);
-op(74, "insertNode", { "insertNode"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "insertNode"); const r = D.call(338, s.g, s.h, obj(a0, 33, s.g)); return r; } }["insertNode"]);
-op(74, "surroundContents", { "surroundContents"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "surroundContents"); const r = D.call(339, s.g, s.h, obj(a0, 33, s.g)); return r; } }["surroundContents"]);
-op(74, "cloneRange", { "cloneRange"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(340, s.g, s.h); return wrap(s.g, r); } }["cloneRange"]);
-op(74, "detach", { "detach"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(341, s.g, s.h); return r; } }["detach"]);
-op(74, "isPointInRange", { "isPointInRange"(a0, a1) { const s = self(this, 74); const argc = arguments.length; need(argc, 2, "isPointInRange"); const r = D.call(342, s.g, s.h, obj(a0, 33, s.g), (a1 >>> 0)); return r; } }["isPointInRange"]);
-op(74, "comparePoint", { "comparePoint"(a0, a1) { const s = self(this, 74); const argc = arguments.length; need(argc, 2, "comparePoint"); const r = D.call(343, s.g, s.h, obj(a0, 33, s.g), (a1 >>> 0)); return r; } }["comparePoint"]);
-op(74, "intersectsNode", { "intersectsNode"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "intersectsNode"); const r = D.call(344, s.g, s.h, obj(a0, 33, s.g)); return r; } }["intersectsNode"]);
-op(74, "createContextualFragment", { "createContextualFragment"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "createContextualFragment"); const r = D.call(345, s.g, s.h, str(a0)); return wrap(s.g, r); } }["createContextualFragment"]);
-op(74, "toString", function toString() { const s = self(this, 74); return D.call(346, s.g, s.h); });
+attr(74, "commonAncestorContainer", function () { const s = self(this, 74); const r = D.call(325, s.g, s.h); return wrap(s.g, r); });
+op(74, "setStart", { "setStart"(a0, a1) { const s = self(this, 74); const argc = arguments.length; need(argc, 2, "setStart"); const r = D.call(326, s.g, s.h, obj(a0, 33, s.g), (a1 >>> 0)); return r; } }["setStart"]);
+op(74, "setEnd", { "setEnd"(a0, a1) { const s = self(this, 74); const argc = arguments.length; need(argc, 2, "setEnd"); const r = D.call(327, s.g, s.h, obj(a0, 33, s.g), (a1 >>> 0)); return r; } }["setEnd"]);
+op(74, "setStartBefore", { "setStartBefore"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "setStartBefore"); const r = D.call(328, s.g, s.h, obj(a0, 33, s.g)); return r; } }["setStartBefore"]);
+op(74, "setStartAfter", { "setStartAfter"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "setStartAfter"); const r = D.call(329, s.g, s.h, obj(a0, 33, s.g)); return r; } }["setStartAfter"]);
+op(74, "setEndBefore", { "setEndBefore"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "setEndBefore"); const r = D.call(330, s.g, s.h, obj(a0, 33, s.g)); return r; } }["setEndBefore"]);
+op(74, "setEndAfter", { "setEndAfter"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "setEndAfter"); const r = D.call(331, s.g, s.h, obj(a0, 33, s.g)); return r; } }["setEndAfter"]);
+op(74, "collapse", { "collapse"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(332, s.g, s.h, (((o0) => o0 === undefined ? false : !!o0)((argc > 0 ? arguments[0] : undefined)))); return r; } }["collapse"]);
+op(74, "selectNode", { "selectNode"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "selectNode"); const r = D.call(333, s.g, s.h, obj(a0, 33, s.g)); return r; } }["selectNode"]);
+op(74, "selectNodeContents", { "selectNodeContents"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "selectNodeContents"); const r = D.call(334, s.g, s.h, obj(a0, 33, s.g)); return r; } }["selectNodeContents"]);
+op(74, "compareBoundaryPoints", { "compareBoundaryPoints"(a0, a1) { const s = self(this, 74); const argc = arguments.length; need(argc, 2, "compareBoundaryPoints"); const r = D.call(335, s.g, s.h, ((a0 >>> 0) & 65535), obj(a1, 74, s.g)); return r; } }["compareBoundaryPoints"]);
+op(74, "deleteContents", { "deleteContents"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(336, s.g, s.h); return r; } }["deleteContents"]);
+op(74, "extractContents", { "extractContents"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(337, s.g, s.h); return wrap(s.g, r); } }["extractContents"]);
+op(74, "cloneContents", { "cloneContents"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(338, s.g, s.h); return wrap(s.g, r); } }["cloneContents"]);
+op(74, "insertNode", { "insertNode"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "insertNode"); const r = D.call(339, s.g, s.h, obj(a0, 33, s.g)); return r; } }["insertNode"]);
+op(74, "surroundContents", { "surroundContents"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "surroundContents"); const r = D.call(340, s.g, s.h, obj(a0, 33, s.g)); return r; } }["surroundContents"]);
+op(74, "cloneRange", { "cloneRange"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(341, s.g, s.h); return wrap(s.g, r); } }["cloneRange"]);
+op(74, "detach", { "detach"() { const s = self(this, 74); const argc = arguments.length; const r = D.call(342, s.g, s.h); return r; } }["detach"]);
+op(74, "isPointInRange", { "isPointInRange"(a0, a1) { const s = self(this, 74); const argc = arguments.length; need(argc, 2, "isPointInRange"); const r = D.call(343, s.g, s.h, obj(a0, 33, s.g), (a1 >>> 0)); return r; } }["isPointInRange"]);
+op(74, "comparePoint", { "comparePoint"(a0, a1) { const s = self(this, 74); const argc = arguments.length; need(argc, 2, "comparePoint"); const r = D.call(344, s.g, s.h, obj(a0, 33, s.g), (a1 >>> 0)); return r; } }["comparePoint"]);
+op(74, "intersectsNode", { "intersectsNode"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "intersectsNode"); const r = D.call(345, s.g, s.h, obj(a0, 33, s.g)); return r; } }["intersectsNode"]);
+op(74, "createContextualFragment", { "createContextualFragment"(a0) { const s = self(this, 74); const argc = arguments.length; need(argc, 1, "createContextualFragment"); const r = D.call(346, s.g, s.h, str(a0)); return wrap(s.g, r); } }["createContextualFragment"]);
+op(74, "toString", function toString() { const s = self(this, 74); return D.call(347, s.g, s.h); });
 
 // DOMRectReadOnly
 iface(75, "DOMRectReadOnly", -1, function DOMRectReadOnly() { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; return H.new_DOMRectReadOnly(new.target, (((o0) => o0 === undefined ? 0 : o0)((argc > 0 ? arguments[0] : undefined))), (((o1) => o1 === undefined ? 0 : o1)((argc > 1 ? arguments[1] : undefined))), (((o2) => o2 === undefined ? 0 : o2)((argc > 2 ? arguments[2] : undefined))), (((o3) => o3 === undefined ? 0 : o3)((argc > 3 ? arguments[3] : undefined)))); });
@@ -1291,7 +1292,7 @@ attr(77, "length", function () { return H.DOMRectList_length(self(this, 77)); })
 
 // HTMLAreaElement
 iface(78, "HTMLAreaElement", 35, null);
-attr(78, "href", function () { const s = self(this, 78); const r = D.call(347, s.g, s.h); return r; }, function (v) { const s = self(this, 78); D.call(348, s.g, s.h, str(v)); });
+attr(78, "href", function () { const s = self(this, 78); const r = D.call(348, s.g, s.h); return r; }, function (v) { const s = self(this, 78); D.call(349, s.g, s.h, str(v)); });
 attr(78, "rel", function () { const s = self(this, 78); return reflectStr(s, "rel"); }, function (v) { const s = self(this, 78); setReflectStr(s, "rel", v); });
 attr(78, "target", function () { const s = self(this, 78); return reflectStr(s, "target"); }, function (v) { const s = self(this, 78); setReflectStr(s, "target", v); });
 attr(78, "download", function () { const s = self(this, 78); return reflectStr(s, "download"); }, function (v) { const s = self(this, 78); setReflectStr(s, "download", v); });
@@ -1316,7 +1317,7 @@ stringifier(78, "href");
 
 // HTMLBaseElement
 iface(79, "HTMLBaseElement", 35, null);
-attr(79, "href", function () { const s = self(this, 79); const r = D.call(349, s.g, s.h); return r; }, function (v) { const s = self(this, 79); D.call(350, s.g, s.h, str(v)); });
+attr(79, "href", function () { const s = self(this, 79); const r = D.call(350, s.g, s.h); return r; }, function (v) { const s = self(this, 79); D.call(351, s.g, s.h, str(v)); });
 attr(79, "target", function () { const s = self(this, 79); return reflectStr(s, "target"); }, function (v) { const s = self(this, 79); setReflectStr(s, "target", v); });
 
 // HTMLBodyElement
@@ -1453,9 +1454,9 @@ attr(100, "version", function () { const s = self(this, 100); return reflectStr(
 // HTMLIFrameElement
 iface(101, "HTMLIFrameElement", 35, null);
 attr(101, "src", function () { const s = self(this, 101); return reflectUrl(s, "src"); }, function (v) { const s = self(this, 101); setReflectStr(s, "src", v); });
-attr(101, "srcdoc", function () { const s = self(this, 101); const r = D.call(351, s.g, s.h); return r; }, function (v) { const s = self(this, 101); D.call(352, s.g, s.h, str(v)); });
+attr(101, "srcdoc", function () { const s = self(this, 101); const r = D.call(352, s.g, s.h); return r; }, function (v) { const s = self(this, 101); D.call(353, s.g, s.h, str(v)); });
 attr(101, "name", function () { const s = self(this, 101); return reflectStr(s, "name"); }, function (v) { const s = self(this, 101); setReflectStr(s, "name", v); });
-attr(101, "contentDocument", function () { const s = self(this, 101); const r = D.call(353, s.g, s.h); return wrap(s.g, r); });
+attr(101, "contentDocument", function () { const s = self(this, 101); const r = D.call(354, s.g, s.h); return wrap(s.g, r); });
 attr(101, "allow", function () { const s = self(this, 101); return reflectStr(s, "allow"); }, function (v) { const s = self(this, 101); setReflectStr(s, "allow", v); });
 attr(101, "allowFullscreen", function () { const s = self(this, 101); return reflectBool(s, "allowfullscreen"); }, function (v) { const s = self(this, 101); setReflectBool(s, "allowfullscreen", v); });
 attr(101, "width", function () { const s = self(this, 101); return reflectStr(s, "width"); }, function (v) { const s = self(this, 101); setReflectStr(s, "width", v); });
@@ -1796,15 +1797,15 @@ iface(142, "HTMLUnknownElement", 35, null);
 
 // CSSStyleDeclaration
 iface(143, "CSSStyleDeclaration", -1, null);
-attr(143, "cssText", function () { const s = self(this, 143); const r = D.call(354, s.g, s.h); return r; }, function (v) { const s = self(this, 143); D.call(355, s.g, s.h, str(v)); });
-attr(143, "parentRule", function () { const s = self(this, 143); const r = D.call(356, s.g, s.h); return wrap(s.g, r); });
-attr(143, "length", function () { const s = self(this, 143); const r = D.call(357, s.g, s.h); return r; });
-op(143, "item", { "item"(a0) { const s = self(this, 143); const argc = arguments.length; need(argc, 1, "item"); const r = D.call(358, s.g, s.h, (a0 >>> 0)); return r; } }["item"]);
-op(143, "getPropertyValue", { "getPropertyValue"(a0) { const s = self(this, 143); const argc = arguments.length; need(argc, 1, "getPropertyValue"); const r = D.call(359, s.g, s.h, str(a0)); return r; } }["getPropertyValue"]);
-op(143, "getPropertyPriority", { "getPropertyPriority"(a0) { const s = self(this, 143); const argc = arguments.length; need(argc, 1, "getPropertyPriority"); const r = D.call(360, s.g, s.h, str(a0)); return r; } }["getPropertyPriority"]);
-op(143, "setProperty", { "setProperty"(a0, a1) { const s = self(this, 143); const argc = arguments.length; need(argc, 2, "setProperty"); const r = D.call(361, s.g, s.h, str(a0), (a1 === null ? '' : str(a1)), (((o2) => o2 === undefined ? "" : (o2 === null ? '' : str(o2)))((argc > 2 ? arguments[2] : undefined)))); return r; } }["setProperty"]);
-op(143, "removeProperty", { "removeProperty"(a0) { const s = self(this, 143); const argc = arguments.length; need(argc, 1, "removeProperty"); const r = D.call(362, s.g, s.h, str(a0)); return r; } }["removeProperty"]);
-exotic(143, { length: 363, item: 364, itemWraps: false, named: 365, namedWraps: false, set: 366, knownOnly: true });
+attr(143, "cssText", function () { const s = self(this, 143); const r = D.call(355, s.g, s.h); return r; }, function (v) { const s = self(this, 143); D.call(356, s.g, s.h, str(v)); });
+attr(143, "parentRule", function () { const s = self(this, 143); const r = D.call(357, s.g, s.h); return wrap(s.g, r); });
+attr(143, "length", function () { const s = self(this, 143); const r = D.call(358, s.g, s.h); return r; });
+op(143, "item", { "item"(a0) { const s = self(this, 143); const argc = arguments.length; need(argc, 1, "item"); const r = D.call(359, s.g, s.h, (a0 >>> 0)); return r; } }["item"]);
+op(143, "getPropertyValue", { "getPropertyValue"(a0) { const s = self(this, 143); const argc = arguments.length; need(argc, 1, "getPropertyValue"); const r = D.call(360, s.g, s.h, str(a0)); return r; } }["getPropertyValue"]);
+op(143, "getPropertyPriority", { "getPropertyPriority"(a0) { const s = self(this, 143); const argc = arguments.length; need(argc, 1, "getPropertyPriority"); const r = D.call(361, s.g, s.h, str(a0)); return r; } }["getPropertyPriority"]);
+op(143, "setProperty", { "setProperty"(a0, a1) { const s = self(this, 143); const argc = arguments.length; need(argc, 2, "setProperty"); const r = D.call(362, s.g, s.h, str(a0), (a1 === null ? '' : str(a1)), (((o2) => o2 === undefined ? "" : (o2 === null ? '' : str(o2)))((argc > 2 ? arguments[2] : undefined)))); return r; } }["setProperty"]);
+op(143, "removeProperty", { "removeProperty"(a0) { const s = self(this, 143); const argc = arguments.length; need(argc, 1, "removeProperty"); const r = D.call(363, s.g, s.h, str(a0)); return r; } }["removeProperty"]);
+exotic(143, { length: 364, item: 365, itemWraps: false, named: 366, namedWraps: false, set: 367, knownOnly: true });
 
 // URL
 iface(144, "URL", -1, function URL(a0) { if (new.target === undefined) throw new TE('Constructor requires new'); const argc = arguments.length; need(argc, 1, "URL"); return H.new_URL(new.target, str(a0), (((o1) => o1 === undefined ? undefined : str(o1))((argc > 1 ? arguments[1] : undefined)))); });
@@ -2001,39 +2002,40 @@ const OP_sheetText = 32;
 const OP_linkSheetState = 33;
 const OP_linkSheetRules = 34;
 const OP_sheetsVersion = 35;
-const OP_iteratorNew = 36;
-const OP_iteratorReference = 37;
-const OP_iteratorBefore = 38;
-const OP_iteratorTry = 39;
-const OP_iteratorTrialNode = 40;
-const OP_iteratorTrialBefore = 41;
-const OP_iteratorSet = 42;
-const OP_staticRange = 43;
-const OP_layoutNumber = 44;
-const OP_setFocused = 45;
-const OP_focusedElement = 46;
-const OP_autofocusCandidates = 47;
-const OP_autofocusDone = 48;
-const OP_autofocusParsed = 49;
-const OP_windowNumber = 50;
-const OP_clientViewport = 51;
-const OP_isConnected = 55;
-const OP_ownerDocument = 56;
-const OP_parentNode = 57;
-const OP_localName = 85;
-const OP_getAttributeNames = 96;
-const OP_getAttribute = 97;
-const OP_setAttribute = 98;
-const OP_removeAttribute = 99;
-const OP_querySelector = 117;
-const OP_firstElementChild = 127;
-const OP_nextElementSibling = 134;
-const OP_documentElement = 160;
-const OP_body = 162;
-const OP_getElementById = 184;
-const OP_type = 314;
-const OP_checked = 316;
-const OP_set_checked = 317;
+const OP_ruleStyle = 36;
+const OP_iteratorNew = 37;
+const OP_iteratorReference = 38;
+const OP_iteratorBefore = 39;
+const OP_iteratorTry = 40;
+const OP_iteratorTrialNode = 41;
+const OP_iteratorTrialBefore = 42;
+const OP_iteratorSet = 43;
+const OP_staticRange = 44;
+const OP_layoutNumber = 45;
+const OP_setFocused = 46;
+const OP_focusedElement = 47;
+const OP_autofocusCandidates = 48;
+const OP_autofocusDone = 49;
+const OP_autofocusParsed = 50;
+const OP_windowNumber = 51;
+const OP_clientViewport = 52;
+const OP_isConnected = 56;
+const OP_ownerDocument = 57;
+const OP_parentNode = 58;
+const OP_localName = 86;
+const OP_getAttributeNames = 97;
+const OP_getAttribute = 98;
+const OP_setAttribute = 99;
+const OP_removeAttribute = 100;
+const OP_querySelector = 118;
+const OP_firstElementChild = 128;
+const OP_nextElementSibling = 135;
+const OP_documentElement = 161;
+const OP_body = 163;
+const OP_getElementById = 185;
+const OP_type = 315;
+const OP_checked = 317;
+const OP_set_checked = 318;
 
 // CSS (namespace)
 const NS_CSS = namespace("CSS");

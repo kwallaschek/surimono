@@ -249,6 +249,7 @@ const HOST_OPS: &[(&str, &str)] = &[
     ("linkSheetState", "h.link_sheet_state(this)"),
     ("linkSheetRules", "h.link_sheet_rules(this)"),
     ("sheetsVersion", "h.sheets_version()"),
+    ("ruleStyle", "h.rule_style(this, a.string(0)?)"),
     ("iteratorNew", "h.iterator_new(this)"),
     ("iteratorReference", "h.iterator_reference(a.uint(0)?)"),
     ("iteratorBefore", "h.iterator_before(a.uint(0)?)"),
@@ -2487,7 +2488,7 @@ pub const DOM_BINDINGS: &[BindInterface] = &[
     },
     BindInterface {
         name: "CSSStyleRule",
-        members: &["selectorText"],
+        members: &["selectorText", "style"],
     },
     BindInterface {
         name: "StyleSheet",

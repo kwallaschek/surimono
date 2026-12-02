@@ -15,6 +15,11 @@ use cssparser::{Parser, ParserInput, Token};
 use html5ever::ns;
 use surimono_webidl::runtime::{BindingError, BindingResult, ObjectId};
 
+use std::fmt::Write as _;
+
+use surimono_core::SandboxError;
+
+use crate::DomError;
 use crate::document::{Document, Kind};
 use crate::media::{Env, match_media};
 
@@ -193,28 +198,35 @@ fn at_rule_kind(name: &str) -> Option<u16> {
 /// other imports and `@layer` statements, and `@namespace` a statement after imports
 /// and before all else. What is out of place is dropped.
 fn in_order(rules: Vec<Rule>) -> Vec<Rule> {
-    let (mut imports_over, mut namespaces_over) = (false, false);
-    let mut out = Vec::with_capacity(rules.len());
-    for rule in rules {
+    let mut order = Order::default();
+    rules.into_iter().filter(|r| order.keeps(r)).collect()
+}
+
+/// [`in_order`] one rule at a time.
+#[derive(Default)]
+struct Order {
+    imports_over: bool,
+    namespaces_over: bool,
+}
+
+impl Order {
+    fn keeps(&mut self, rule: &Rule) -> bool {
         let keep = match rule.kind {
-            KIND_IMPORT => !imports_over,
-            KIND_NAMESPACE => !namespaces_over,
+            KIND_IMPORT => !self.imports_over,
+            KIND_NAMESPACE => !self.namespaces_over,
             _ => true,
         };
         match rule.kind {
             KIND_IMPORT => {}
-            KIND_NAMESPACE => imports_over = true,
+            KIND_NAMESPACE => self.imports_over = true,
             0 if rule.body.is_none() => {}
             _ => {
-                imports_over = true;
-                namespaces_over = true;
+                self.imports_over = true;
+                self.namespaces_over = true;
             }
         }
-        if keep {
-            out.push(rule);
-        }
+        keep
     }
-    out
 }
 
 /// Whether an at-rule of `kind` may take the shape it has: a statement for `@import`
@@ -228,21 +240,24 @@ fn shape_fits(kind: u16, name_is_layer: bool, has_block: bool) -> bool {
 
 /// The rules of `text`, in order. What isn't a rule is dropped, as a parser does.
 fn parse_rules(text: &str) -> Vec<Rule> {
-    match top_level_rules(text, &mut |_| Ok(())) {
-        Ok(rules) => in_order(rules),
-        Err(_) => Vec::new(),
-    }
+    let mut rules = Vec::new();
+    let _ = top_level_rules(text, &mut |_| Ok(()), &mut |r| {
+        rules.push(r);
+        Ok(())
+    });
+    in_order(rules)
 }
 
-/// The top-level rules of `text`, with `poll` asked after each rule for the
-/// bytes it read, so a long sheet's parse can be stopped.
+/// The top-level rules of `text`, each given to `each` as it is found, with
+/// `poll` asked before each for the bytes read so far, so a long sheet's
+/// parse can be stopped; either one's error ends it.
 fn top_level_rules(
     text: &str,
     poll: &mut dyn FnMut(usize) -> BindingResult<()>,
-) -> BindingResult<Vec<Rule>> {
+    each: &mut dyn FnMut(Rule) -> BindingResult<()>,
+) -> BindingResult<()> {
     let mut input = ParserInput::new(text);
     let mut parser = Parser::new(&mut input);
-    let mut out = Vec::new();
     loop {
         poll(parser.position().byte_index())?;
         let start = parser.position();
@@ -303,7 +318,7 @@ fn top_level_rules(
             }
         }
         let Some(len) = prelude_len else {
-            return Ok(out);
+            return Ok(());
         };
         let prelude = clean(&parser.slice_from(start)[..len]);
         let fits = |k: u16| {
@@ -316,11 +331,11 @@ fn top_level_rules(
         if !prelude.is_empty()
             && let Some(kind) = kind.filter(|&k| fits(k))
         {
-            out.push(Rule {
+            each(Rule {
                 kind,
                 prelude,
                 body,
-            });
+            })?;
         }
     }
 }
@@ -380,11 +395,9 @@ pub(crate) struct LinkSheet {
     /// It blocked the parser's scripts: no `alternate`, and a `media` that
     /// matches the window. The others load while the page does, and are there
     /// by `load` (Chromium 153: null at the parser's scripts and at
-    /// `DOMContentLoaded`, a sheet at `load`).
-    blocking: bool,
-    /// Its URL may be another origin's, and it has no `crossorigin`: CSSOM
-    /// §6.1.1, its origin-clean flag is unset, so `cssRules` throws.
-    cross_origin: bool,
+    /// `DOMContentLoaded`, a sheet at `load`). Read when a script first asks,
+    /// under its time limit, so a page whose scripts don't ask pays nothing.
+    blocking: Option<bool>,
     /// What it is charged.
     cost: usize,
 }
@@ -392,30 +405,6 @@ pub(crate) struct LinkSheet {
 /// What a linked sheet's record is charged; its text is the caller's,
 /// shared, and charged to the caller's limits.
 const LINK_SHEET_COST: usize = 64;
-
-/// Whether the `href` `url` may name another origin's sheet: it has a scheme
-/// other than `data:` (the page's own address is unknown here), or starts
-/// with two slashes (a scheme-relative URL). Chromium 153 reads a `data:`
-/// sheet's rules and throws for another origin's (`cross-origin`,
-/// `scheme-relative`).
-fn may_be_cross_origin(url: &str) -> bool {
-    let url = url.trim_matches(|c: char| c.is_ascii_whitespace() || c <= ' ');
-    if url.starts_with("//")
-        || url.starts_with("\\\\")
-        || url.starts_with("/\\")
-        || url.starts_with("\\/")
-    {
-        return true;
-    }
-    let Some(colon) = url.find(':') else {
-        return false;
-    };
-    let scheme = &url[..colon];
-    let mut chars = scheme.chars();
-    let is_scheme = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
-    is_scheme && !scheme.eq_ignore_ascii_case("data")
-}
 
 fn no_element() -> BindingError {
     BindingError::TypeError("not a style element".to_owned())
@@ -583,56 +572,37 @@ impl Document {
     /// The `href` of `<link>` `id` if it is one whose sheet loads: see
     /// [`Document::link_sheet_requests`].
     fn link_sheet_href(&self, id: usize) -> Option<String> {
-        let rel = self.attribute(id, "rel")?;
-        if !rel
-            .split_ascii_whitespace()
-            .any(|t| t.eq_ignore_ascii_case("stylesheet"))
-        {
-            return None;
-        }
-        if self.attribute(id, "disabled").is_some() {
-            return None;
-        }
-        if let Some(t) = self.attribute(id, "type")
-            && !(t.is_empty() || t.eq_ignore_ascii_case("text/css"))
-        {
-            return None;
-        }
-        let href = self.attribute(id, "href")?;
-        if href
-            .trim_matches(|c: char| c.is_ascii_whitespace())
-            .is_empty()
-        {
-            return None;
-        }
-        Some(href)
+        self.link_loads(id)
+            .then(|| self.attribute(id, "href"))
+            .flatten()
+    }
+
+    /// Whether `<link>` `id` is now one whose sheet loads (HTML §4.2.4):
+    /// `rel` has `stylesheet`, no `disabled`, a CSS `type`, an `href` that
+    /// isn't empty or only spaces. Reads the attributes where they are.
+    fn link_loads(&self, id: usize) -> bool {
+        let value = |name: &str| self.find_attribute(id, name).map(|a| a.value.as_str());
+        value("rel").is_some_and(|rel| {
+            rel.split_ascii_whitespace()
+                .any(|t| t.eq_ignore_ascii_case("stylesheet"))
+        }) && value("disabled").is_none()
+            && value("type").is_none_or(|t| t.is_empty() || t.eq_ignore_ascii_case("text/css"))
+            && value("href")
+                .is_some_and(|h| !h.trim_matches(|c: char| c.is_ascii_whitespace()).is_empty())
     }
 
     /// Gives `<link>` `id` its sheet, `text`, or an empty one for `None` (it
     /// didn't load). Whether it blocked the scripts is read now: its `media`
     /// against the window. Charged; past the document's room it gets
     /// none.
-    pub(crate) fn set_link_sheet(&mut self, id: usize, href: &str, text: Option<Arc<str>>) {
-        let media_attr = self.attribute(id, "media").unwrap_or_default();
-        let env = Env {
-            width: f64::from(self.window.width()),
-            height: f64::from(self.window.height()),
-            dpr: 1.0,
-        };
-        let media = match_media(&media_attr, &env);
-        let alternate = self.attribute(id, "rel").is_some_and(|rel| {
-            rel.split_ascii_whitespace()
-                .any(|t| t.eq_ignore_ascii_case("alternate"))
-        });
-        let cross_origin = may_be_cross_origin(href) && self.attribute(id, "crossorigin").is_none();
+    pub(crate) fn set_link_sheet(&mut self, id: usize, text: Option<Arc<str>>) {
         let cost = LINK_SHEET_COST;
         if self.charge_record(cost).is_none() {
             return;
         }
         let sheet = LinkSheet {
             text: text.unwrap_or_else(|| Arc::from("")),
-            blocking: !alternate && media.matches,
-            cross_origin,
+            blocking: None,
             cost,
         };
         if let Some(old) = self.link_sheets.insert(id, sheet) {
@@ -649,46 +619,97 @@ impl Document {
         }
     }
 
-    /// For the glue: 0 if `<link>` `this` was given no sheet, else 1, plus 2 if
-    /// it blocked the scripts and 4 if its rules are another origin's.
+    /// For the glue: 0 if `<link>` `this` was given no sheet or is no longer
+    /// a style sheet link ([`Document::link_loads`]), else 1, plus 2 if
+    /// it blocked the scripts: read the first time, from its `rel` and its
+    /// `media` against the window (a `media` past `media.rs`'s cap is `not
+    /// all`, as in `matchMedia`).
     pub(crate) fn link_sheet_state(&mut self, this: ObjectId) -> BindingResult<u32> {
         let id = self.node_of(this)?;
-        Ok(self.link_sheets.get(&id).map_or(0, |s| {
-            1 | if s.blocking { 2 } else { 0 } | if s.cross_origin { 4 } else { 0 }
-        }))
+        let Some(known) = self.link_sheets.get(&id).map(|s| s.blocking) else {
+            return Ok(0);
+        };
+        // No longer a style sheet link: no sheet (Chromium 153: `rel-change`).
+        if !self.link_loads(id) {
+            return Ok(0);
+        }
+        let blocking = match known {
+            Some(b) => b,
+            None => {
+                let alternate = self.attribute(id, "rel").is_some_and(|rel| {
+                    rel.split_ascii_whitespace()
+                        .any(|t| t.eq_ignore_ascii_case("alternate"))
+                });
+                let media = self.attribute(id, "media").unwrap_or_default();
+                let env = Env {
+                    width: f64::from(self.window.width()),
+                    height: f64::from(self.window.height()),
+                    dpr: 1.0,
+                };
+                let b = !alternate && match_media(&media, &env).matches;
+                if let Some(s) = self.link_sheets.get_mut(&id) {
+                    s.blocking = Some(b);
+                }
+                b
+            }
+        };
+        Ok(1 | if blocking { 2 } else { 0 })
     }
 
-    /// `cssRules(text)` of `<link>` `this`'s sheet, read where it is held, and
-    /// stopped at the time limit: a linked sheet may be as large as the
-    /// caller's memory limit allows.
+    /// The rules of `<link>` `this`'s sheet for the glue, read where the text
+    /// is held, each written out as it is found: `\0kind\0n\0text` per rule,
+    /// `n` the prelude's length in UTF-16 units (the prelude starts the text),
+    /// then `\0` and the number of rules. Stopped at the time limit, and with
+    /// a memory-limit error once the answer would pass what the script's heap
+    /// or the document's room can take: a linked sheet may be as large as the
+    /// caller's memory limit, and its rules about 1.1 times that on real
+    /// sheets, 3.5 times on a sheet of `a{}`s.
     pub(crate) fn link_sheet_rules(&mut self, this: ObjectId) -> BindingResult<String> {
         let id = self.node_of(this)?;
         let Some(text) = self.link_sheets.get(&id).map(|s| Arc::clone(&s.text)) else {
-            return Ok(String::new());
+            return Ok(String::from("\00"));
         };
-        let cleaned;
-        let text: &str = if text.contains('\0') {
-            cleaned = text.replace('\0', "\u{fffd}");
-            &cleaned
-        } else {
-            &text
-        };
-        let mut read = 0usize;
-        let rules = top_level_rules(text, &mut |at| {
-            let work = at.saturating_sub(read) / 64 + 1;
-            read = at;
-            self.poll_by(work)
-        })?;
+        let most = self.text_room().min(self.script_memory);
         let mut out = String::new();
-        for rule in in_order(rules) {
-            self.poll()?;
-            out.push_str(&format!(
-                "\0{}\0{}\0{}",
-                rule.kind,
-                rule.prelude,
-                rule.text()
-            ));
+        let mut order = Order::default();
+        let mut count = 0usize;
+        let mut read = 0usize;
+        let mut over = false;
+        let doc = &*self;
+        let parsed = top_level_rules(
+            &text,
+            &mut |at| {
+                let work = at.saturating_sub(read) / 64 + 1;
+                read = at;
+                doc.poll_by(work)
+            },
+            &mut |rule| {
+                if !order.keeps(&rule) {
+                    return Ok(());
+                }
+                let written = rule.text();
+                let prelude = rule.prelude.encode_utf16().count();
+                if out.len() + written.len() + 16 > most {
+                    over = true;
+                    return Err(BindingError::TypeError(String::new()));
+                }
+                // Writing to a String can't fail.
+                let _ = write!(out, "\0{}\0{prelude}\0", rule.kind);
+                if written.contains('\0') {
+                    out.push_str(&written.replace('\0', "\u{fffd}"));
+                } else {
+                    out.push_str(&written);
+                }
+                count += 1;
+                Ok(())
+            },
+        );
+        if over {
+            drop(out);
+            return Err(self.fail(DomError::Sandbox(SandboxError::MemoryLimit)));
         }
+        parsed?;
+        let _ = write!(out, "\0{count}");
         Ok(out)
     }
 
@@ -907,6 +928,19 @@ mod tests {
         assert_eq!(kinds(&deep).len(), 1);
         let curly = format!("a {}", "{".repeat(1 << 20));
         assert_eq!(kinds(&curly).len(), 1);
+    }
+
+    /// P2-DOM-26, #228's review: giving the sheets reads nothing of a link
+    /// but its node: `media` is read when a script first asks.
+    #[test]
+    fn a_sheet_is_given_without_reading_its_media() {
+        let mut doc =
+            Document::parse("<link rel=stylesheet media=print href=a.css><script>1</script>")
+                .unwrap();
+        let links = doc.link_sheet_requests();
+        assert_eq!(links.len(), 1);
+        doc.set_link_sheet(links[0].0, Some(Arc::from("a{}")));
+        assert!(doc.link_sheets.values().all(|s| s.blocking.is_none()));
     }
 
     #[test]

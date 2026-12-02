@@ -479,7 +479,16 @@ fn run_loaded(setup: &Setup, rt: &mut DomRuntime, job: &Job) -> PageResult {
         // pass's loads, made earlier. If they are the render's first, their
         // clock is held after each, so the scripts' run doesn't count
         // against the loads' 10 seconds, as it didn't when they came last.
-        let base = print::has_base_tag(&job.html);
+        // Whether a link's URL may depend on a `<base>`: the finish pass's
+        // own answer for a page that runs a script (`BaseHint::Scripted`),
+        // from its parse of the page, so a `<base` in a comment is none.
+        let base = print::has_base_tag(&job.html) && {
+            let gate = Gate::new(&job.stop.raised, setup.finish_time);
+            !matches!(
+                print::base_hint(&job.html, &job.html, &gate),
+                Ok(BaseHint::None | BaseHint::Scripted(false))
+            )
+        };
         let mut hold = None;
         let sheet = |href: &str| {
             if job.stop.raised.load(Ordering::Acquire) {
