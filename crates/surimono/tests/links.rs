@@ -419,18 +419,27 @@ fn an_import_that_may_show_a_style_keeps_the_links() {
 /// a paragraph with a link and code, a table, a button, a list and a code
 /// block) prints alike in Chromium 153 with the sheet written in (the
 /// reviewer's `review-221-libs` run on main and this PR's run; listed in
-/// the PR). The sheets are in `tests/data/libs/`, each with its licence in
-/// its first comment (MIT; sanitize.css CC0-1.0).
+/// the PR). The sheets are in `tests/data/libs/<package>-<version>/`, as
+/// the npm package has them, each folder with the package's licence file
+/// (MIT; sanitize.css CC0-1.0) and a `SOURCE.txt`.
 #[test]
 fn mainstream_css_is_written_in() {
     let body = r##"<main class="container markdown-body"><h1>Title</h1><p class="lead">Para <a href="#">link</a> <code>code</code></p><table class="table"><tr><th>a</th><td>1</td></tr></table><button class="btn btn-primary button">B</button><ul><li>i</li></ul><pre><code class="hljs">x=1</code></pre></main>"##;
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/libs");
-    let mut names: Vec<_> = std::fs::read_dir(&dir)
+    let mut names = Vec::new();
+    for lib in std::fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("{e}"))
         .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "css"))
-        .collect();
+    {
+        for file in std::fs::read_dir(lib.path())
+            .unwrap_or_else(|e| panic!("{e}"))
+            .flatten()
+        {
+            if file.path().extension().is_some_and(|x| x == "css") {
+                names.push(file.path());
+            }
+        }
+    }
     names.sort();
     assert_eq!(names.len(), 9);
     for path in names {

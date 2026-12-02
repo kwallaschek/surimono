@@ -354,7 +354,8 @@ pub enum ResourceFailureReason {
     /// rewritten (one in a custom property), or a browser may decode the
     /// sheet differently in the page.
     ///
-    /// The message says why.
+    /// The message says why, for people: its wording may change in any
+    /// release, and it is not to be matched on.
     LeftAsWritten(String),
 }
 

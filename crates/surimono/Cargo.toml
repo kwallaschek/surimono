@@ -9,6 +9,9 @@ publish.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme = "../../README.md"
+# Third-party CSS the tests use (MIT and CC0, each with its licence file):
+# test data, not part of the published crate (Q-PKG-12).
+exclude = ["tests/data/libs/"]
 keywords.workspace = true
 categories.workspace = true
 
