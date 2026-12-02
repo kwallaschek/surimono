@@ -115,32 +115,15 @@ fn measure(rt: &mut DomRuntime, html: &str) -> (Result<String, DomError>, Durati
     (got, start.elapsed())
 }
 
-/// Times [`install_glue`] may meet the limit before the test fails.
-const GLUE_TRIES: usize = 5;
-
 /// The glue's install, before the clock starts: setup, not what a test
-/// measures, but a call of its own under the runtime's limit (P2-DOM-27).
-/// It takes 5 to 8 ms alone; in the second test, while three or four layouts
-/// given up on take the two cores, up to 71 ms, and 93 ms with four busy
-/// loops besides, against 150 ms. One that meets the limit is tried again,
-/// at most [`GLUE_TRIES`] times, and said; the call the test measures is
-/// never tried again. The process's first install also compiles the glue
+/// measures (P2-DOM-27). It takes 5 to 8 ms alone; in the second test, while
+/// three or four layouts given up on take the two cores, up to 71 ms, and
+/// 93 ms with four busy loops besides, against 150 ms. One that meets the
+/// limit is tried again ([`common::install_bindings`]); the call the test
+/// measures never is. The process's first install also compiles the glue
 /// (45 to 250 ms): each test pays that in a [`relaxed`] runtime first.
 fn install_glue(rt: &mut DomRuntime) {
-    for attempt in 1..=GLUE_TRIES {
-        let started = Instant::now();
-        match rt.eval::<String>("document.body.id") {
-            Ok(_) => return,
-            Err(DomError::Sandbox(SandboxError::TimeLimit)) if attempt < GLUE_TRIES => {
-                eprintln!(
-                    "the glue's install met the time limit after {:?} with {} layouts running; again",
-                    started.elapsed(),
-                    layout_threads()
-                );
-            }
-            Err(e) => panic!("the glue's install, try {attempt}: {e:?}"),
-        }
-    }
+    common::install_bindings(rt);
 }
 
 fn is_time_limit(got: &Result<String, DomError>) -> bool {

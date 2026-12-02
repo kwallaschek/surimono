@@ -66,6 +66,34 @@ pub fn warm_up() {
     });
 }
 
+/// Times [`install_bindings`] may meet the time limit before the test fails.
+pub const INSTALL_TRIES: usize = 5;
+
+/// Installs the bindings on `rt`'s loaded page before a call a test
+/// measures: setup, but a call of its own under the runtime's limit
+/// (P2-DOM-27). It takes 5 to 15 ms; on a machine with many more runnable
+/// threads than cores, a thread ready to run has waited past 100 ms on the
+/// fleet's machine, enough for a short limit. One that meets the limit is
+/// tried again, at most [`INSTALL_TRIES`] times, and said; the call the test
+/// measures never is. Any other error fails the test.
+pub fn install_bindings(rt: &mut surimono_dom::DomRuntime) {
+    for attempt in 1..=INSTALL_TRIES {
+        let started = std::time::Instant::now();
+        match rt.eval::<()>("0") {
+            Ok(()) => return,
+            Err(surimono_dom::DomError::Sandbox(surimono_core::SandboxError::TimeLimit))
+                if attempt < INSTALL_TRIES =>
+            {
+                eprintln!(
+                    "the bindings' install met the time limit after {:?}; again",
+                    started.elapsed()
+                );
+            }
+            Err(e) => panic!("the bindings' install, try {attempt}: {e:?}"),
+        }
+    }
+}
+
 /// How much longer `f(big)` takes than `f(small)`, each the fastest of five
 /// runs in this process, the two sizes taking turns so that a change in the
 /// machine's load reaches both. `f` times only the work it is about; a ratio

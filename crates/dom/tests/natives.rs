@@ -16,7 +16,7 @@ const LIMIT: Duration = Duration::from_millis(300);
 /// Runs `script` on `page` under [`LIMIT`], and checks how it ended.
 /// `Some(result)` if it finished.
 fn bounded(page: &str, script: &str) -> Option<String> {
-    // The bindings' install below is a call under the limit, unwrapped.
+    // The process's first install compiles the glue: not under the limit.
     common::warm_up();
     let limit = scaled(LIMIT);
     let mut rt = DomRuntime::new(limits().with_time(limit)).unwrap();
@@ -30,7 +30,7 @@ fn bounded(page: &str, script: &str) -> Option<String> {
     .unwrap();
     rt.load(doc);
     // Installs the bindings, which isn't what is measured.
-    let _: () = rt.eval("0").unwrap();
+    common::install_bindings(&mut rt);
     let started = Instant::now();
     let r = rt.eval::<String>(script);
     let took = started.elapsed();
