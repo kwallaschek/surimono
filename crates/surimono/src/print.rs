@@ -650,11 +650,9 @@ pub(crate) fn finish_page(
     if !retry || !sheets.may_import(html) {
         if let Some(why) = first_why {
             for url in sheets.candidates() {
-                fetcher.failures.add(
-                    ResourceKind::Stylesheet,
-                    url,
-                    ResourceFailureReason::LeftAsWritten(why.to_owned()),
-                );
+                fetcher
+                    .failures
+                    .add(ResourceKind::Stylesheet, url, kept_because(why));
             }
         }
         return Ok(plain);
@@ -709,7 +707,8 @@ pub(crate) fn finish_page(
         Ok(Some(page)) => return Ok(page),
         Err(Error::Cancelled) => return Err(Error::Cancelled),
         Err(Error::PageTimeLimit) => true,
-        Ok(None) | Err(_) => false,
+        Ok(None) => second_why == Some(safe::links::OUT_OF_TIME),
+        Err(_) => false,
     };
     // The first result goes out. The links it keeps (all of them if the
     // first pass kept them, else those waiting for this pass) each get a
@@ -732,10 +731,11 @@ pub(crate) fn finish_page(
     let reason = if timed_out {
         ResourceFailureReason::PageTimeLimit
     } else {
-        let why = second_why
-            .or(first_why)
-            .unwrap_or("the second pass couldn't write it in");
-        ResourceFailureReason::LeftAsWritten(why.to_owned())
+        kept_because(
+            second_why
+                .or(first_why)
+                .unwrap_or("the second pass couldn't write it in"),
+        )
     };
     for url in kept.iter().filter(|u| !refused.iter().any(|r| r == *u)) {
         fetcher
@@ -743,6 +743,15 @@ pub(crate) fn finish_page(
             .add(ResourceKind::Stylesheet, url, reason.clone());
     }
     Ok(plain)
+}
+
+/// The report's reason for a link the guard kept for `why`.
+fn kept_because(why: &str) -> ResourceFailureReason {
+    if why == safe::links::OUT_OF_TIME {
+        ResourceFailureReason::PageTimeLimit
+    } else {
+        ResourceFailureReason::LeftAsWritten(why.to_owned())
+    }
 }
 
 /// `out`, a page that has settled, in its printer-safe form ([`safe`]), or

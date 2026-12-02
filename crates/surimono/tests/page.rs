@@ -1828,18 +1828,36 @@ fn imports_out_of_time_leave_the_page_as_it_was() {
         &r,
         "<!doctype html><title>t</title><link rel=stylesheet href=x/fast.css><style>@import 'x/slow.css' print;</style><p class=a>x",
     );
+    // Q-PKG-12, review of #221 (B1): the import that didn't load in time may
+    // show `<style>`s (Chromium prints their text then, and none for a
+    // link), so the link stays as written too, and both are reported.
     assert!(
-        out.html
-            .contains("<style rel=\"stylesheet\" href=\"x/fast.css\">.a{color:green}</style><style>@import 'x/slow.css' print;</style>"),
+        out.html.contains(
+            "<link rel=\"stylesheet\" href=\"x/fast.css\"><style>@import 'x/slow.css' print;</style>"
+        ),
         "{}",
         out.html
     );
-    assert_eq!(out.report.failed_count, 1, "{:?}", out.report.failed);
-    assert_eq!(out.report.failed[0].url, "x/slow.css");
-    assert_eq!(out.report.failed[0].kind, ResourceKind::Stylesheet);
+    let lines: Vec<_> = out
+        .report
+        .failed
+        .iter()
+        .map(|f| (f.url.as_str(), f.kind, f.reason.clone()))
+        .collect();
     assert_eq!(
-        out.report.failed[0].reason,
-        ResourceFailureReason::PageTimeLimit
+        lines,
+        [
+            (
+                "x/slow.css",
+                ResourceKind::Stylesheet,
+                ResourceFailureReason::PageTimeLimit
+            ),
+            (
+                "x/fast.css",
+                ResourceKind::Stylesheet,
+                ResourceFailureReason::PageTimeLimit
+            ),
+        ]
     );
 }
 

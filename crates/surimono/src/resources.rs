@@ -926,7 +926,7 @@ pub(crate) fn plan_imports(
     let result = (|| -> Result<(), Error> {
         for (id, href) in stylesheet_links(tree) {
             gate.check()?;
-            if !is_data(href) || !tree.element(id).is_some_and(|e| fits(e, href).is_none()) {
+            if !is_data(href) || tree.element(id).is_none_or(|e| fits(e, href).is_some()) {
                 continue;
             }
             if let Some(css) = inliner.data_link(href)? {

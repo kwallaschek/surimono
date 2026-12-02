@@ -156,6 +156,9 @@ const MAX_IMPORT_DEPTH: usize = 8;
 /// have: the second pass, which loads imports, may still write them in.
 pub(crate) const UNREAD_IMPORT: &str = "the page imports a style sheet surimono can't read (off the allowlist, failed, or not loaded yet)";
 
+/// Why links stay as written when the deadline came while the guard ran.
+pub(crate) const OUT_OF_TIME: &str = "the time limit came before the page's CSS was looked through";
+
 /// Why the links of a page `tree` (after `resources::Sheets::apply`, before
 /// the printer's screen), of which `written` are the ones now `<style>`s,
 /// may print differently from the page, or `None` if they can't; see the
@@ -178,9 +181,7 @@ pub(crate) fn not_neutral(
         Ok(why) => Ok(why),
         Err(Stop::Budget) => Ok(Some("the page's CSS is too large to look through")),
         Err(Stop::Gate(Error::Cancelled)) => Err(Error::Cancelled),
-        Err(Stop::Gate(_)) => Ok(Some(
-            "the time limit came before the page's CSS was looked through",
-        )),
+        Err(Stop::Gate(_)) => Ok(Some(OUT_OF_TIME)),
     }
 }
 
