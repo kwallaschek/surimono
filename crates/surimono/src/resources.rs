@@ -137,8 +137,16 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// [`ResourceKind::Script`]. A script or a frame a script adds is loaded
 /// while the page runs, under its time limit.
 /// Stylesheets load the same way once the scripts have settled, so a `<link>` a
-/// script added counts. The function runs once per URL in a
-/// render. One render makes at most 1,000 loads, takes at most 10 seconds of
+/// script added counts. On a page that runs a script, the stylesheets of the
+/// page's own `<link>`s load before its first script instead, one at a time
+/// in document order, so its scripts see them (`link.sheet`,
+/// `document.styleSheets`), as a browser makes a page's scripts wait for the
+/// style sheets before them; the page is finished with those same loads.
+/// A `<link>` whose URL depends on a `<base>` isn't loaded for the scripts
+/// (they see an empty sheet), nor is one that a browser loads no sheet for.
+/// Between those loads and the finish pass's, the time the scripts take
+/// doesn't count against the 10 seconds below. The function runs once per
+/// URL in a render. One render makes at most 1,000 loads, takes at most 10 seconds of
 /// real time from the first, and holds at most
 /// [`Limits::memory_bytes`](crate::Limits::memory_bytes) of source, each use of
 /// a repeated URL counted; past a cap the rest fail in the report and the page

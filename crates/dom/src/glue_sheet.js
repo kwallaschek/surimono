@@ -98,20 +98,52 @@
     s.disabled = startsDisabled(owner);
     const l = make(I_CSSRuleList);
     l.sheet = s;
-    l.count = () => rulesOf(s).n;
-    l.item = (i) => rulesOf(s)[i].w;
+    l.count = () => (s.rules !== undefined ? s.rules.n : lazyOf(s).n);
+    l.item = (i) => (s.rules !== undefined ? s.rules[i].w : lazyRule(s, i).w);
     s.list = indexed(l).w;
     return s;
   }
   // A linked sheet's rules, read when first needed: a page that only looks
-  // at `link.sheet` pays nothing for a large sheet.
+  // at `link.sheet` pays nothing for a large sheet. Read, they stay one
+  // string with the offsets of its fields (`lazyOf`), and a rule's record is
+  // made when a script asks for that rule, so reading a sheet of a few MB
+  // costs about twice its size, not a few hundred bytes a rule. An edit makes
+  // them all records (`rulesOf`), keeping those already made.
+  const Int32ArrayCtor = Int32Array;
+  function lazyOf(s) {
+    if (s.lazy === undefined) {
+      const joined = D.call(OP_linkSheetRules, s.owner.g, s.owner.h);
+      let fields = 0;
+      for (let at = apply(indexOf, joined, ['\0', 0]); at >= 0; at = apply(indexOf, joined, ['\0', at + 1])) fields++;
+      const n = (fields / 3) | 0;
+      const ends = new Int32ArrayCtor(3 * n + 1);
+      let i = 0;
+      for (let at = apply(indexOf, joined, ['\0', 0]); at >= 0 && i < 3 * n; at = apply(indexOf, joined, ['\0', at + 1])) ends[i++] = at;
+      ends[3 * n] = joined.length;
+      const z = create(null);
+      z.joined = joined; z.ends = ends; z.n = n; z.made = create(null);
+      s.lazy = z;
+    }
+    return s.lazy;
+  }
+  function lazyRule(s, i) {
+    const z = lazyOf(s);
+    let r = z.made[i];
+    if (r === undefined) {
+      const e = z.ends;
+      const field = (k) => apply(slice, z.joined, [e[3 * i + k] + 1, e[3 * i + k + 1]]);
+      r = makeRule(s, +field(0), field(1), field(2));
+      z.made[i] = r;
+    }
+    return r;
+  }
   function rulesOf(s) {
     if (s.rules === undefined) {
+      const z = lazyOf(s);
       const rules = list();
-      eachRule(D.call(OP_linkSheetRules, s.owner.g, s.owner.h), (kind, prelude, rule) => {
-        add(rules, makeRule(s, kind, prelude, rule));
-      });
+      for (let i = 0; i < z.n; i++) add(rules, lazyRule(s, i));
       s.rules = rules;
+      s.lazy = null;
     }
     return s.rules;
   }
@@ -182,6 +214,7 @@
       s.crossOrigin = (state & 4) !== 0;
       s.href = apply(linkHref, e.w, []);
       s.rules = undefined;
+      s.lazy = undefined;
       e.sheet = s;
     }
     return e.sheet.w;
