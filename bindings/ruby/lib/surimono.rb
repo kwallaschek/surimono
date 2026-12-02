@@ -226,7 +226,9 @@ module Surimono
     #                false gives the page's DOM as it is.
     # resources::    with page scripts, what <script src>, <iframe src> and a
     #                stylesheet's <link href> may load, as
-    #                { "url as written in the page" => source }. Only these load:
+    #                { "url as written in the page" => source } (a stylesheet's
+    #                and an @import's URL resolved against a <base href> and
+    #                the sheet that names it, as render_page's loader: says). Only these load:
     #                no network and no files otherwise. Limits apply to a page's
     #                scripts as one, not per script.
     #
@@ -302,7 +304,9 @@ module Surimono
     #   loader = ->(url) { Rails.root.join("public", url.delete_prefix("/")).binread }
     #   renderer.render_page(html, loader: loader, allow: ["/assets/"])
     #
-    # loader:: called as loader.call(url) with the attribute as written, on this
+    # loader:: called as loader.call(url) with the attribute as written (after
+    #          a <base href>, a stylesheet's resolved against it: <base
+    #          href="sub/"> then <link href="a.css"> asks for "sub/a.css"), on this
     #          thread, one at a time, in document order; then, while the page
     #          runs, for each <script src> a script inserted, in the order the
     #          page asked. Returns a String, or nil
@@ -310,8 +314,8 @@ module Surimono
     #          from here. It isn't interrupted, so give it a timeout of its own:
     #          past 10 seconds of loads, or 1,000 of them, the rest fail and the
     #          page goes on, and stylesheets count against time_ms too. A
-    #          stylesheet goes into the page as <style>; a url() or @import in it
-    #          isn't followed. Don't call render_page on the same renderer from
+    #          stylesheet goes into the page as <style>, its url()s rewritten
+    #          and its @imports followed through the loader. Don't call render_page on the same renderer from
     #          it, or from another fiber of this thread, while pool_size's
     #          workers are all busy: the page waits for the loader and the loader
     #          for a worker, until a Timeout ends it.

@@ -42,8 +42,21 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// surimono itself never does any I/O for a page, with or without a loader:
 /// the only code that does is the function you pass in.
 ///
-/// The URL is the attribute as written, with no base applied. It reaches the
-/// function only if the allowlist allows it. An allowlist entry allows a URL
+/// The URL is the attribute as written, relative to the page's own
+/// address. Where a `<base href>` is in effect, a stylesheet's `href` and a
+/// page `<style>`'s `@import` are resolved against it as a browser resolves
+/// them, and the function is asked for the result, relative to the page's
+/// address in turn: after `<base href="assets/">`, `<link href="a.css">`
+/// asks for `assets/a.css`, and after `<base href="https://cdn.example/x/">`
+/// for `https://cdn.example/x/a.css`. Where that can't be known (the page
+/// runs a script, which may have changed its base; a
+/// `Content-Security-Policy` names `base-uri`; a base a browser ignores or
+/// can't resolve against), such a link is left as written for the printer,
+/// with [`ResourceFailureReason::LeftAsWritten`] in the report. A page with
+/// no `<base>` asks for exactly what it writes. A `<script src>` and an
+/// `<iframe src>` are asked for as written, `<base>` or not. A URL reaches
+/// the function only if the allowlist allows it, a resolved one too: a
+/// `<base>` reaches nothing the page couldn't name itself. An allowlist entry allows a URL
 /// equal to it; an entry ending in `/` also allows URLs under it, unless what
 /// follows the entry has a segment of only dots and spaces (Win32 strips those
 /// from a segment's end, so `.. ` is `..` there), an empty segment, a `;`, a
@@ -396,7 +409,10 @@ impl fmt::Display for ResourceFailureReason {
 pub struct ResourceFailure {
     /// What it is.
     pub kind: ResourceKind,
-    /// The URL as written in the document, cut to a few KiB.
+    /// The URL as the loader was or would have been asked for it ([`ResourceLoader`]):
+    /// as written in the document, an `@import`'s resolved against the sheet
+    /// that names it, and a stylesheet's with the page's `<base>` applied;
+    /// cut to a few KiB.
     pub url: String,
     /// Why it failed.
     pub reason: ResourceFailureReason,
@@ -875,7 +891,8 @@ pub(crate) fn plan_links(
         let key = match key_of(bases, id, href) {
             Ok(key) => key,
             Err(why) => {
-                if inliner.fetcher().has_loader() {
+                // An empty `href` loads nothing in a browser either.
+                if !href.trim_matches(|c: char| c <= ' ').is_empty() {
                     left(
                         inliner.fetcher(),
                         href,

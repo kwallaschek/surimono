@@ -1455,6 +1455,48 @@ mod tests {
         assert_eq!(ok(&declaration), declaration);
     }
 
+    /// Q-PKG-14: only a page with a `<base` tag is parsed again; one that
+    /// runs a script counts as one whose base may have moved (HTML §4.2.3
+    /// for what a `base` element is; `<basefont>` is another element).
+    #[test]
+    fn a_base_hint_reads_only_pages_with_a_base_tag() {
+        let stop = AtomicBool::new(false);
+        let gate = Gate::new(&stop, Duration::from_secs(60));
+        let hint = |source: &str| base_hint(source, "", &gate).unwrap_or_else(|e| panic!("{e}"));
+        for none in ["", "<basefont>", "<p>base</p>", "<bases>", "&lt;base>"] {
+            assert_eq!(hint(none), BaseHint::None, "{none}");
+        }
+        for plain in [
+            "<base href=a/>",
+            "<BASE\thref=a/>",
+            "<base/>",
+            "<base",
+            "<p onclick=x><base>",
+        ] {
+            assert_eq!(hint(plain), BaseHint::Static, "{plain}");
+        }
+        for scripted in [
+            "<base><script>1</script>",
+            "<base><svg><script>1</script></svg>",
+            "<base><body onload=x>",
+            "<base><iframe srcdoc=x></iframe>",
+            "<base><iframe src=x></iframe>",
+            "<base><a href=' javascript:x'>",
+            "<base><noscript><script>1</script></noscript>",
+            "<base><frameset><frame src=x></frameset>",
+        ] {
+            assert_eq!(hint(scripted), BaseHint::Scripted, "{scripted}");
+        }
+        assert_eq!(
+            base_hint("<p>", "<base href=a/>", &gate).ok(),
+            Some(BaseHint::Static)
+        );
+        assert_eq!(
+            hint("<base><script type=application/vnd.surimono+json>{}</script>"),
+            BaseHint::Static
+        );
+    }
+
     #[test]
     fn no_doctype_stays_no_doctype() {
         let out = finish("<p>x", false, WIDE).unwrap_or_else(|e| panic!("{e}"));

@@ -8,21 +8,30 @@
 //! such a URL with that base applied ([`Bases::key`]): `<base href="sub/">`
 //! then `<link href="a.css">` asks for `sub/a.css`, as Chromium fetches it.
 //!
-//! What resolves where, each measured in Chromium 153 (pages in the task's
-//! evidence, `q-pkg-14-cases`):
+//! What resolves where, each measured in Chromium 153 by the URLs it fetched
+//! and how it printed (the pages are the tests in `tests/base.rs`):
 //!
 //! - A link, and a `<style>`'s URLs and imports, resolve against the base
 //!   in effect when the parser inserts them: the first `<base href>` before
 //!   them in tree order, else the page's own address. A `<base>` later in
-//!   the page, in `<head>` or `<body>`, changes nothing before it.
+//!   the page, in `<head>` or `<body>`, changes nothing before it, and a
+//!   `<base>` a script changes later doesn't fetch a link again or resolve
+//!   a `<style>`'s URLs again.
 //! - So a `<style>` a link becomes, in the link's place, resolves its URLs
 //!   against the same base as the link's `href`: the rebasing of its
 //!   `url()`s and `@import`s against the `href` as written stays right
 //!   ([`super::imports::rebase`]), and only what the loader is asked for
 //!   changes.
 //! - A `<base>` in a `<template>`, in `<noscript>` (a page runs with
-//!   scripting on), in SVG or MathML, or in a comment sets nothing; one with
-//!   only `target` neither; a second one with an `href` neither.
+//!   scripting on), in SVG, or in a comment sets nothing; one with only
+//!   `target` neither; a second one with an `href` neither. Query and
+//!   fragment, a file name, `..` and `%2e%2e` segments, a root-relative,
+//!   scheme-relative or absolute base, and spaces around it resolve as the
+//!   URL parser says.
+//! - Chromium ignores a `data:` or `javascript:` base, and one refused by a
+//!   CSP `base-uri`, and loads nothing for a link under a base the URL
+//!   parser refuses (`http://[x/`): those links stay as written below, which
+//!   prints alike.
 //!
 //! Left as written, with [`ResourceFailureReason::LeftAsWritten`](super::ResourceFailureReason::LeftAsWritten),
 //! every link whose URL depends on the base when it can't be known how
