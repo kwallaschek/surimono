@@ -14,8 +14,10 @@ use html5ever::{LocalName, QualName};
 use crate::error::Error;
 use crate::print::{Data, Element, Gate, Tree};
 
+mod base;
 mod imports;
 
+pub(crate) use base::{BaseHint, Bases, key_of};
 use encoding_rs::Encoding;
 use imports::{Inliner, is_data};
 
@@ -599,7 +601,9 @@ pub(crate) struct Sheets {
 #[derive(Debug)]
 struct Written {
     id: usize,
-    href: String,
+    /// What the loader was asked for: the `href` with the page's `<base>`
+    /// applied ([`Bases::key`]); the report names it.
+    key: String,
     /// What the `<style>` holds: empty for a sheet the loader failed,
     /// which Chromium gets nothing of either.
     text: String,
@@ -611,7 +615,11 @@ struct Written {
 #[derive(Debug)]
 struct Loaded {
     id: usize,
+    /// The `href` as written: the sheet's URLs are rebased against it, as
+    /// the `<style>` it becomes resolves them against the same base.
     href: String,
+    /// What the loader was asked for ([`Written::key`]).
+    key: String,
     css: Arc<str>,
     /// It stays a `<link>` until the second pass writes it in.
     deferred: bool,
@@ -629,7 +637,7 @@ pub(crate) struct Imports {
     /// Each `<style>` a link became in the first pass whose `@import`s are
     /// written in: its whole new text.
     link_styles: Vec<(usize, String)>,
-    /// Each deferred `<link>` written in now: its id, `href` and text.
+    /// Each deferred `<link>` written in now: its id, loader key and text.
     links: Vec<(usize, String, String)>,
     /// Each `<link>` to a `data:` sheet that becomes a `<style>` holding
     /// this text.
@@ -664,12 +672,13 @@ impl Sheets {
                 .any(|l| l.deferred || has_import(&l.css, false))
     }
 
-    /// The URLs of the links that wait for the second pass, in tree order.
+    /// The URLs of the links that wait for the second pass, in tree order,
+    /// as the loader was asked for them.
     pub(crate) fn deferred_urls(&self) -> Vec<&str> {
         self.loaded
             .iter()
             .filter(|l| l.deferred)
-            .map(|l| l.href.as_str())
+            .map(|l| l.key.as_str())
             .collect()
     }
 
@@ -691,12 +700,12 @@ impl Sheets {
         self.links
             .iter()
             .filter(|l| !l.failed)
-            .map(|l| l.href.as_str())
+            .map(|l| l.key.as_str())
             .chain(
                 self.loaded
                     .iter()
                     .filter(|l| l.deferred)
-                    .map(|l| l.href.as_str()),
+                    .map(|l| l.key.as_str()),
             )
             .collect()
     }
@@ -841,12 +850,15 @@ fn decodes_alike(
 /// can't be rebased, a `</` outside a string, URL or comment), with
 /// [`ResourceFailureReason::LeftAsWritten`] in the report, and those past
 /// the first pass's budget, for the second. `doc` is the encoding the page
-/// declares.
+/// declares. `bases` is the page's `<base>`, if it has one: the loader is
+/// asked for each `href` with it applied, and a link whose URL can't be
+/// resolved against it stays as written ([`Bases::key`]).
 pub(crate) fn plan_links(
     tree: &Tree,
     fetcher: &mut Fetcher<'_>,
     gate: &Gate<'_>,
     doc: Option<&'static Encoding>,
+    bases: Option<&Bases>,
 ) -> Result<Sheets, Error> {
     let mut sheets = Sheets::default();
     let mut inliner = Inliner::new(fetcher, gate, true, doc).cap_checked(MAX_EARLY_CHECKED_URLS);
@@ -857,21 +869,38 @@ pub(crate) fn plan_links(
     let mut deferred = 0usize;
     for (id, href) in stylesheet_links(tree) {
         gate.check()?;
-        if is_data(href) || !inliner.fetcher().allows(href) {
+        if is_data(href) {
+            continue;
+        }
+        let key = match key_of(bases, id, href) {
+            Ok(key) => key,
+            Err(why) => {
+                if inliner.fetcher().has_loader() {
+                    left(
+                        inliner.fetcher(),
+                        href,
+                        ResourceFailureReason::LeftAsWritten(why.to_owned()),
+                    );
+                }
+                continue;
+            }
+        };
+        let key = &*key;
+        if !inliner.fetcher().allows(key) {
             continue;
         }
         let Some(element) = tree.element(id) else {
             continue;
         };
-        let unfit = fits(element, href);
-        let css = match inliner.fetcher().sheet(href) {
+        let unfit = fits(element, key);
+        let css = match inliner.fetcher().sheet(key) {
             Ok(css) => css,
             // Chromium gets nothing either; an empty `<style>` is as empty
             // as the link, so `:empty` says what it said.
             Err(ResourceFailureReason::Failed(_)) if unfit.is_none() => {
                 sheets.links.push(Written {
                     id,
-                    href: href.to_owned(),
+                    key: key.to_owned(),
                     text: String::new(),
                     failed: true,
                 });
@@ -883,7 +912,7 @@ pub(crate) fn plan_links(
         if let Some(why) = unfit.or_else(|| decodes_alike(&inliner, element, &css, doc)) {
             left(
                 inliner.fetcher(),
-                href,
+                key,
                 ResourceFailureReason::LeftAsWritten(why.to_owned()),
             );
             continue;
@@ -900,7 +929,7 @@ pub(crate) fn plan_links(
         // Writing it in takes room too: a link that doesn't fit stays.
         let rebased = match rebased {
             Some(text) if !inliner.fetcher().charge_finish(text.len()) => {
-                left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
+                left(inliner.fetcher(), key, ResourceFailureReason::TooLarge);
                 continue;
             }
             rebased => rebased,
@@ -911,6 +940,7 @@ pub(crate) fn plan_links(
                     sheets.loaded.push(Loaded {
                         id,
                         href: href.to_owned(),
+                        key: key.to_owned(),
                         css,
                         deferred: false,
                         charged: false,
@@ -918,7 +948,7 @@ pub(crate) fn plan_links(
                 }
                 sheets.links.push(Written {
                     id,
-                    href: href.to_owned(),
+                    key: key.to_owned(),
                     text,
                     failed: false,
                 });
@@ -930,7 +960,7 @@ pub(crate) fn plan_links(
                 && deferred.saturating_add(css.len()) <= imports::MAX_INLINED_BYTES
                 && !inliner.fetcher().charge_finish(css.len()) =>
             {
-                left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
+                left(inliner.fetcher(), key, ResourceFailureReason::TooLarge);
             }
             None if !early || inliner.too_many() => {
                 // Charged above if it fits the cap; past it, the second
@@ -942,6 +972,7 @@ pub(crate) fn plan_links(
                 sheets.loaded.push(Loaded {
                     id,
                     href: href.to_owned(),
+                    key: key.to_owned(),
                     css,
                     deferred: true,
                     charged,
@@ -949,7 +980,7 @@ pub(crate) fn plan_links(
             }
             None => left(
                 inliner.fetcher(),
-                href,
+                key,
                 ResourceFailureReason::LeftAsWritten(UNREBASED.to_owned()),
             ),
         }
@@ -982,9 +1013,12 @@ pub(crate) fn plan_imports(
     doc: Option<&'static Encoding>,
     first_url: &mut Option<String>,
     refused: &mut Vec<String>,
+    bases: Option<&Bases>,
 ) -> Result<Imports, Error> {
     let mut imports = Imports::default();
-    let mut inliner = Inliner::new(fetcher, gate, loads, doc).cap_checked(MAX_CHECKED_URLS);
+    let mut inliner = Inliner::new(fetcher, gate, loads, doc)
+        .cap_checked(MAX_CHECKED_URLS)
+        .bases(bases);
     let result = (|| -> Result<(), Error> {
         for (id, href) in stylesheet_links(tree) {
             gate.check()?;
@@ -998,19 +1032,21 @@ pub(crate) fn plan_imports(
         for link in &sheets.loaded {
             gate.check()?;
             let (id, href, css) = (link.id, link.href.as_str(), &*link.css);
+            let key = link.key.as_str();
+            inliner.at(id);
             let mut text = None;
             if link.deferred {
-                inliner.met(href);
+                inliner.met(key);
                 // The room writing it in takes was taken in the first pass,
                 // if it fit the cap then. Its text is rewritten here: it
                 // counts as written.
                 if !link.charged || !inliner.write(css.len()) {
                     left(
                         inliner.fetcher(),
-                        href,
+                        key,
                         ResourceFailureReason::UrlsNotRebased,
                     );
-                    refused.push(href.to_owned());
+                    refused.push(key.to_owned());
                     continue;
                 }
                 match inliner.rebased(css, href)? {
@@ -1021,8 +1057,8 @@ pub(crate) fn plan_imports(
                         } else {
                             ResourceFailureReason::LeftAsWritten(UNREBASED.to_owned())
                         };
-                        left(inliner.fetcher(), href, reason);
-                        refused.push(href.to_owned());
+                        left(inliner.fetcher(), key, reason);
+                        refused.push(key.to_owned());
                         continue;
                     }
                 }
@@ -1036,7 +1072,7 @@ pub(crate) fn plan_imports(
                 continue;
             };
             if link.deferred {
-                imports.links.push((id, href.to_owned(), text));
+                imports.links.push((id, key.to_owned(), text));
             } else if sheets.links.iter().any(|l| l.id == id && l.text != text) {
                 imports.link_styles.push((id, text));
             }
@@ -1061,6 +1097,7 @@ pub(crate) fn plan_imports(
             if !text_only || !css.contains('@') {
                 continue;
             }
+            inliner.at(id);
             if let Some(full) = inliner.sheet(&css, None)?.filter(|f| *f != css) {
                 imports.styles.push((id, not_empty(full)));
             }
@@ -1338,6 +1375,7 @@ mod tests {
             loaded: vec![Loaded {
                 id: 1,
                 href: "a.css".into(),
+                key: "a.css".into(),
                 css: "@Import 'b.css';".into(),
                 deferred: false,
                 charged: false,

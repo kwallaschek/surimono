@@ -30,7 +30,7 @@ fn verdict(html: &str, keep_scripts: bool, known: Option<&str>) -> Option<Why> {
         .filter(|&id| tree.element(id).is_some_and(|e| e.attr("href").is_some()))
         .collect();
     assert!(!written.is_empty(), "{html}");
-    let known = |_: &str| known.map(Arc::from);
+    let known = |_: usize, url: &str| known.map(|css| (url.to_owned(), Arc::from(css)));
     not_neutral(&tree, &written, keep_scripts, &known, &gate).unwrap_or_else(|e| panic!("{e}"))
 }
 
@@ -295,7 +295,7 @@ fn the_walk_is_bounded() {
         steps: crate::print::safe::MAX_STEPS - 1_000,
         gate: &gate,
     };
-    let none = |_: &str| None;
+    let none = |_: usize, _: &str| None;
     assert!(matches!(
         walk(&tree, &written, false, &none, &mut work),
         Err(Stop::Budget)
@@ -414,11 +414,11 @@ fn with_sheets(html: &str, known: &[(&str, &str)]) -> Option<Why> {
         .into_iter()
         .filter(|&id| tree.element(id).is_some_and(|e| e.attr("href").is_some()))
         .collect();
-    let known = |url: &str| {
+    let known = |_: usize, url: &str| {
         known
             .iter()
             .find(|(u, _)| *u == url)
-            .map(|(_, css)| Arc::from(*css))
+            .map(|(_, css)| (url.to_owned(), Arc::from(*css)))
     };
     not_neutral(&tree, &written, false, &known, &gate).unwrap_or_else(|e| panic!("{e}"))
 }
@@ -524,7 +524,7 @@ fn many_attribute_values_cost_little_and_can_be_cancelled() {
     let quick = Gate::new(&parsing, Duration::from_secs(600));
     let tree = Tree::parse(&html, LIMITS, &quick).unwrap_or_else(|e| panic!("{e}"));
     let written = vec![tree.elements_named("style")[1]];
-    let none = |_: &str| None;
+    let none = |_: usize, _: &str| None;
     let started = std::time::Instant::now();
     assert!(matches!(
         not_neutral(&tree, &written, false, &none, &gate),
@@ -554,7 +554,7 @@ fn many_attribute_values_cost_little_and_can_be_cancelled() {
 fn the_names_on_links_cost_steps_bounded_by_the_cap() {
     let stop = AtomicBool::new(false);
     let gate = Gate::new(&stop, Duration::from_secs(600));
-    let none = |_: &str| None;
+    let none = |_: usize, _: &str| None;
     let classes = |n: usize| -> String { (0..n).map(|i| format!("c{i} ")).collect() };
     let one = page(
         ".c999999:empty{}",
