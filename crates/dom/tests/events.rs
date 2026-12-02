@@ -2169,6 +2169,20 @@ fn a_timer_that_throws_reports_after_its_microtasks() {
     assert_eq!(log_of(&mut rt), "T,m,E1,em,E2");
 }
 
+/// The same for an animation frame callback (P2-DOM-25: it reported first,
+/// as Chromium 153 does for all three; the spec wins for DOM behaviour).
+#[test]
+fn an_animation_frame_callback_that_throws_reports_after_its_microtasks() {
+    let (mut rt, _) = page(
+        "<!doctype html><script>globalThis.log = [];
+         addEventListener('error', (e) => { e.preventDefault(); log.push('E1'); queueMicrotask(() => log.push('em')); });
+         addEventListener('error', () => log.push('E2'));
+         requestAnimationFrame(() => { log.push('F'); queueMicrotask(() => log.push('m')); throw new Error('x'); });
+         </script>",
+    );
+    assert_eq!(log_of(&mut rt), "F,m,E1,em,E2");
+}
+
 /// HTML "run a classic script" step 8: the exception is reported, then "clean up
 /// after running script" runs the checkpoint, as in Chromium 153.
 #[test]
