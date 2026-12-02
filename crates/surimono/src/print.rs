@@ -73,6 +73,7 @@ mod tree;
 
 use std::borrow::Cow;
 use std::ops::Range;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -225,7 +226,25 @@ impl Block {
 
 /// The URL as it would be resolved, if it can be.
 fn resolves(url: &str) -> bool {
-    Url::parse("file:///").is_ok_and(|base| base.join(url).is_ok())
+    // A path, query and fragment of plain characters joins any base: no
+    // parse for each of a sheet's URLs (Q-PKG-13: a 4 MB sheet of 100,000
+    // URLs spent a fifth of its finish here, parsing the base each time).
+    if plain_reference(url) {
+        return true;
+    }
+    static BASE: OnceLock<Option<Url>> = OnceLock::new();
+    let base = BASE.get_or_init(|| Url::parse("file:///").ok());
+    base.as_ref().is_some_and(|base| base.join(url).is_ok())
+}
+
+/// Whether `url` is a relative reference with no scheme, no authority and
+/// only characters the URL parser takes as they are or percent-encodes
+/// (never a reason to fail): its path, query and fragment.
+fn plain_reference(url: &str) -> bool {
+    !url.starts_with("//")
+        && url
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=@/%?#".contains(&b))
 }
 
 /// What a piece of CSS is.
@@ -841,6 +860,42 @@ fn printer_safe(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The plain path of [`resolves`] answers as the URL parser does, over
+    /// every string of up to three characters of its alphabet and a few
+    /// others, and some longer ones.
+    #[test]
+    fn a_plain_reference_resolves_as_parsed() {
+        let base = Url::parse("file:///").unwrap_or_else(|e| panic!("{e}"));
+        let alphabet: Vec<char> = "aZ09-._~!$&'()*+,;=@/%?#:\\ []|^{}\u{e9}".chars().collect();
+        let mut all = vec![String::new()];
+        for _ in 0..3 {
+            let longer: Vec<String> = all
+                .iter()
+                .flat_map(|s| alphabet.iter().map(move |c| format!("{s}{c}")))
+                .collect();
+            all.extend(longer);
+        }
+        all.extend(
+            [
+                "img/a.png",
+                "../x/%zz",
+                "a?b#c",
+                "//host/x",
+                "a:b",
+                "%41%",
+                "@x",
+                "=;,",
+            ]
+            .map(str::to_owned),
+        );
+        for url in &all {
+            assert_eq!(resolves(url), base.join(url).is_ok(), "{url:?}");
+            if plain_reference(url) {
+                assert!(base.join(url).is_ok(), "{url:?}");
+            }
+        }
+    }
 
     const WIDE: usize = usize::MAX / 8;
 
