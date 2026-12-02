@@ -79,9 +79,10 @@ pub(crate) enum BaseHint {
     None,
     /// The page may have a `<base>`, and runs no script.
     Static,
-    /// The page or its output may have a `<base>`, and the page may run a
-    /// script.
-    Scripted,
+    /// The page may run a script; `true` if the page as it came has a
+    /// `<base>` element (or that couldn't be told), which a script may have
+    /// removed.
+    Scripted(bool),
 }
 
 /// The base each element of one parse of the page resolves against.
@@ -135,7 +136,9 @@ impl Bases {
             }
             stack.extend(node.children.iter().rev().copied());
         }
-        let unknown = if hint == BaseHint::Scripted {
+        let unknown = if let BaseHint::Scripted(had) = hint
+            && (had || found.is_some())
+        {
             Some(SCRIPTED)
         } else if found.is_none() {
             return Ok(None);

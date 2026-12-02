@@ -800,9 +800,11 @@ pub(crate) fn finish_page(
 /// nothing when neither the page as it came, `source`, nor its output so
 /// far, `out`, has a `<base` tag in any case, which costs a scan of each
 /// and keeps every other page as it was; otherwise whether the page may run
-/// a script ([`safe::may_run_script`] on a printer's parse of `source`).
-/// A parse that fails (a limit) counts as a page that runs one: its links
-/// then stay as written. Only a cancel is an error.
+/// a script ([`safe::may_run_script`] on a printer's parse of `source`),
+/// and whether it has a `<base>` element; a `<base` only in a script's or a
+/// comment's text is none. A parse that fails (a limit) counts as a page
+/// that runs one and has one: its links then stay as written. Only a cancel
+/// is an error.
 pub(crate) fn base_hint(source: &str, out: &str, gate: &Gate<'_>) -> Result<BaseHint, Error> {
     if !has_base_tag(source) && !has_base_tag(out) {
         return Ok(BaseHint::None);
@@ -813,10 +815,21 @@ pub(crate) fn base_hint(source: &str, out: &str, gate: &Gate<'_>) -> Result<Base
         max_attributes: MAX_ATTRIBUTES,
     };
     match Tree::parse(source, limits, gate) {
-        Ok(tree) if !safe::may_run_script(&tree) => Ok(BaseHint::Static),
-        Ok(_) => Ok(BaseHint::Scripted),
+        Ok(tree) => {
+            let had = tree
+                .nodes
+                .iter()
+                .any(|n| matches!(&n.data, Data::Element(e) if e.is_html("base")));
+            Ok(if safe::may_run_script(&tree) {
+                BaseHint::Scripted(had)
+            } else if had || has_base_tag(out) {
+                BaseHint::Static
+            } else {
+                BaseHint::None
+            })
+        }
         Err(Error::Cancelled) => Err(Error::Cancelled),
-        Err(_) => Ok(BaseHint::Scripted),
+        Err(_) => Ok(BaseHint::Scripted(true)),
     }
 }
 
@@ -1470,7 +1483,6 @@ mod tests {
             "<base href=a/>",
             "<BASE\thref=a/>",
             "<base/>",
-            "<base",
             "<p onclick=x><base>",
         ] {
             assert_eq!(hint(plain), BaseHint::Static, "{plain}");
@@ -1485,12 +1497,15 @@ mod tests {
             "<base><noscript><script>1</script></noscript>",
             "<base><frameset><frame src=x></frameset>",
         ] {
-            assert_eq!(hint(scripted), BaseHint::Scripted, "{scripted}");
+            assert_eq!(hint(scripted), BaseHint::Scripted(true), "{scripted}");
         }
         assert_eq!(
             base_hint("<p>", "<base href=a/>", &gate).ok(),
             Some(BaseHint::Static)
         );
+        // A `<base` in a script's or a comment's text is no element.
+        assert_eq!(hint("<script>'<base>'</script>"), BaseHint::Scripted(false));
+        assert_eq!(hint("<!--<base>-->"), BaseHint::None);
         assert_eq!(
             hint("<base><script type=application/vnd.surimono+json>{}</script>"),
             BaseHint::Static

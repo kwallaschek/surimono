@@ -194,6 +194,14 @@ fn the_first_base_with_an_href_counts() {
     );
     let (_, asked) = render(&page, PATHS);
     assert_eq!(asked, ["sub/a.css"]);
+    // A `<base` in a script's text is no `<base>`: the script doesn't keep
+    // the link (Chromium 153 fetches `a.css` and prints it).
+    let page = format!(
+        "{HEAD}<script>var s = '<base href=\"sub/\">';</script><link rel=stylesheet href=a.css>{BODY}"
+    );
+    let (out, asked) = render(&page, PATHS);
+    assert_eq!(asked, ["a.css"]);
+    assert!(out.html.contains(&marked("a.css")), "{}", out.html);
 }
 
 /// A link before the `<base>` resolves against the page, one after it
