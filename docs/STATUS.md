@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Thu 3 Dec 2026, 00:35)
+## Now (Thu 3 Dec 2026, 03:28)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -153,8 +153,10 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   Q-PKG-16, P2-PKG-17 and P2-RT-14. Evidence: `/home/claude/evidence/review-225/`.
 - **Main's full run at 3871627f (the #225 merge): 17 of 18 jobs green; `test (macos-15)` was
   cancelled by GitHub** after 15 minutes without a runner ("The job was not acquired by Runner
-  of type hosted even after multiple attempts"), as on 16 Nov. Not re-run: the #226 merge's
-  full run covers macOS for both, and it must be read for that.
+  of type hosted even after multiple attempts"), as on 16 Nov. Not re-run: **the #226 merge's
+  full run (a41695b5, 3 Dec 01:19) is green on 18 of 18 jobs**, macOS, arm64, the four native
+  gems, Ruby 3.2 to 4.0, ASan, the soak and the Grover benchmark among them, so #225 and #226
+  have both run on macOS.
 - **Merged 3 Dec 00:35:** #226 Q-PKG-14, a stylesheet's URL is asked of the loader with the
   page's `<base href>` applied. Approved at the third review at 32ca422d after two blocks:
   a `<base>` the parser moved out of a table was applied to links Chromium had loaded before
@@ -165,23 +167,29 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   URL parser (6,000,000 cases, seeds on record) finds no mismatch. Three DECISIONS lines of
   3 Dec (the script-plus-base rule is Kay's to overturn); leftovers in Q-PKG-17, P2-DOM-30
   and Q-CF-07. Evidence: `/home/claude/evidence/review-226/`.
-- **#224 P2-DOM-27 is in review rounds.** Reviewed at 120fdf80 (2 Dec 21:10): changes asked.
-  The fix is right (main ran five layout threads at once where the cap is four; the branch
-  never more than four, memory flat, throughput not lower), but a forked child lost the
-  thread that hands layout slots back, and two recovery checks had moved off the runtime that
-  met the hostile pages. The DOM engineer has both, plus a test for the reaper path and my
-  decision on the test's wall-clock bounds: measured net of the calling thread's run-queue
-  wait (`/proc/thread-self/schedstat`), plain wall-clock where that can't be read; no time
-  scale for the fleet machine and no product change. The same reviewer does the delta review.
-  Evidence: `/home/claude/evidence/review-224/`.
+- **Merged 3 Dec 03:28:** #224 P2-DOM-27, the layout test that turned main red on 2 Dec.
+  The cause was in the product: main ran five Raikiri layout threads at once where the cap is
+  four. A layout slot now goes back only once its thread is joined (by the caller on an
+  answer, by a `surimono-reaper` thread for threads given up on), per process, so a forked
+  child starts clean. Approved at the delta review at a7b00241 after one block (a forked child
+  lost the reaper; two recovery checks had moved to another runtime). The tests' wall-clock
+  bounds on hostile pages are measured net of the calling thread's wait for a CPU; no time
+  scale, no product change for that. Seven mutations each fail a test; under a load of 8 to
+  18, `layout_time` passed 99 of 100 runs (the one failure is a 150 ms recovery check main has
+  too, P2-DOM-28), `handles` 100 of 100, `natives` 50 of 50. Not checked: a release build and
+  soak with the feature on, a real Puma or Unicorn fork through the gem (P2-DOM-31). Two
+  DECISIONS lines of 3 Dec. Evidence: `/home/claude/evidence/review-224/`.
 - **A test on main fails under load:** `finish_memory` (from #225), 2 of 100 runs at a load
-  of 7 to 14; its sampling, not the product (Q-PKG-17's first item). GitHub is green on it.
-- **Running:** since 2 Dec 21:15 the DOM engineer on #224's review findings (branch
-  `p2-dom-27`). One slot is free; the packaging engineer's next task is Q-PKG-17's first item.
-- **Next engineering, in this order:** #224 to its merge, Q-PKG-17 (a) (the memory test),
-  P2-DOM-26 (scripts see no linked sheet), P2-PKG-16 (`viewport:`), Q-PKG-16 (what #225 left
-  of CSS memory and time), P2-DOM-30 (the base URL in the DOM), P2-DOM-28 and P2-RT-14 (the
-  timing sweeps), P2-DOM-29, then the older list below.
+  of 7 to 14; its sampling, not the product (Q-PKG-17's first item, in work). GitHub is green
+  on it. Other load-sensitive tests on the fleet machine are listed in P2-DOM-28 and P2-RT-14;
+  GitHub's runs are green on them.
+- **Running:** since 3 Dec 00:45 a packaging engineer on Q-PKG-17 (a) (branch `q-pkg-17`,
+  PR #227 opened, not handed back at 03:28); it gets a fresh reviewer. Since 3 Dec 03:28 a
+  DOM engineer on P2-DOM-26 (branch `p2-dom-26`).
+- **Next engineering, in this order:** Q-PKG-17 (a) to its merge, P2-DOM-26 (scripts see no
+  linked sheet), P2-PKG-16 (`viewport:`), Q-PKG-16 (what #225 left of CSS memory and time),
+  P2-DOM-30 (the base URL in the DOM), P2-DOM-28 and P2-RT-14 (the timing sweeps), P2-DOM-29,
+  P2-DOM-31, then the older list below.
 - **Asked Kay on 1 and 2 Dec:** his checkpoint-3 results; turn the scheduled resume task back
   on (it is his to enable); the window size default (642 by 971 or Chromium's 800 by 600; the
   evidence table is in `crates/dom/DESIGN.md`); P2-MOD-01 as before. (The `/dev/null` ask is
@@ -450,13 +458,12 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
 
 Next session, first: `ls -la /dev/null` (it must be a character device; a regular file means
 local builds are unreliable); `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and
-read the full run on the #226 merge (it must include a macOS result this time: GitHub
-cancelled that job on the #225 merge for lack of a runner; a `linux` failure in
-`layout_time.rs` `hostile_pages_again_and_again_hold_a_bounded_number_of_layouts` is the
-known test fault, P2-DOM-27; anything else red is new); #224 (P2-DOM-27): if branch
-`p2-dom-27` is past 120fdf80 and its engineer has handed back, get the delta review at that
-head, else continue the review findings from the last PR comment; check whether Kay answered (checkpoint-3 results, the scheduled task, the
-window size, P2-MOD-01). Then Q-PKG-17 (a), P2-DOM-26, P2-PKG-16, Q-PKG-16, P2-DOM-30, P2-DOM-28, P2-RT-14, P2-DOM-29, then
+read the full run on the #224 merge (the #226 merge's was green on all 18 jobs; a `linux`
+failure in `layout_time.rs` "after the warm-up's limit" is the known 150 ms recovery check,
+P2-DOM-28; anything else red is new); #227 (Q-PKG-17 a): if its engineer has handed back and
+`linux`/`publish` are green at its head, start a fresh reviewer, else pick the task up from
+the branch `q-pkg-17`; P2-DOM-26 on branch `p2-dom-26` likewise; check whether Kay answered
+(checkpoint-3 results, the scheduled task, the window size, P2-MOD-01). Then P2-PKG-16, Q-PKG-16, P2-DOM-30, P2-DOM-28, P2-RT-14, P2-DOM-29, P2-DOM-31, then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
 Q-PKG-07, P2-MOD-06, P2-MOD-05 (`page_url`), P2-DOM-20, Q-CF-05, Q-PKG-09, E3-R7, P2-PKG-13, P2-DOM-18, P2-CF-09, P2-PKG-05, P2-DOM-15 (the 757 URL hosts), P2-DOM-14, P2-DOM-11,
 P2-DOM-10, Q-PKG-05, Q-CF-03 part 2, Q-GFX-04, P2-CF-08, P2-CF-11 to 13, P2-RT-11, P2-PKG-06,
