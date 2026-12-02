@@ -646,13 +646,15 @@ pub(crate) fn finish_page(
     // Links kept for any reason but an import not loaded yet stay kept: the
     // same CSS would keep them in the second pass, and keep its imports out
     // (`safe::may_show` with a link left).
-    let retry = first_why.is_none_or(|why| why == safe::links::UNREAD_IMPORT);
+    let retry = first_why
+        .as_ref()
+        .is_none_or(|why| why.starts_with(safe::links::UNREAD_IMPORT));
     if !retry || !sheets.may_import(html) {
         if let Some(why) = first_why {
             for url in sheets.candidates() {
                 fetcher
                     .failures
-                    .add(ResourceKind::Stylesheet, url, kept_because(why));
+                    .add(ResourceKind::Stylesheet, url, kept_because(&why));
             }
         }
         return Ok(plain);
@@ -691,7 +693,7 @@ pub(crate) fn finish_page(
         screen_tree(&mut tree, finish.keep_scripts, gate)?;
         let styles = imports.page_styles();
         if !styles.is_empty() && safe::may_show(&tree, &styles, gate)? {
-            second_why = Some("the page's CSS may show a <style> its imports would change");
+            second_why = Some("the page's CSS may show a <style> its imports would change".into());
             return Ok(None);
         }
         let first = tree.to_html(finish.max_bytes, gate)?;
@@ -707,7 +709,7 @@ pub(crate) fn finish_page(
         Ok(Some(page)) => return Ok(page),
         Err(Error::Cancelled) => return Err(Error::Cancelled),
         Err(Error::PageTimeLimit) => true,
-        Ok(None) => second_why == Some(safe::links::OUT_OF_TIME),
+        Ok(None) => second_why.as_deref() == Some(safe::links::OUT_OF_TIME),
         Err(_) => false,
     };
     // The first result goes out. The links it keeps (all of them if the
@@ -733,7 +735,8 @@ pub(crate) fn finish_page(
     } else {
         kept_because(
             second_why
-                .or(first_why)
+                .as_deref()
+                .or(first_why.as_deref())
                 .unwrap_or("the second pass couldn't write it in"),
         )
     };

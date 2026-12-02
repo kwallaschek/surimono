@@ -39,14 +39,15 @@
 //! every token counts as a step, and the gate is looked at every few
 //! thousand.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use cssparser::{Parser, ParserInput, Token};
 
 use super::super::{Gate, MAX_NESTING, must_go};
 use super::{
-    Never, Stop, Work, javascript_url, loads_document, never_printed, own_text, runs_script,
+    MAX_STEPS, Never, Stop, Work, javascript_url, loads_document, never_printed, own_text,
+    runs_script,
 };
 use crate::error::Error;
 use crate::prepass::is_island_type;
@@ -154,7 +155,10 @@ const MAX_IMPORT_DEPTH: usize = 8;
 
 /// Why links stay as written when the page imports a sheet surimono doesn't
 /// have: the second pass, which loads imports, may still write them in.
-pub(crate) const UNREAD_IMPORT: &str = "the page imports a style sheet surimono can't read (off the allowlist, failed, or not loaded yet)";
+pub(crate) const UNREAD_IMPORT: &str = "the page imports a style sheet surimono doesn't have";
+
+/// Why links stay as written: for the report, for people.
+pub(crate) type Why = std::borrow::Cow<'static, str>;
 
 /// Why links stay as written when the deadline came while the guard ran.
 pub(crate) const OUT_OF_TIME: &str = "the time limit came before the page's CSS was looked through";
@@ -175,49 +179,131 @@ pub(crate) fn not_neutral(
     keep_scripts: bool,
     known: &dyn Fn(&str) -> Option<Arc<str>>,
     gate: &Gate<'_>,
-) -> Result<Option<&'static str>, Error> {
-    let mut work = Work { steps: 0, gate };
+) -> Result<Option<Why>, Error> {
+    // A cancel or the deadline before any work.
+    match gate.check() {
+        Err(Error::Cancelled) => return Err(Error::Cancelled),
+        Err(_) => return Ok(Some(OUT_OF_TIME.into())),
+        Ok(()) => {}
+    }
+    // Its own budget: the steps left below the pass's bound.
+    let mut work = Work {
+        steps: MAX_STEPS - GUARD_STEPS,
+        gate,
+    };
     match walk(tree, written, keep_scripts, known, &mut work) {
         Ok(why) => Ok(why),
-        Err(Stop::Budget) => Ok(Some("the page's CSS is too large to look through")),
+        Err(Stop::Budget) => Ok(Some("the page's CSS is too large to look through".into())),
         Err(Stop::Gate(Error::Cancelled)) => Err(Error::Cancelled),
-        Err(Stop::Gate(_)) => Ok(Some(OUT_OF_TIME)),
+        Err(Stop::Gate(_)) => Ok(Some(OUT_OF_TIME.into())),
     }
 }
 
-/// What the elements written in have, lower case: a compound naming an id,
-/// a class or an attribute none of them has can't match one.
+/// Most distinct names of one kind (ids, classes, attribute names) the
+/// guard keeps for the page's `<link>`s and `<style>`s. Past it, every name
+/// of that kind counts as on all of them: a compound naming one may match,
+/// which keeps the links wherever a selector could tell. Real pages have
+/// far fewer: over the 22,800 pages of the fixtures, WPT and the reviews,
+/// none has more than 1 class, 3 ids or 7 attribute names on its `<link>`
+/// and `<style>` elements together (Q-PKG-12, review of #221).
+const MAX_NAMES: usize = 256;
+
+/// The guard's own step budget, a fraction of the printer-safe pass's
+/// [`super::MAX_STEPS`]: about 0.1 s in a release build (Q-PKG-12, review
+/// of #221; Bulma's 678 KB sheet takes about 330,000 steps). Past it the
+/// links stay as written, so the guard can't take the page's time.
+const GUARD_STEPS: u64 = 1 << 22;
+
+/// Set on a name found on an element written in.
+const WRITTEN: u8 = 1;
+/// Set on a name found on any `<link>` or `<style>` of the page.
+const PAGE: u8 = 2;
+
+/// The names of one kind on the page's `<link>`s and `<style>`s, by a
+/// 64-bit hash of their lower case form (a collision makes a name look
+/// present: more matches, never fewer), at most [`MAX_NAMES`].
+#[derive(Default)]
+struct Names {
+    seen: HashMap<u64, u8>,
+    /// Past [`MAX_NAMES`]: every name counts as present.
+    full: bool,
+}
+
+impl Names {
+    fn add(&mut self, name: &str, bits: u8) {
+        if self.full {
+            return;
+        }
+        let key = folded_hash(name);
+        if let Some(b) = self.seen.get_mut(&key) {
+            *b |= bits;
+        } else if self.seen.len() >= MAX_NAMES {
+            self.full = true;
+            self.seen = HashMap::new();
+        } else {
+            self.seen.insert(key, bits);
+        }
+    }
+
+    fn has(&self, name: &str, bit: u8) -> bool {
+        self.full
+            || self
+                .seen
+                .get(&folded_hash(name))
+                .is_some_and(|b| b & bit != 0)
+    }
+}
+
+/// FNV-1a over `name`'s bytes in ASCII lower case: no allocation.
+fn folded_hash(name: &str) -> u64 {
+    name.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b.to_ascii_lowercase())).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// The ids, classes and attribute names of the page's `<link>`s and
+/// `<style>`s, each marked [`WRITTEN`] where an element written in has it,
+/// and [`PAGE`]. A compound naming one no element written in has can't
+/// match one; one no link or style has can't move a `*-of-type` count.
 #[derive(Default)]
 struct Union {
-    ids: HashSet<String>,
-    classes: HashSet<String>,
-    attributes: HashSet<String>,
+    ids: Names,
+    classes: Names,
+    attributes: Names,
 }
 
 impl Union {
-    /// Each value costs a step, and one per 64 bytes: linear in the
-    /// attributes' size, under the budget and the gate.
-    fn of(
-        tree: &Tree,
-        elements: impl Iterator<Item = usize>,
-        work: &mut Work<'_>,
-    ) -> Result<Self, Stop> {
+    /// Each element costs a step and each name read one more (and one per
+    /// 64 bytes); a kind that is full is read no further, so the work is
+    /// bounded by the elements and [`MAX_NAMES`], not by the values' size.
+    fn of(tree: &Tree, written: &[usize], work: &mut Work<'_>) -> Result<Self, Stop> {
         let mut union = Self::default();
-        let add = |set: &mut HashSet<String>, value: &str, work: &mut Work<'_>| {
-            work.step(1 + value.len() as u64 / 64)?;
-            set.insert(value.to_ascii_lowercase());
-            Ok::<(), Stop>(())
-        };
-        for e in elements.filter_map(|id| tree.element(id)) {
+        let written: HashSet<usize> = written.iter().copied().collect();
+        let elements = tree
+            .elements_named("link")
+            .into_iter()
+            .chain(tree.elements_named("style"));
+        for id in elements {
+            work.step(1)?;
+            let Some(e) = tree.element(id) else {
+                continue;
+            };
+            let bits = PAGE | if written.contains(&id) { WRITTEN } else { 0 };
             for a in &e.attrs {
                 let name = a.name.local.as_ref();
-                add(&mut union.attributes, name, work)?;
-                if name.eq_ignore_ascii_case("id") {
-                    add(&mut union.ids, &a.value, work)?;
+                work.step(1)?;
+                union.attributes.add(name, bits);
+                if name.eq_ignore_ascii_case("id") && !union.ids.full {
+                    work.step(1 + a.value.len() as u64 / 64)?;
+                    union.ids.add(&a.value, bits);
                 }
                 if name.eq_ignore_ascii_case("class") {
                     for class in a.value.split_ascii_whitespace() {
-                        add(&mut union.classes, class, work)?;
+                        if union.classes.full {
+                            break;
+                        }
+                        work.step(1 + class.len() as u64 / 64)?;
+                        union.classes.add(class, bits);
                     }
                 }
             }
@@ -232,19 +318,11 @@ fn walk(
     keep_scripts: bool,
     known: &dyn Fn(&str) -> Option<Arc<str>>,
     work: &mut Work<'_>,
-) -> Result<Option<&'static str>, Stop> {
-    let union = Union::of(tree, written.iter().copied(), work)?;
-    // Every `<link>` and `<style>`, for the `*-of-type` counts, which move
-    // for each of them beside one written in.
-    let named = tree
-        .elements_named("link")
-        .into_iter()
-        .chain(tree.elements_named("style"));
-    let siblings = Union::of(tree, named, work)?;
+) -> Result<Option<Why>, Stop> {
+    let union = Union::of(tree, written, work)?;
     let mut scan = Scan {
         work,
         union: &union,
-        siblings: &siblings,
         known,
         base: None,
         read: HashSet::new(),
@@ -261,7 +339,7 @@ fn walk(
                 continue;
             }
             if let Some(why) = runs(e) {
-                return Ok(Some(why));
+                return Ok(Some(why.into()));
             }
             if e.local() == "style" {
                 // Its URLs, imports' included, are the page's.
@@ -272,13 +350,15 @@ fn walk(
                     match known(href) {
                         Some(css) => scan.sheet(&css, Some(href))?,
                         None => {
-                            return Ok(Some("the page links a style sheet surimono can't read"));
+                            return Ok(Some(
+                                "the page links a style sheet surimono can't read".into(),
+                            ));
                         }
                     }
                 }
             }
             if scan.why.is_some() {
-                return Ok(scan.why);
+                return Ok(scan.why.take());
             }
         }
         stack.extend(node.children.iter().rev().copied());
@@ -500,8 +580,6 @@ enum List {
 struct Scan<'w, 'g> {
     work: &'w mut Work<'g>,
     union: &'w Union,
-    /// The same of every `<link>` and `<style>` in the page.
-    siblings: &'w Union,
     known: &'w dyn Fn(&str) -> Option<Arc<str>>,
     /// The URL the sheet being read is at, as the page would write it
     /// (`None`: the page's own).
@@ -510,7 +588,7 @@ struct Scan<'w, 'g> {
     read: HashSet<String>,
     /// Imports deep in the sheet being read.
     imports: usize,
-    why: Option<&'static str>,
+    why: Option<Why>,
 }
 
 impl Scan<'_, '_> {
@@ -523,32 +601,42 @@ impl Scan<'_, '_> {
         read
     }
 
-    fn not(&mut self, why: &'static str) {
-        self.why.get_or_insert(why);
+    fn not(&mut self, why: impl Into<Why>) {
+        if self.why.is_none() {
+            self.why = Some(why.into());
+        }
     }
 
-    /// Whether `name` is in `set`, in any case.
-    fn listed(&mut self, set: &HashSet<String>, name: &str) -> Result<bool, Stop> {
+    /// Whether `name` is in `names`, on an element written in (`bit`
+    /// [`WRITTEN`]) or on any link or style ([`PAGE`]).
+    fn listed(&mut self, names: &Names, name: &str, bit: u8) -> Result<bool, Stop> {
         self.work.step(1 + name.len() as u64 / 64)?;
-        Ok(!set.is_empty() && set.contains(&name.to_ascii_lowercase()))
+        Ok(names.has(name, bit))
     }
 
     /// The sheet an `@import` of `url` loads, read where it is met: one that
     /// surimono doesn't have may say anything.
     fn import(&mut self, url: &str) -> Result<(), Stop> {
+        let unread = || {
+            let mut end = url.len().min(256);
+            while !url.is_char_boundary(end) {
+                end -= 1;
+            }
+            format!("{UNREAD_IMPORT}: {:?}", &url[..end])
+        };
         let Some(target) = crate::resources::import_target(self.base.as_deref(), url) else {
-            self.not(UNREAD_IMPORT);
+            self.not(unread());
             return Ok(());
         };
         if !self.read.insert(target.clone()) {
             return Ok(());
         }
         if self.imports >= MAX_IMPORT_DEPTH {
-            self.not(UNREAD_IMPORT);
+            self.not(unread());
             return Ok(());
         }
         let Some(css) = (self.known)(&target) else {
-            self.not(UNREAD_IMPORT);
+            self.not(unread());
             return Ok(());
         };
         self.imports += 1;
@@ -660,7 +748,7 @@ impl Scan<'_, '_> {
         if name == "import" {
             match url {
                 Some(url) => self.import(&url)?,
-                None => self.not(UNREAD_IMPORT),
+                None => self.not(format!("{UNREAD_IMPORT}: (an @import with no URL)")),
             }
         }
         if !block {
@@ -767,9 +855,9 @@ impl Scan<'_, '_> {
             if dot {
                 dot = false;
                 if let Token::Ident(class) = &token {
-                    let (union, siblings) = (self.union, self.siblings);
-                    compound.excluded |= !self.listed(&union.classes, class)?;
-                    compound.unlike |= !self.listed(&siblings.classes, class)?;
+                    let union = self.union;
+                    compound.excluded |= !self.listed(&union.classes, class, WRITTEN)?;
+                    compound.unlike |= !self.listed(&union.classes, class, PAGE)?;
                     compound.started = true;
                     continue;
                 }
@@ -782,7 +870,7 @@ impl Scan<'_, '_> {
                 Token::WhiteSpace(_) | Token::Delim('>' | '+' | '~') => {
                     // Not a subject: about another element.
                     if compound.started {
-                        self.judge(&compound);
+                        self.judge(&compound)?;
                         last = Some(std::mem::take(&mut compound));
                     }
                 }
@@ -793,7 +881,7 @@ impl Scan<'_, '_> {
                         last.take()
                     };
                     if let Some(subject) = subject {
-                        self.subject(subject, list, &mut shows, &mut subjects);
+                        self.subject(subject, list, &mut shows, &mut subjects)?;
                     }
                     last = None;
                 }
@@ -816,9 +904,9 @@ impl Scan<'_, '_> {
                 Token::Delim('&') => compound.started = true,
                 Token::Delim('.') => dot = true,
                 Token::IDHash(id) | Token::Hash(id) => {
-                    let (union, siblings) = (self.union, self.siblings);
-                    compound.excluded |= !self.listed(&union.ids, &id)?;
-                    compound.unlike |= !self.listed(&siblings.ids, &id)?;
+                    let union = self.union;
+                    compound.excluded |= !self.listed(&union.ids, &id, WRITTEN)?;
+                    compound.unlike |= !self.listed(&union.ids, &id, PAGE)?;
                     compound.started = true;
                 }
                 Token::SquareBracketBlock => {
@@ -830,9 +918,9 @@ impl Scan<'_, '_> {
                     })?;
                     match name {
                         Some(name) => {
-                            let (union, siblings) = (self.union, self.siblings);
-                            compound.excluded |= !self.listed(&union.attributes, &name)?;
-                            compound.unlike |= !self.listed(&siblings.attributes, &name)?;
+                            let union = self.union;
+                            compound.excluded |= !self.listed(&union.attributes, &name, WRITTEN)?;
+                            compound.unlike |= !self.listed(&union.attributes, &name, PAGE)?;
                         }
                         None => compound.unknown = true,
                     }
@@ -856,7 +944,7 @@ impl Scan<'_, '_> {
             last.take()
         };
         if let Some(subject) = subject {
-            self.subject(subject, list, &mut shows, &mut subjects);
+            self.subject(subject, list, &mut shows, &mut subjects)?;
         }
         Ok((shows, subjects))
     }
@@ -868,30 +956,33 @@ impl Scan<'_, '_> {
         list: List,
         shows: &mut bool,
         subjects: &mut Vec<Compound>,
-    ) {
+    ) -> Result<(), Stop> {
         // A subject ended by a combinator was judged then; judging again
         // finds nothing new.
         *shows |= subject.may_show();
         if list == List::Same {
             subjects.push(subject);
+            Ok(())
         } else {
-            self.judge(&subject);
+            self.judge(&subject)
         }
     }
 
     /// Judges a compound that has ended: itself, then each subject of its
     /// arguments as one compound with it.
-    fn judge(&mut self, compound: &Compound) {
+    fn judge(&mut self, compound: &Compound) -> Result<(), Stop> {
+        self.work.step(1 + compound.inner.len() as u64)?;
         if compound.tells() {
             self.not("the page's CSS may tell a <link> from a <style>");
-            return;
+            return Ok(());
         }
         for inner in &compound.inner {
-            self.judge(&compound.with(inner));
+            self.judge(&compound.with(inner))?;
             if self.why.is_some() {
-                return;
+                return Ok(());
             }
         }
+        Ok(())
     }
 
     /// What follows a `:` in a compound.

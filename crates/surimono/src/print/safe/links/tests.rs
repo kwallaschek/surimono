@@ -20,7 +20,7 @@ const LIMITS: TreeLimits = TreeLimits {
 /// The guard's answer for `html`, where the `<style>`s with an `href` are
 /// links written in, and `known` is what the sheet of a link that stays
 /// holds, if anything.
-fn verdict(html: &str, keep_scripts: bool, known: Option<&str>) -> Option<&'static str> {
+fn verdict(html: &str, keep_scripts: bool, known: Option<&str>) -> Option<Why> {
     let stop = AtomicBool::new(false);
     let gate = Gate::new(&stop, Duration::from_secs(600));
     let tree = Tree::parse(html, LIMITS, &gate).unwrap_or_else(|e| panic!("{e}"));
@@ -405,7 +405,7 @@ fn hostile_css_gets_an_answer() {
 
 /// The answer for `html` where `known` maps URLs as the page writes them
 /// (a link's `href`, an import resolved against the page) to their sheets.
-fn with_sheets(html: &str, known: &[(&str, &str)]) -> Option<&'static str> {
+fn with_sheets(html: &str, known: &[(&str, &str)]) -> Option<Why> {
     let stop = AtomicBool::new(false);
     let gate = Gate::new(&stop, Duration::from_secs(600));
     let tree = Tree::parse(html, LIMITS, &gate).unwrap_or_else(|e| panic!("{e}"));
@@ -432,7 +432,11 @@ fn with_sheets(html: &str, known: &[(&str, &str)]) -> Option<&'static str> {
 fn imported_sheets_are_read() {
     let shows = "head,style{display:block;font-size:12px}";
     let html = page("@import \"b.css\";", "", ".x{color:red}");
-    assert_eq!(with_sheets(&html, &[]), Some(UNREAD_IMPORT));
+    // The report names the import as written (review of #221).
+    assert_eq!(
+        with_sheets(&html, &[]).as_deref(),
+        Some(format!("{UNREAD_IMPORT}: \"b.css\"").as_str())
+    );
     assert!(with_sheets(&html, &[("b.css", shows)]).is_some());
     assert_eq!(with_sheets(&html, &[("b.css", ".b{color:red}")]), None);
     // From the sheet written in, whose URLs are already the page's.
@@ -449,7 +453,7 @@ fn imported_sheets_are_read() {
         ("css/f.css", shows),
     ];
     assert!(with_sheets(&html, &chain).is_some());
-    assert_eq!(with_sheets(&html, &chain[..2]), Some(UNREAD_IMPORT));
+    assert!(with_sheets(&html, &chain[..2]).is_some_and(|w| w.starts_with(UNREAD_IMPORT)));
     // A cycle is read once; a chain past 8 imports isn't followed.
     let cycle = [("css/c.css", "@import 'c.css'; p{}")];
     assert_eq!(with_sheets(&html, &cycle), None);
@@ -464,11 +468,11 @@ fn imported_sheets_are_read() {
     let mut deep: Vec<(&str, &str)> = deep.iter().map(|(u, c)| (u.as_str(), c.as_str())).collect();
     deep.push(("css/c.css", "@import 's0.css';"));
     deep.push(("css/s12.css", "p{}"));
-    assert_eq!(with_sheets(&html, &deep), Some(UNREAD_IMPORT));
+    assert!(with_sheets(&html, &deep).is_some_and(|w| w.starts_with(UNREAD_IMPORT)));
     // A `data:` import is the caller's `known` too; a URL that can't be
     // resolved alike isn't read.
     let html = page("@import 'http://[';", "", "p{}");
-    assert_eq!(with_sheets(&html, &[]), Some(UNREAD_IMPORT));
+    assert!(with_sheets(&html, &[]).is_some_and(|w| w.starts_with(UNREAD_IMPORT)));
 }
 
 /// Review of #221: only a policy that rules on inline style sheets keeps
@@ -538,4 +542,68 @@ fn many_attribute_values_cost_little_and_can_be_cancelled() {
         not_neutral(&tree, &written, false, &none, &late),
         Ok(Some(_))
     ));
+}
+
+/// Review of #221, B2 (second round): what a page's `<link>`s and
+/// `<style>`s carry costs the guard steps bounded by the elements and
+/// [`MAX_NAMES`], not by the values. A link with 1,000,000 classes and
+/// 1,000 links with 2,000 classes each failed with a time-limit error at
+/// 23816871 (2.4 s and 3.8 s of a 2 s limit, release), and counted a step
+/// per class. Counted in steps, not time, so a slow build can't flake it.
+#[test]
+fn the_names_on_links_cost_steps_bounded_by_the_cap() {
+    let stop = AtomicBool::new(false);
+    let gate = Gate::new(&stop, Duration::from_secs(600));
+    let none = |_: &str| None;
+    let classes = |n: usize| -> String { (0..n).map(|i| format!("c{i} ")).collect() };
+    let one = page(
+        ".c999999:empty{}",
+        &format!("class=\"{}\"", classes(1_000_000)),
+        "p{}",
+    );
+    let many = {
+        let links: String = (0..1_000)
+            .map(|i| {
+                format!(
+                    "<style rel=stylesheet href=l{i}.css class=\"{}\">p{{}}</style>",
+                    classes(2_000)
+                )
+            })
+            .collect();
+        page("p{}", "", "p{}").replace("</head>", &format!("{links}</head>"))
+    };
+    let limits = TreeLimits {
+        max_nodes: 100_000,
+        max_depth: 512,
+        max_attributes: 64,
+    };
+    for (html, bound) in [(&one, 2_000u64), (&many, 20_000)] {
+        let tree = Tree::parse(html, limits, &gate).unwrap_or_else(|e| panic!("{e}"));
+        let written: Vec<usize> = tree
+            .elements_named("style")
+            .into_iter()
+            .filter(|&id| tree.element(id).is_some_and(|e| e.attr("href").is_some()))
+            .collect();
+        let mut work = Work {
+            steps: 0,
+            gate: &gate,
+        };
+        let union = Union::of(&tree, &written, &mut work).unwrap_or_else(|_| panic!("stopped"));
+        assert!(work.steps < bound, "{} steps", work.steps);
+        assert!(union.classes.full, "past the cap: every class may match");
+        // So a compound naming a class may match, and the guard keeps the
+        // links where a selector could tell; it answers well within its own
+        // budget.
+        let mut work = Work {
+            steps: 0,
+            gate: &gate,
+        };
+        let why = walk(&tree, &written, false, &none, &mut work);
+        if std::ptr::eq(html, &one) {
+            assert!(matches!(why, Ok(Some(_))), "kept: `.c…:empty` may tell");
+        } else {
+            assert!(matches!(why, Ok(None)), "nothing in `p{{}}` can tell");
+        }
+        assert!(work.steps < GUARD_STEPS / 4, "{} steps", work.steps);
+    }
 }
