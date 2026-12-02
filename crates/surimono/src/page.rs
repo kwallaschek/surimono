@@ -204,9 +204,7 @@ impl PagePool {
             .pool_size
             .unwrap_or_else(crate::options::default_pool_size);
         let sandbox = backend::sandbox_options(options);
-        // As in the island runner: room for the script's stack limit plus the
-        // Rust frames around it. Untouched stack costs no memory.
-        let stack_size = options.limits.stack_bytes + 8 * 1024 * 1024;
+        let stack_size = surimono_core::page_thread_stack(&sandbox.limits);
         Self {
             shared: Arc::new(Shared {
                 setup: Setup {

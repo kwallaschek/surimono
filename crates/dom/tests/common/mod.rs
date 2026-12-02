@@ -61,28 +61,23 @@ pub fn cost_ratio(small: usize, big: usize, mut f: impl FnMut(usize) -> Duration
     b.as_secs_f64() / a.as_secs_f64().max(1e-6)
 }
 
-/// Bytes of stack the facade's page workers and the island runner give the
-/// thread that runs a document's scripts: the script's stack limit plus 8 MiB
-/// for the Rust frames around it (`crates/surimono/src/page.rs`,
-/// `crates/islands/src/runner.rs`). 8.5 MiB with the default limits.
-pub fn page_thread_stack(limits: &Limits) -> usize {
-    limits.stack_bytes + 8 * 1024 * 1024
-}
-
 /// `f` on a thread like a page worker's: started by
 /// [`surimono_core::spawn_host_thread`], as the facade starts them, with
-/// [`page_thread_stack`] of stack. Panics if `f` panics; a stack overflow
+/// [`surimono_core::page_thread_stack`] of stack. Panics if `f` panics; a stack overflow
 /// there ends the test process, which is what a regression test of one wants.
 pub fn on_a_page_thread<T: Send + 'static>(
     limits: &Limits,
     f: impl FnOnce() -> T + Send + 'static,
 ) -> T {
     let (tx, rx) = std::sync::mpsc::channel();
-    let thread =
-        surimono_core::spawn_host_thread(c"test-page", page_thread_stack(limits), move || {
+    let thread = surimono_core::spawn_host_thread(
+        c"test-page",
+        surimono_core::page_thread_stack(limits),
+        move || {
             let _ = tx.send(f());
-        })
-        .expect("a page thread");
+        },
+    )
+    .expect("a page thread");
     let got = rx.recv();
     thread.join();
     got.expect("the page thread panicked")
