@@ -179,13 +179,22 @@ fn on_big_stack<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R 
 /// The tests share the process-wide count; one at a time.
 static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// This test's turn, once the layouts an earlier test gave up on have ended:
+/// a test that failed leaves them running, and the next would count them
+/// (P2-DOM-27).
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    drained(Duration::from_secs(240));
+    turn
+}
+
 /// A layout that takes longer than the page's time limit ends the script's
 /// call at the limit, with the typed time limit, not when the layout ends;
 /// the layout goes on alone, ends by itself, and the runtime lays the next
 /// page out as if nothing had happened.
 #[test]
 fn a_layout_past_the_time_limit_ends_the_call_at_the_limit() {
-    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let _alone = alone();
     on_big_stack(|| {
         // How long the slow page takes with time to spare: the layout must
         // outlast the limit below many times over for the test to mean
@@ -241,7 +250,7 @@ fn page_runs(rt: &mut DomRuntime) -> Result<String, DomError> {
 /// the live heap is where it was.
 #[test]
 fn hostile_pages_again_and_again_hold_a_bounded_number_of_layouts() {
-    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let _alone = alone();
     on_big_stack(|| {
         let limit = common::scaled(Duration::from_millis(LIMIT_MS));
         let mut rt = runtime(limit);
@@ -300,7 +309,7 @@ fn hostile_pages_again_and_again_hold_a_bounded_number_of_layouts() {
 #[cfg(target_os = "linux")]
 #[test]
 fn several_runtimes_at_once_share_the_bounded_layout_threads() {
-    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let _alone = alone();
     const CALLERS: usize = 6;
     let limit = common::scaled(Duration::from_millis(300));
     // The process's first glue and layout outside the callers' limit: each
@@ -358,7 +367,7 @@ fn several_runtimes_at_once_share_the_bounded_layout_threads() {
 /// the cap. Once they have ended, the same page lays out.
 #[test]
 fn an_ordinary_page_ends_with_the_time_limit_while_the_slots_are_held() {
-    let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let _alone = alone();
     on_big_stack(|| {
         let limit = common::scaled(Duration::from_millis(LIMIT_MS));
         let mut rt = runtime(limit);
@@ -368,9 +377,15 @@ fn an_ordinary_page_ends_with_the_time_limit_while_the_slots_are_held() {
         let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
         // Twice the slow page, so that the first layout given up on still
-        // runs when the last slot is taken.
+        // runs when the last slot is taken. On a machine slow enough that
+        // one has ended by then, another filler takes its slot, up to twice
+        // as many (P2-DOM-27: three were held once, with the machine at a
+        // load of 11).
         let slow = slow_page(2 * SLOW_WORDS);
-        for i in 0..MAX_LAYOUT_THREADS {
+        for i in 0..2 * MAX_LAYOUT_THREADS {
+            if i >= MAX_LAYOUT_THREADS && layout_threads() == MAX_LAYOUT_THREADS {
+                break;
+            }
             let (got, _) = measure(&mut rt, &slow);
             assert!(is_time_limit(&got), "filler {i}: {got:?}");
         }
