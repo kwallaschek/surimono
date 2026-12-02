@@ -396,7 +396,12 @@ impl Rules {
     }
 
     /// Reads the text of the `<style>` at `node`.
-    pub(super) fn read_sheet(&mut self, node: usize, css: &str, gate: &Gate<'_>) -> Result<(), Error> {
+    pub(super) fn read_sheet(
+        &mut self,
+        node: usize,
+        css: &str,
+        gate: &Gate<'_>,
+    ) -> Result<(), Error> {
         self.read(Origin::Sheet(node), css, gate)
     }
 
@@ -497,6 +502,7 @@ impl Rules {
 
     /// Bytes held: the rules, their subjects (the names' heap included) and
     /// declarations, and the arena.
+    #[cfg(test)]
     pub(super) fn held(&self) -> usize {
         let rule = |r: &Rule| {
             r.subjects.capacity() * std::mem::size_of::<Subject>()
@@ -1725,11 +1731,7 @@ mod tests {
         let stop = AtomicBool::new(false);
         let gate = Gate::new(&stop, Duration::from_secs(60));
         attribute
-            .read_sheet(
-                1,
-                "@keyframes k { to { display: block } }",
-                &gate,
-            )
+            .read_sheet(1, "@keyframes k { to { display: block } }", &gate)
             .unwrap_or_else(|e| panic!("{e}"));
         attribute
             .read_attribute(2, "animation: k 1s", &gate)
@@ -1861,9 +1863,7 @@ mod tests {
                 let path = entry.path();
                 if path.is_dir() {
                     stack.push(path);
-                } else if path
-                    .extension()
-                    .is_some_and(|e| e == "css" || e == "html")
+                } else if path.extension().is_some_and(|e| e == "css" || e == "html")
                     && let Ok(text) = std::fs::read_to_string(&path)
                 {
                     sheets.push(text);
@@ -1887,7 +1887,9 @@ mod tests {
         for css in &sheets {
             let (mut every, mut later) = (Rules::every(), Rules::default());
             for rules in [&mut every, &mut later] {
-                rules.read_sheet(1, css, &gate).unwrap_or_else(|e| panic!("{e}"));
+                rules
+                    .read_sheet(1, css, &gate)
+                    .unwrap_or_else(|e| panic!("{e}"));
                 rules
                     .read_attribute(2, "display: none; color: red", &gate)
                     .unwrap_or_else(|e| panic!("{e}"));

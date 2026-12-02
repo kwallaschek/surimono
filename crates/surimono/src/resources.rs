@@ -2,6 +2,7 @@
 //! may load:
 //! nothing, unless the caller says so.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -468,11 +469,13 @@ impl<'a> Fetcher<'a> {
 
     /// The text at `url`, or `None` with a failure recorded under `kind`.
     pub(crate) fn text(&mut self, kind: ResourceKind, url: &str) -> Option<String> {
-        self.take(kind, url).ok()
+        self.take(kind, url)
+            .ok()
+            .map(|source| source.as_ref().to_owned())
     }
 
     /// The style sheet at `url`, or why not, with the failure recorded.
-    pub(crate) fn sheet(&mut self, url: &str) -> Result<String, ResourceFailureReason> {
+    pub(crate) fn sheet(&mut self, url: &str) -> Result<Arc<str>, ResourceFailureReason> {
         self.take(ResourceKind::Stylesheet, url)
     }
 
@@ -487,7 +490,9 @@ impl<'a> Fetcher<'a> {
         }
     }
 
-    fn take(&mut self, kind: ResourceKind, url: &str) -> Result<String, ResourceFailureReason> {
+    /// The source at `url`, shared with the cache: a style sheet is read
+    /// where it is (Q-PKG-13); a script's caller copies it.
+    fn take(&mut self, kind: ResourceKind, url: &str) -> Result<Arc<str>, ResourceFailureReason> {
         let result = match self.loaded.get(url) {
             Some(known) => known.clone(),
             None => {
@@ -503,7 +508,7 @@ impl<'a> Fetcher<'a> {
                 .room
                 .checked_sub(source.len())
                 .ok_or(ResourceFailureReason::TooLarge)?;
-            Ok(source.as_ref().to_owned())
+            Ok(source)
         });
         if let Err(reason) = &result {
             self.failures.add(kind, url, reason.clone());
@@ -587,7 +592,7 @@ struct Written {
 struct Loaded {
     id: usize,
     href: String,
-    css: String,
+    css: Arc<str>,
     /// It stays a `<link>` until the second pass writes it in.
     deferred: bool,
 }
@@ -676,8 +681,10 @@ impl Sheets {
     /// Writes the plan into `tree`, the same parse it was made on, with
     /// `imports` if given. Every text was escaped where that means the same,
     /// or not planned ([`imports`]).
-    pub(crate) fn apply(&self, tree: &mut Tree, imports: Option<&Imports>) {
-        let mut to_style = |id: usize, css: &str| {
+    /// The imports' texts move into the tree (Q-PKG-13: they were the
+    /// largest copy left).
+    pub(crate) fn apply(&self, tree: &mut Tree, imports: Option<Imports>) {
+        let mut to_style = |id: usize, css: Cow<'_, str>| {
             if let Some(element) = tree.element_mut(id) {
                 element.name =
                     QualName::new(None, element.name.ns.clone(), LocalName::from("style"));
@@ -687,23 +694,23 @@ impl Sheets {
                     tree.nodes[child].parent = None;
                 }
             } else {
-                tree.set_text(id, css.to_owned());
+                tree.set_text(id, css.into_owned());
             }
         };
         for link in &self.links {
-            to_style(link.id, &link.text);
+            to_style(link.id, Cow::Borrowed(&link.text));
         }
         let Some(imports) = imports else {
             return;
         };
-        for (id, css) in &imports.data {
-            to_style(*id, css);
+        for (id, css) in imports.data {
+            to_style(id, Cow::Owned(css));
         }
-        for (id, _, css) in &imports.links {
-            to_style(*id, css);
+        for (id, _, css) in imports.links {
+            to_style(id, Cow::Owned(css));
         }
-        for (id, css) in imports.styles.iter().chain(&imports.link_styles) {
-            tree.set_text(*id, css.clone());
+        for (id, css) in imports.styles.into_iter().chain(imports.link_styles) {
+            tree.set_text(id, css);
         }
     }
 }
@@ -936,7 +943,7 @@ pub(crate) fn plan_imports(
         }
         for link in &sheets.loaded {
             gate.check()?;
-            let (id, href, css) = (link.id, link.href.as_str(), link.css.as_str());
+            let (id, href, css) = (link.id, link.href.as_str(), &*link.css);
             let mut text = None;
             if link.deferred {
                 inliner.met(href);

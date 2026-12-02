@@ -90,6 +90,7 @@
 //! it, in the time left (`finish_page` in `print.rs`).
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use cssparser::{Parser, ParserInput, Token};
 use encoding_rs::Encoding;
@@ -450,7 +451,7 @@ impl<'f, 'a> Inliner<'f, 'a> {
                 if !self.fetcher.charge(text.len()) {
                     return Ok(None);
                 }
-                Some((text, protocol))
+                Some((Arc::<str>::from(text), protocol))
             } else {
                 if !self.loads || !self.fetcher.allows(&url) {
                     return Ok(None);
@@ -483,10 +484,10 @@ impl<'f, 'a> Inliner<'f, 'a> {
                     let Some(inner) = inner else {
                         return Ok(None);
                     };
-                    without_charset(&inner).to_owned()
+                    inner
                 }
             };
-            let wrapped = wrap(&import, &content);
+            let wrapped = wrap(&import, content);
             // The conditions are copied from the prelude as written: a `</`
             // in a string in `supports()` would end the `<style>`.
             if wrapped.contains("</") {
@@ -1096,49 +1097,59 @@ fn import_url_token(prelude: &str) -> Option<(Range<usize>, String)> {
 }
 
 /// The import's sheet `content` in the import's conditions.
-fn wrap(import: &Import<'_>, content: &str) -> String {
-    let mut out = String::with_capacity(content.len() + 64);
+/// `content`, an imported sheet as written in, without its `@charset`,
+/// in the blocks its import's conditions make. Written into `content`'s own
+/// buffer: a sheet the size of the page's cap isn't copied again (Q-PKG-13).
+fn wrap(import: &Import<'_>, mut content: String) -> String {
+    let mut open = String::new();
     let mut close = 0;
     if let Some(media) = import.media {
-        out.push_str("@media ");
-        out.push_str(media);
-        out.push('{');
+        open.push_str("@media ");
+        open.push_str(media);
+        open.push('{');
         close += 1;
     }
     if let Some(condition) = import.supports {
-        out.push_str("@supports (");
-        out.push_str(condition);
-        out.push_str("){");
+        open.push_str("@supports (");
+        open.push_str(condition);
+        open.push_str("){");
         close += 1;
     }
     match import.layer {
         None => {}
         Some(None) => {
-            out.push_str("@layer{");
+            open.push_str("@layer{");
             close += 1;
         }
         Some(Some(name)) => {
-            out.push_str("@layer ");
-            out.push_str(name);
-            out.push('{');
+            open.push_str("@layer ");
+            open.push_str(name);
+            open.push('{');
             close += 1;
         }
     }
-    if close == 0 && content.is_empty() {
+    let charset = content.len() - without_charset(&content).len();
+    if close == 0 && charset == content.len() {
         return String::new();
     }
-    out.push_str(content);
+    content.reserve_exact((open.len() + 1 + close).saturating_sub(charset));
+    content.replace_range(..charset, &open);
     // A sheet that ends in a comment or a statement is closed off from what
     // follows by a newline either way.
-    out.push('\n');
-    out.push_str(&"}".repeat(close));
-    out
+    content.push('\n');
+    content.push_str(&"}".repeat(close));
+    content
 }
 
 /// `css` with `edits` (non-overlapping ranges) applied.
 fn apply(css: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
     edits.sort_by_key(|(r, _)| r.start);
-    let mut out = String::with_capacity(css.len());
+    // Sized for what it becomes (an import's whole sheet goes in here), not
+    // grown into twice that (Q-PKG-13).
+    let size = edits.iter().fold(css.len(), |size, (range, text)| {
+        size.saturating_add(text.len()).saturating_sub(range.len())
+    });
+    let mut out = String::with_capacity(size);
     let mut at = 0;
     for (range, text) in edits {
         if range.start < at {

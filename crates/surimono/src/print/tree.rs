@@ -175,8 +175,14 @@ impl Tree {
         self.link(style, text, |c| c.push(text));
     }
 
-    /// The text under `id`, at any depth, as blitz-dom's `text_content`.
-    pub(crate) fn text_of(&self, id: usize) -> String {
+    /// The text under `id`, at any depth, as blitz-dom's `text_content`:
+    /// borrowed where it is one text node, as a `<style>`'s nearly always is.
+    pub(crate) fn text_of(&self, id: usize) -> Cow<'_, str> {
+        if let [only] = self.nodes[id].children[..]
+            && let Data::Text(t) = &self.nodes[only].data
+        {
+            return Cow::Borrowed(t);
+        }
         let mut out = String::new();
         let mut stack = vec![id];
         while let Some(n) = stack.pop() {
@@ -187,7 +193,7 @@ impl Tree {
                 Data::Document | Data::Comment => {}
             }
         }
-        out
+        Cow::Owned(out)
     }
 
     /// Every element named `local` in any namespace, in tree order.
@@ -245,6 +251,16 @@ impl Tree {
         };
         gate.check()?;
         watch.check(limits)?;
+        // A long text grew by doubling as it was read: held without the room
+        // left over (Q-PKG-13).
+        let mut tree = tree;
+        for node in &mut tree.nodes {
+            if let Data::Text(t) = &mut node.data
+                && t.capacity() - t.len() > 4096
+            {
+                t.shrink_to_fit();
+            }
+        }
         Ok(tree)
     }
 
@@ -258,11 +274,37 @@ impl Tree {
     /// - `<plaintext>` ends the document: nothing can close it, so its text is
     ///   the last thing written.
     pub(super) fn to_html(&self, max_bytes: usize, gate: &Gate<'_>) -> Result<String, Error> {
+        let mut out = String::new();
+        self.write(&mut out, max_bytes, gate)?;
+        // Held while the page is settled and checked: not with the room
+        // its growth left (Q-PKG-13).
+        out.shrink_to_fit();
+        Ok(out)
+    }
+
+    /// Whether [`Tree::to_html`] would give `expected`, found without
+    /// writing it: compared as it goes, and stopped at the first byte that
+    /// differs. The same errors, wherever the output would be the same.
+    pub(super) fn writes(
+        &self,
+        expected: &str,
+        max_bytes: usize,
+        gate: &Gate<'_>,
+    ) -> Result<bool, Error> {
+        let mut same = Matches {
+            expected: expected.as_bytes(),
+            at: 0,
+            same: true,
+        };
+        self.write(&mut same, max_bytes, gate)?;
+        Ok(same.same && same.at == expected.len())
+    }
+
+    fn write(&self, out: &mut impl Out, max_bytes: usize, gate: &Gate<'_>) -> Result<(), Error> {
         enum Step {
             Open(usize),
             Close(usize),
         }
-        let mut out = String::new();
         if !self.quirks {
             out.push_str("<!doctype html>");
         }
@@ -274,6 +316,9 @@ impl Tree {
             .collect();
         while let Some(step) = stack.pop() {
             gate.check()?;
+            if out.differs() {
+                return Ok(());
+            }
             if out.len() > max_bytes {
                 return Err(too_long(max_bytes));
             }
@@ -285,7 +330,7 @@ impl Tree {
                         }
                         out.push_str("</");
                         out.push_str(&without_mark(e.local()));
-                        out.push('>');
+                        out.push_str(">");
                     }
                     continue;
                 }
@@ -302,24 +347,24 @@ impl Tree {
                     if parent.is_some_and(holds_raw_text) {
                         out.push_str(&without_mark(text));
                     } else {
-                        escape_into(text, false, &mut out);
+                        escape_into(text, false, out);
                     }
                 }
                 Data::Element(e) => {
-                    out.push('<');
+                    out.push_str("<");
                     out.push_str(&without_mark(e.local()));
                     for a in &e.attrs {
-                        out.push(' ');
+                        out.push_str(" ");
                         if let Some(prefix) = attribute_prefix(&a.name) {
                             out.push_str(prefix);
-                            out.push(':');
+                            out.push_str(":");
                         }
                         out.push_str(&without_mark(&a.name.local));
                         out.push_str("=\"");
-                        escape_into(&a.value, true, &mut out);
-                        out.push('"');
+                        escape_into(&a.value, true, out);
+                        out.push_str("\"");
                     }
-                    out.push('>');
+                    out.push_str(">");
                     if is_void(e) {
                         continue;
                     }
@@ -332,7 +377,7 @@ impl Tree {
                         && let Some(Data::Text(t)) = first
                         && t.starts_with('\n')
                     {
-                        out.push('\n');
+                        out.push_str("\n");
                     }
                     stack.push(Step::Close(id));
                     stack.extend(node.children.iter().rev().map(|&c| Step::Open(c)));
@@ -342,7 +387,7 @@ impl Tree {
         if out.len() > max_bytes {
             return Err(too_long(max_bytes));
         }
-        Ok(out)
+        Ok(())
     }
 }
 
@@ -433,7 +478,50 @@ fn drops_first_newline(e: &Element) -> bool {
     e.name.ns == ns!(html) && matches!(e.local(), "pre" | "textarea" | "listing")
 }
 
-fn escape_into(text: &str, attribute: bool, out: &mut String) {
+/// What [`Tree::write`] writes to: a `String`, or [`Matches`].
+trait Out {
+    fn push_str(&mut self, text: &str);
+    fn len(&self) -> usize;
+    /// Nothing more needs writing: it already differs.
+    fn differs(&self) -> bool {
+        false
+    }
+}
+
+impl Out for String {
+    fn push_str(&mut self, text: &str) {
+        String::push_str(self, text);
+    }
+
+    fn len(&self) -> usize {
+        String::len(self)
+    }
+}
+
+/// Compares what is written with `expected`, holding none of it.
+struct Matches<'e> {
+    expected: &'e [u8],
+    at: usize,
+    same: bool,
+}
+
+impl Out for Matches<'_> {
+    fn push_str(&mut self, text: &str) {
+        let end = self.at.saturating_add(text.len());
+        self.same &= self.expected.get(self.at..end) == Some(text.as_bytes());
+        self.at = end;
+    }
+
+    fn len(&self) -> usize {
+        self.at
+    }
+
+    fn differs(&self) -> bool {
+        !self.same
+    }
+}
+
+fn escape_into(text: &str, attribute: bool, out: &mut impl Out) {
     let mut start = 0;
     for (i, c) in text.char_indices() {
         let with = match c {

@@ -516,7 +516,9 @@ fn run_loaded(setup: &Setup, rt: &mut DomRuntime, job: &Job) -> PageResult {
     // With no loader, only the `data:` style sheets a printer-safe output
     // writes in: the plain output stays the DOM.
     let loads = (fetcher.has_loader() || setup.printer_safe).then_some(&mut fetcher);
-    let html = print::finish_page(&html, finish, loads, &gate)?;
+    // Handed over, so the pass can let it go once it no longer reads it.
+    html.shrink_to_fit();
+    let html = print::finish_page(html.into(), finish, loads, &gate)?;
     let failures = fetcher.failures;
     Ok((
         html,

@@ -289,6 +289,7 @@
 //!     every page with such text differently with the rule, so the value is
 //!     to be measured again at each Chromium pin.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use cssparser::{Parser, ParserInput, Token};
@@ -1008,14 +1009,25 @@ fn loads_document(e: &Element) -> bool {
 /// The text of the `<style>` at `id` as Chrome applies it: its own text
 /// children, together. None of the text in an element under it, which the
 /// pass leaves alone anyway (assumption 1).
-fn own_text(tree: &Tree, id: usize) -> String {
-    let mut text = String::new();
-    for &child in &tree.nodes[id].children {
-        if let Data::Text(t) = &tree.nodes[child].data {
-            text.push_str(t);
+fn own_text(tree: &Tree, id: usize) -> Cow<'_, str> {
+    let mut texts =
+        tree.nodes[id]
+            .children
+            .iter()
+            .filter_map(|&child| match &tree.nodes[child].data {
+                Data::Text(t) => Some(t.as_str()),
+                _ => None,
+            });
+    // One text, as nearly always: read where it is (Q-PKG-13).
+    match (texts.next(), texts.clone().next()) {
+        (None, _) => Cow::Borrowed(""),
+        (Some(only), None) => Cow::Borrowed(only),
+        (Some(first), Some(_)) => {
+            let mut text = first.to_owned();
+            texts.for_each(|t| text.push_str(t));
+            Cow::Owned(text)
         }
     }
-    text
 }
 
 /// Whether `c` is laid out right to left, or steers what is: Hebrew, Arabic
@@ -2123,7 +2135,7 @@ impl Media {
 fn plan_media(
     tree: &Tree,
     facts: &Facts,
-    texts: &[(usize, String)],
+    texts: &[(usize, Cow<'_, str>)],
     work: &mut Work<'_>,
 ) -> Result<Media, Stop> {
     let mut plan = Media::default();
@@ -2465,7 +2477,7 @@ mod tests {
             max_bytes,
             printer_safe,
         };
-        finish_page(html, finish, None, &gate)
+        finish_page(Cow::from(html), finish, None, &gate)
     }
 
     fn safe(html: &str) -> String {
@@ -2815,7 +2827,7 @@ mod tests {
                 max_bytes: WIDE,
                 printer_safe,
             };
-            finish_page(&html, finish, None, &gate).unwrap_or_else(|e| panic!("{e}"))
+            finish_page(Cow::from(&*html), finish, None, &gate).unwrap_or_else(|e| panic!("{e}"))
         };
         assert_eq!(run(true, true), run(true, false));
         assert_ne!(run(false, true), run(false, false));
@@ -3176,7 +3188,7 @@ mod tests {
             Err(Error::PageTimeLimit)
         ));
         assert!(matches!(
-            finish_page(&html, finish, None, &late),
+            finish_page(Cow::from(&*html), finish, None, &late),
             Err(Error::PageTimeLimit)
         ));
     }
@@ -3196,7 +3208,7 @@ mod tests {
         let settled = plain(&html);
         let stop = AtomicBool::new(false);
         let wide = Gate::new(&stop, Duration::from_secs(600));
-        let screen = |tree: &mut Tree| tree.to_html(WIDE, &wide);
+        let screen = |tree: &mut Tree| tree.to_html(WIDE, &wide).map(drop);
         let run =
             |gate: &Gate<'_>| super::super::printer_safe(&settled, LIMITS, WIDE, gate, screen);
         assert!(matches!(run(&wide), Ok(Some(_))));
@@ -4282,7 +4294,7 @@ mod tests {
             let settled = plain(&html);
             let stop = AtomicBool::new(false);
             let wide = Gate::new(&stop, Duration::from_secs(600));
-            let screen = |tree: &mut Tree| tree.to_html(WIDE, &wide);
+            let screen = |tree: &mut Tree| tree.to_html(WIDE, &wide).map(drop);
             let started = std::time::Instant::now();
             let gate = Gate::new(&stop, Duration::from_millis(500));
             let result = super::super::printer_safe(&settled, LIMITS, WIDE, &gate, screen);
