@@ -89,7 +89,9 @@ const LIMIT_MS: u64 = 150;
 /// engine's code and makes its one-time state, inside the call's limit:
 /// 2.6 ms warm on the fleet's machine, 15 ms with the test binary out of the
 /// page cache, 50 ms with that and four busy loops on its two cores, and past
-/// 150 ms once on GitHub's `linux` runner (main at 9b6e268e, 2 Dec).
+/// 150 ms once on GitHub's `linux` runner (main at 9b6e268e, 2 Dec, the
+/// process's first page). Each test lays a page out here first, so the
+/// process's first glue and first layout are paid where no limit is near.
 fn relaxed() -> DomRuntime {
     runtime(common::scaled(Duration::from_secs(120)))
 }
@@ -107,18 +109,38 @@ const QUERY: &str = "const r = document.getElementById('e').getBoundingClientRec
 fn measure(rt: &mut DomRuntime, html: &str) -> (Result<String, DomError>, Duration) {
     rt.reset().unwrap();
     rt.load(Document::parse(html).unwrap());
-    // The glue's install, before the clock starts. Under a limited
-    // runtime it is a call of its own under that limit: 5 ms warm, up to
-    // 50 ms with four busy loops on two cores, so each test first lays a
-    // page out in a [`relaxed`] runtime, which pays the process's first
-    // glue (83 ms alone, 250 ms under load with the binary out of the page
-    // cache) where no limit is near.
-    let _: String = rt
-        .eval("document.body.id")
-        .unwrap_or_else(|e| panic!("the glue's install: {e:?}"));
+    install_glue(rt);
     let start = Instant::now();
     let got = rt.eval(QUERY);
     (got, start.elapsed())
+}
+
+/// Times [`install_glue`] may meet the limit before the test fails.
+const GLUE_TRIES: usize = 5;
+
+/// The glue's install, before the clock starts: setup, not what a test
+/// measures, but a call of its own under the runtime's limit (P2-DOM-27).
+/// It takes 5 to 8 ms alone; in the second test, while three or four layouts
+/// given up on take the two cores, up to 71 ms, and 93 ms with four busy
+/// loops besides, against 150 ms. One that meets the limit is tried again,
+/// at most [`GLUE_TRIES`] times, and said; the call the test measures is
+/// never tried again. The process's first install also compiles the glue
+/// (45 to 250 ms): each test pays that in a [`relaxed`] runtime first.
+fn install_glue(rt: &mut DomRuntime) {
+    for attempt in 1..=GLUE_TRIES {
+        let started = Instant::now();
+        match rt.eval::<String>("document.body.id") {
+            Ok(_) => return,
+            Err(DomError::Sandbox(SandboxError::TimeLimit)) if attempt < GLUE_TRIES => {
+                eprintln!(
+                    "the glue's install met the time limit after {:?} with {} layouts running; again",
+                    started.elapsed(),
+                    layout_threads()
+                );
+            }
+            Err(e) => panic!("the glue's install, try {attempt}: {e:?}"),
+        }
+    }
 }
 
 fn is_time_limit(got: &Result<String, DomError>) -> bool {
@@ -322,7 +344,7 @@ fn several_runtimes_at_once_share_the_bounded_layout_threads() {
                 .spawn(move || {
                     let mut rt = runtime(limit);
                     rt.load(Document::parse(&slow_page(SLOW_WORDS)).unwrap());
-                    let _: String = rt.eval("document.body.id").unwrap();
+                    install_glue(&mut rt);
                     start.wait();
                     let begun = Instant::now();
                     let got: Result<String, DomError> = rt.eval(QUERY);
