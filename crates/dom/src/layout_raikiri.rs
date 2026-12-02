@@ -1273,8 +1273,9 @@ fn read_boxes(
 /// destructors, its stack) still counts (P2-DOM-27: giving it back at the
 /// end of the thread's closure let a fifth thread start while the fourth
 /// exited). The call that gets the answer joins the thread; one given up on
-/// is parked and joined by the next call that takes a slot or counts them,
-/// once it has finished. Every path gives the slot back: an answer, a layout
+/// is parked and joined, once it has finished, by a reaper thread started
+/// with the first one parked ("surimono-reaper", for the life of the
+/// process), so no call waits on another's thread exit. Every path gives the slot back: an answer, a layout
 /// given up on, a panic, a thread that couldn't start. A call that finds
 /// every slot taken waits for one, up to its deadline.
 ///
@@ -1293,15 +1294,17 @@ fn read_boxes(
 /// **Fork.** The count is process-wide. A child forked while layouts run
 /// inherits their slots but not their threads, so those slots are lost to it
 /// for good, and a child forked while another thread holds the lock can
-/// deadlock on its first layout. Unreachable today; a precondition for the
-/// gem (reset the count in the child, or count per process generation).
+/// deadlock on its first layout; nor does it have the reaper, so slots of
+/// threads given up on before the fork never come back. Unreachable today; a
+/// precondition for the gem (reset the count and the reaper in the child, or
+/// count per process generation).
 ///
 /// Nothing is kept per thread between layouts: each runs on a new thread, and
 /// its thread-local state goes with it.
 mod bounded {
     use std::panic::{self, AssertUnwindSafe};
     use std::sync::mpsc::{self, RecvTimeoutError};
-    use std::sync::{Condvar, Mutex, MutexGuard};
+    use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
     use std::thread;
     use std::time::Duration;
 
@@ -1327,6 +1330,19 @@ mod bounded {
     static FREED: Condvar = Condvar::new();
     /// Threads given up on, with their slots, until they are joined.
     static PARKED: Mutex<Vec<Running>> = Mutex::new(Vec::new());
+    /// Wakes the reaper: a thread was parked, or a layout thread ended.
+    static PARKED_CHANGED: Condvar = Condvar::new();
+    /// Whether the reaper thread runs; started with the first thread parked.
+    static REAPER: OnceLock<bool> = OnceLock::new();
+
+    /// How often the reaper looks again while parked threads haven't
+    /// finished (a thread ending wakes it at once).
+    const REAP_POLL: Duration = Duration::from_millis(5);
+
+    fn parked_lock() -> MutexGuard<'static, Vec<Running>> {
+        // Nothing panics while holding it.
+        PARKED.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     fn live_lock() -> MutexGuard<'static, usize> {
         // Nothing panics while holding it; a poisoned count is still a count.
@@ -1335,7 +1351,9 @@ mod bounded {
 
     /// Layout threads alive now, running, given up on or still exiting.
     pub(crate) fn live() -> usize {
-        reap();
+        if !reaper_runs() {
+            reap();
+        }
         *live_lock()
     }
 
@@ -1360,31 +1378,81 @@ mod bounded {
             // its slot until it has finished; `reap` joins it.
             if let Some(handle) = self.handle.take() {
                 let slot = std::mem::replace(&mut self._slot, Slot::unowned());
-                PARKED
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .push(Running {
-                        handle: Some(handle),
-                        _slot: slot,
-                    });
+                parked_lock().push(Running {
+                    handle: Some(handle),
+                    _slot: slot,
+                });
+                start_reaper();
+                PARKED_CHANGED.notify_all();
             }
         }
     }
 
-    /// Joins the parked threads that have finished, giving their slots back.
-    /// Never called with the count's lock held: a slot given back takes it.
+    fn finished(r: &Running) -> bool {
+        r.handle.as_ref().is_none_or(|h| h.is_finished())
+    }
+
+    /// Takes the parked threads that have finished out of `parked`.
+    fn take_finished(parked: &mut Vec<Running>) -> Vec<Running> {
+        let (done, running) = parked.drain(..).partition(finished);
+        *parked = running;
+        done
+    }
+
+    /// Joins the parked threads that have finished, giving their slots back,
+    /// on this thread. Only where no reaper runs. Never called with the
+    /// count's lock held: a slot given back takes it.
     fn reap() {
-        let done: Vec<Running> = {
-            let mut parked = PARKED.lock().unwrap_or_else(|e| e.into_inner());
-            let (done, running) = parked
-                .drain(..)
-                .partition(|r| r.handle.as_ref().is_none_or(|h| h.is_finished()));
-            *parked = running;
-            done
-        };
+        let done = take_finished(&mut parked_lock());
         // Outside both locks: joining waits for the thread's exit.
         for r in done {
             r.join();
+        }
+    }
+
+    fn reaper_runs() -> bool {
+        REAPER.get().copied().unwrap_or(false)
+    }
+
+    /// Starts the reaper, once. It joins the threads given up on as they
+    /// finish, so that no call waits on another's thread exit (12 ms at the
+    /// median, 31 ms at worst, with a busy loop beside it on the fleet's
+    /// machine): a call waiting for a slot only reads the count. If it can't
+    /// start, each call joins them itself ([`reap`] in [`take_slot`]).
+    fn start_reaper() {
+        REAPER.get_or_init(|| {
+            thread::Builder::new()
+                .name("surimono-reaper".to_owned())
+                .spawn(reaper)
+                .is_ok()
+        });
+    }
+
+    /// The reaper's loop: for the life of the process.
+    fn reaper() {
+        let mut parked = parked_lock();
+        loop {
+            let done = take_finished(&mut parked);
+            if done.is_empty() {
+                // Nothing parked: until a thread is. Some still running:
+                // until one ends, or the poll.
+                parked = if parked.is_empty() {
+                    PARKED_CHANGED
+                        .wait(parked)
+                        .unwrap_or_else(|e| e.into_inner())
+                } else {
+                    PARKED_CHANGED
+                        .wait_timeout(parked, REAP_POLL)
+                        .unwrap_or_else(|e| e.into_inner())
+                        .0
+                };
+                continue;
+            }
+            drop(parked);
+            for r in done {
+                r.join();
+            }
+            parked = parked_lock();
         }
     }
 
@@ -1418,7 +1486,9 @@ mod bounded {
     /// bound.
     pub(super) fn take_slot(deadline: Option<&Deadline>) -> Result<Slot, EngineError> {
         loop {
-            reap();
+            if !reaper_runs() {
+                reap();
+            }
             let mut n = live_lock();
             if *n < MAX_LAYOUT_THREADS {
                 *n += 1;
@@ -1465,7 +1535,9 @@ mod bounded {
                     let _ = tx.send(out);
                 }
                 drop(tx);
-                // A waiting call looks for finished threads to join.
+                // The reaper (or a waiting call) looks for finished
+                // threads to join.
+                PARKED_CHANGED.notify_all();
                 FREED.notify_all();
             })
             .map_err(|_| fault("the layout thread could not be started"))?;
