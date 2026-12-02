@@ -545,15 +545,21 @@ impl<'a> Fetcher<'a> {
             None => {
                 let result = self.take(ResourceKind::Stylesheet, shared);
                 let first = self.loaded.get(&**shared).cloned();
-                let entry = self
-                    .shared
-                    .entry(address(shared))
-                    .or_insert_with(|| Shared {
-                        _key: Arc::clone(shared),
-                        allowed: true,
-                        result: None,
-                    });
-                entry.result = first;
+                // Never marked allowed without the allowlist's answer.
+                if !self.shared.contains_key(&address(shared)) {
+                    let allowed = self.allows(shared);
+                    self.shared.insert(
+                        address(shared),
+                        Shared {
+                            _key: Arc::clone(shared),
+                            allowed,
+                            result: None,
+                        },
+                    );
+                }
+                if let Some(entry) = self.shared.get_mut(&address(shared)) {
+                    entry.result = first;
+                }
                 result
             }
         }
@@ -994,10 +1000,11 @@ pub(crate) fn plan_links(
                 continue;
             }
         };
-        // A URL newly joined to the base takes room as a load does
-        // (Q-PKG-14): one that doesn't fit stays as written.
+        // A URL joined to the base takes room as a load does (Q-PKG-14):
+        // one that doesn't fit stays as written, at every link to it.
         if let Some(bases) = bases
-            && !inliner.fetcher().charge(bases.take_fresh())
+            && found.joined().is_some()
+            && !bases.pay(href, |bytes| inliner.fetcher().charge(bytes))
         {
             left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
             continue;

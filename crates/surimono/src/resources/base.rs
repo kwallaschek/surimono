@@ -151,13 +151,20 @@ pub(crate) struct Bases {
     after: Vec<bool>,
     /// Why no URL that depends on the base can be resolved, if so.
     unknown: Option<&'static str>,
-    /// Each URL joined so far (`None`: it can't be).
-    joined: RefCell<HashMap<Box<str>, Option<Arc<str>>>>,
-    /// Checked joins made, bytes of joined URLs held, and those bytes not
-    /// yet charged to the render ([`Bases::take_fresh`]).
+    /// Each URL joined so far.
+    joined: RefCell<HashMap<Box<str>, Join>>,
+    /// Checked joins made, and bytes of joined URLs held.
     checked: Cell<usize>,
     bytes: Cell<usize>,
-    fresh: Cell<usize>,
+}
+
+/// A URL joined to the base.
+#[derive(Debug)]
+struct Join {
+    /// The joined URL, or `None`: it can't be joined.
+    key: Option<Arc<str>>,
+    /// Bytes it holds not yet charged to the render ([`Bases::pay`]).
+    unpaid: usize,
 }
 
 impl Bases {
@@ -188,7 +195,6 @@ impl Bases {
             joined: RefCell::new(HashMap::new()),
             checked: Cell::new(0),
             bytes: Cell::new(0),
-            fresh: Cell::new(0),
         }
     }
 
@@ -275,7 +281,7 @@ impl Bases {
             return Ok(Key::Written(url));
         }
         if let Some(known) = self.joined.borrow().get(url) {
-            return known.clone().map(Key::Joined).ok_or(UNRESOLVED);
+            return known.key.clone().map(Key::Joined).ok_or(UNRESOLVED);
         }
         let joined = match &self.plain {
             Some(dir) if url.split('/').all(plain_segment) => format!("{dir}{url}"),
@@ -287,7 +293,7 @@ impl Bases {
                 match rebase(Some(&self.href), url, true) {
                     Some(joined) => joined,
                     None => {
-                        self.remember(url, None);
+                        self.remember(url, None, 0);
                         return Err(UNRESOLVED);
                     }
                 }
@@ -298,20 +304,32 @@ impl Bases {
             return Err(TOO_MANY);
         }
         self.bytes.set(bytes);
-        self.fresh.set(self.fresh.get() + joined.len() + url.len());
+        let unpaid = joined.len() + url.len();
         let joined: Arc<str> = Arc::from(joined);
-        self.remember(url, Some(Arc::clone(&joined)));
+        self.remember(url, Some(Arc::clone(&joined)), unpaid);
         Ok(Key::Joined(joined))
     }
 
-    fn remember(&self, url: &str, joined: Option<Arc<str>>) {
-        self.joined.borrow_mut().insert(Box::from(url), joined);
+    fn remember(&self, url: &str, key: Option<Arc<str>>, unpaid: usize) {
+        self.joined
+            .borrow_mut()
+            .insert(Box::from(url), Join { key, unpaid });
     }
 
-    /// The bytes joined since the last call, for the caller to charge to
-    /// the render's room.
-    pub(crate) fn take_fresh(&self) -> usize {
-        self.fresh.replace(0)
+    /// Whether what the join of `url` holds is paid for: `charge` is asked
+    /// for it until it agrees, so every link to a URL whose charge was
+    /// refused is refused alike, and a link to one paid for costs nothing.
+    pub(crate) fn pay(&self, url: &str, charge: impl FnOnce(usize) -> bool) -> bool {
+        let mut joined = self.joined.borrow_mut();
+        let Some(join) = joined.get_mut(url).filter(|j| j.unpaid > 0) else {
+            return true;
+        };
+        if charge(join.unpaid) {
+            join.unpaid = 0;
+            true
+        } else {
+            false
+        }
     }
 
     /// Checked joins made so far.
@@ -336,9 +354,9 @@ const UNRESOLVED: &str = "its URL can't be resolved against the page's <base> as
 /// came): it lands just before the table, so a link or a `<style>` in the
 /// table, which the parser inserted first and Chromium resolved against
 /// the page's address, comes after it (`r-foster`, `r-foster-caption`,
-/// `r2-foster-style-import`). Every element in a table after the base is
-/// then asked for as written, as before bases were followed: which of
-/// them the parser met first can't be told from the output's tree.
+/// `r2-foster-style-import`). Every element in that table, the first after
+/// the base, is then asked for as written, as before bases were followed:
+/// which of them the parser met first can't be told from the output's tree.
 fn fostered(tree: &Tree, base: usize, after: &mut [bool], gate: &Gate<'_>) -> Result<(), Error> {
     let Some(parent) = tree.nodes[base].parent else {
         return Ok(());
@@ -363,6 +381,9 @@ fn fostered(tree: &Tree, base: usize, after: &mut [bool], gate: &Gate<'_>) -> Re
             }
             stack.extend(tree.nodes[n].children.iter().copied());
         }
+        // Only the table it was fostered out of, the first after it: a later
+        // one the parser made after the base (`df-table-after-base-later`).
+        break;
     }
     Ok(())
 }
@@ -409,6 +430,11 @@ fn plain_base_dir(base: &str) -> Option<&str> {
     }
     let mut rest = dir;
     if let Some(r) = rest.strip_prefix('/') {
+        // `//` starts a host: `//cdn.example` + `a.css` is not
+        // `//a.css` (review of #226, B3).
+        if r.starts_with('/') {
+            return None;
+        }
         rest = r;
     } else {
         while let Some(r) = rest.strip_prefix("../") {
@@ -477,8 +503,35 @@ mod tests {
                 assert_eq!(plain.ok(), rebase(Some(base), url, true), "{base} {url}");
             }
         }
+        // B3 of #226's review: `//host` is a host, not a directory.
+        assert_eq!(
+            after("//attack.surimono.test")
+                .key(1, "c/sub/a.css")
+                .map(|k| k.to_string()),
+            Ok("//attack.surimono.test/c/sub/a.css".to_owned())
+        );
+        assert!(after("//").key(1, "a.css").is_err());
         for base in [
-            "//h/x/", "sub/?q", "sub/#f", "./sub/", "sub//", "a:b/", "sub\\", " sub/", "%2e/",
+            "//h/x/",
+            "//",
+            "//h",
+            "//cdn.example",
+            "///x/",
+            "\\\\h/",
+            "/\\h/",
+            "\\/h/",
+            " //h/",
+            "\t//h/",
+            "/\t/h",
+            "\u{1}//h/",
+            "sub/?q",
+            "sub/#f",
+            "./sub/",
+            "sub//",
+            "a:b/",
+            "sub\\",
+            " sub/",
+            "%2e/",
         ] {
             assert!(plain_base_dir(base).is_none(), "{base}");
         }
@@ -497,8 +550,21 @@ mod tests {
             assert!(bases.key(1, "a.css").is_ok());
         }
         assert_eq!(bases.bytes(), long.len() + 2 * "a.css".len());
-        assert_eq!(bases.take_fresh(), bases.bytes());
-        assert_eq!(bases.take_fresh(), 0);
+        // Paid once: a refused charge is asked again, a paid one never.
+        let mut asked = Vec::new();
+        assert!(!bases.pay("a.css", |b| {
+            asked.push(b);
+            false
+        }));
+        assert!(bases.pay("a.css", |b| {
+            asked.push(b);
+            true
+        }));
+        assert!(bases.pay("a.css", |b| {
+            asked.push(b);
+            false
+        }));
+        assert_eq!(asked, [bases.bytes(), bases.bytes()]);
         // 20,000 distinct URLs, plain: joined until the bytes run out.
         let bases = after(&long);
         let ok = (0..20_000)

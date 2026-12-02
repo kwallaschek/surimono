@@ -469,7 +469,8 @@ impl<'f, 'a> Inliner<'f, 'a> {
                 return Ok(None);
             };
             if let Some(bases) = self.bases
-                && !self.fetcher.charge(bases.take_fresh())
+                && key.joined().is_some()
+                && !bases.pay(&url, |bytes| self.fetcher.charge(bytes))
             {
                 return Ok(None);
             }

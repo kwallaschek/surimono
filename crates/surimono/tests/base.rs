@@ -592,3 +592,57 @@ fn twenty_thousand_links_under_a_long_base_render() {
         assert!(out.html.contains(".x{}"), "{distinct}");
     }
 }
+
+/// #226's delta review, B3: a scheme-relative base with no path names a
+/// host, not a directory. `dp-dslash-host`: Chromium 153 fetched
+/// `/c/sub/a.css` on the base's host for `<base href="//attack.surimono.test">`
+/// and `c/sub/a.css`, so the loader is asked for
+/// `//attack.surimono.test/c/sub/a.css` (a4e3b746 asked for `//c/sub/a.css`,
+/// host `c`). `dp-dslash`: under `<base href="//">` Chromium applies no
+/// sheet; the link stays as written (a4e3b746 asked for `//a.css`).
+#[test]
+fn a_scheme_relative_base_names_a_host() {
+    let page = format!(
+        "{HEAD}<base href=\"//attack.surimono.test\"><link rel=stylesheet href=\"c/sub/a.css\">{BODY}"
+    );
+    let files = [
+        ("//attack.surimono.test/c/sub/a.css", marked("sub/a.css")),
+        ("//c/sub/a.css", marked("wrong host")),
+    ];
+    let (out, asked) = render_with(
+        &page,
+        &["//attack.surimono.test/c/sub/a.css", "//c/sub/a.css"],
+        &files,
+    );
+    assert_eq!(asked, ["//attack.surimono.test/c/sub/a.css"]);
+    assert!(out.html.contains(&marked("sub/a.css")), "{}", out.html);
+    let page = format!("{HEAD}<base href=\"//\"><link rel=stylesheet href=a.css>{BODY}");
+    let files = [
+        ("//a.css", marked("wrong host")),
+        ("a.css", marked("a.css")),
+    ];
+    let (out, asked) = render_with(&page, &["//a.css", "a.css"], &files);
+    assert!(asked.is_empty(), "{asked:?}");
+    assert!(
+        out.html
+            .contains("<link rel=\"stylesheet\" href=\"a.css\">"),
+        "{}",
+        out.html
+    );
+}
+
+/// Only the table a `<base>` was fostered out of is asked for as written: a
+/// table the parser made after the base resolves against it
+/// (`df-table-after-base-later`, #226's delta review: Chromium 153 fetched
+/// `/c/sub/a.css`).
+#[test]
+fn a_table_after_a_fostered_base_resolves_against_it() {
+    let page = format!(
+        "{HEAD}</head><body><table><tr><td>c</td></tr><base href=\"sub/\"></table>\
+         <table><tr><td><link rel=stylesheet href=\"a.css\">d</td></tr></table>\
+         <p class=x>x</p></body></html>"
+    );
+    let (out, asked) = render(&page, PATHS);
+    assert_eq!(asked, ["sub/a.css"]);
+    assert!(out.html.contains(&marked("sub/a.css")), "{}", out.html);
+}
