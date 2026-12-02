@@ -66,31 +66,28 @@ pub fn warm_up() {
     });
 }
 
-/// Times [`install_bindings`] may meet the time limit before the test fails.
+/// Times [`again_if_starved`] tries a call again where the caller's wait for
+/// a CPU can't be read, whatever made it meet the time limit.
 pub const INSTALL_TRIES: usize = 5;
+
+/// Times [`again_if_starved`] tries a call again that met the time limit only
+/// because the caller waited for a CPU past it. More than [`INSTALL_TRIES`]:
+/// such a try says nothing of the product, and on the fleet's machine, with
+/// four layouts given up on and a busy loop on its two cores, five in a row
+/// were starved (P2-DOM-27 review).
+pub const STARVED_TRIES: usize = 20;
 
 /// Installs the bindings on `rt`'s loaded page before a call a test
 /// measures: setup, but a call of its own under the runtime's limit
 /// (P2-DOM-27). It takes 5 to 15 ms; on a machine with many more runnable
 /// threads than cores, a thread ready to run has waited past 100 ms on the
-/// fleet's machine, enough for a short limit. One that meets the limit is
-/// tried again, at most [`INSTALL_TRIES`] times, and said; the call the test
-/// measures never is. Any other error fails the test.
+/// fleet's machine, enough for a short limit. One that meets the limit while
+/// the caller waited for a CPU is tried again ([`again_if_starved`]); the
+/// call the test measures never is. Any other error fails the test.
 pub fn install_bindings(rt: &mut surimono_dom::DomRuntime) {
-    for attempt in 1..=INSTALL_TRIES {
-        let started = std::time::Instant::now();
-        match rt.eval::<()>("0") {
-            Ok(()) => return,
-            Err(surimono_dom::DomError::Sandbox(surimono_core::SandboxError::TimeLimit))
-                if attempt < INSTALL_TRIES =>
-            {
-                eprintln!(
-                    "the bindings' install met the time limit after {:?}; again",
-                    started.elapsed()
-                );
-            }
-            Err(e) => panic!("the bindings' install, try {attempt}: {e:?}"),
-        }
+    let limit = rt.sandbox().limits().time;
+    if let Err(e) = again_if_starved(limit, || rt.eval::<()>("0")) {
+        panic!("the bindings' install: {e:?}");
     }
 }
 
@@ -176,10 +173,11 @@ impl std::fmt::Debug for Took {
 
 /// Runs `call`, a call of its own under a runtime's time limit `limit` that a
 /// test needs to succeed (setup, or a check after the limit), and tries it
-/// again, at most [`INSTALL_TRIES`] times, only when it met the time limit
-/// with its own part ([`Took::own`]) under the limit: the caller waited for
-/// a CPU past it, which says nothing of the product. A call that met the
-/// limit on its own time is returned as it is, for the test to fail on.
+/// again when it met the time limit with its own part ([`Took::own`]) under
+/// the limit: the caller waited for a CPU past it, which says nothing of the
+/// product. At most [`STARVED_TRIES`] times; where the wait can't be read, at
+/// most [`INSTALL_TRIES`] times whatever the call's own part. A call that met
+/// the limit on its own time is returned as it is, for the test to fail on.
 pub fn again_if_starved<T>(
     limit: Duration,
     mut call: impl FnMut() -> Result<T, surimono_dom::DomError>,
@@ -189,13 +187,15 @@ pub fn again_if_starved<T>(
         let clock = CallClock::start();
         let got = call();
         let took = clock.took();
+        let again = match took.waited {
+            Some(_) => attempt < STARVED_TRIES && took.own() < limit,
+            None => attempt < INSTALL_TRIES,
+        };
         match got {
             Err(surimono_dom::DomError::Sandbox(surimono_core::SandboxError::TimeLimit))
-                if attempt < INSTALL_TRIES && took.waited.is_some() && took.own() < limit =>
+                if again =>
             {
-                eprintln!(
-                    "a call met its time limit of {limit:?} after {took:?}, waiting for a CPU; again"
-                );
+                eprintln!("a call met its time limit of {limit:?} after {took:?}; again");
                 attempt += 1;
             }
             got => return got,

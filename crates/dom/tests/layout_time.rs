@@ -483,9 +483,9 @@ mod fork {
     use super::*;
 
     /// Gives up on `n` layouts of the slow page, in a runtime whose limit is
-    /// short of it many times over.
+    /// short of it many times over (the other tests' 150 ms).
     fn give_up(n: usize) {
-        let mut rt = runtime(common::scaled(Duration::from_millis(50)));
+        let mut rt = runtime(common::scaled(Duration::from_millis(LIMIT_MS)));
         let slow = slow_page(SLOW_WORDS);
         for i in 0..n {
             let (got, _) = measure(&mut rt, &slow);
