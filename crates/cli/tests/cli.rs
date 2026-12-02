@@ -614,3 +614,40 @@ fn a_link_left_as_written_is_a_warning() {
     assert!(text(&o.stdout).contains("<link rel=\"stylesheet\" href=\"s.css\">"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Q-PKG-13 (review of #225): a style sheet past the memory limit may have
+/// loaded and not fit being written in; the warning doesn't say it wasn't
+/// loaded.
+#[test]
+fn a_sheet_past_the_memory_limit_is_not_said_to_be_unloaded() {
+    let f = font();
+    let dir = temp_dir("big-link");
+    let css = dir.join("l.css");
+    let sheet: String = (0..30_000)
+        .map(|i| format!(".l{i}{{color:#{:06x};margin:{}px}}\n", i * 7919, i % 17))
+        .collect();
+    std::fs::write(&css, sheet).unwrap_or_else(|e| panic!("{e}"));
+    let resource = format!("l.css={}", css.display());
+    let o = run(
+        &[
+            "render",
+            "-",
+            "--font",
+            &f,
+            "--scripts",
+            "--memory-mb",
+            "4",
+            "--resource",
+            &resource,
+        ],
+        "<!doctype html><title>t</title><link rel=stylesheet href=l.css><p>x",
+    );
+    assert_eq!(code(&o), 0, "{}", text(&o.stderr));
+    let err = text(&o.stderr);
+    assert!(
+        err.contains("Stylesheet \"l.css\" not loaded or not written into the page: \"the render's resources would pass the memory limit\""),
+        "{err}"
+    );
+    assert!(text(&o.stdout).contains("<link rel=\"stylesheet\" href=\"l.css\">"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

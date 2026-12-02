@@ -615,6 +615,9 @@ struct Loaded {
     css: Arc<str>,
     /// It stays a `<link>` until the second pass writes it in.
     deferred: bool,
+    /// Writing it in was charged when it was planned: only then may the
+    /// second pass write it in.
+    charged: bool,
 }
 
 /// What a page's imports and `data:` sheets add to [`Sheets`].
@@ -848,6 +851,10 @@ pub(crate) fn plan_links(
     let mut sheets = Sheets::default();
     let mut inliner = Inliner::new(fetcher, gate, true, doc).cap_checked(MAX_EARLY_CHECKED_URLS);
     let mut walked = 0usize;
+    // Bytes of the deferred links planned so far, against the second pass's
+    // written cap ([`imports::MAX_INLINED_BYTES`]): one past it is never
+    // written in, so it takes no room for that (review of #225).
+    let mut deferred = 0usize;
     for (id, href) in stylesheet_links(tree) {
         gate.check()?;
         if is_data(href) || !inliner.fetcher().allows(href) {
@@ -906,6 +913,7 @@ pub(crate) fn plan_links(
                         href: href.to_owned(),
                         css,
                         deferred: false,
+                        charged: false,
                     });
                 }
                 sheets.links.push(Written {
@@ -915,19 +923,30 @@ pub(crate) fn plan_links(
                     failed: false,
                 });
             }
-            // The second pass writes it in: its room is taken now, in tree
-            // order with the others', so a later link's load can't take it.
+            // The second pass writes it in if it fits its cap: its room is
+            // taken now, in tree order with the others', so a later link's
+            // load can't take it.
             None if (!early || inliner.too_many())
+                && deferred.saturating_add(css.len()) <= imports::MAX_INLINED_BYTES
                 && !inliner.fetcher().charge_finish(css.len()) =>
             {
                 left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
             }
-            None if !early || inliner.too_many() => sheets.loaded.push(Loaded {
-                id,
-                href: href.to_owned(),
-                css,
-                deferred: true,
-            }),
+            None if !early || inliner.too_many() => {
+                // Charged above if it fits the cap; past it, the second
+                // pass leaves it as written.
+                let charged = deferred.saturating_add(css.len()) <= imports::MAX_INLINED_BYTES;
+                if charged {
+                    deferred += css.len();
+                }
+                sheets.loaded.push(Loaded {
+                    id,
+                    href: href.to_owned(),
+                    css,
+                    deferred: true,
+                    charged,
+                });
+            }
             None => left(
                 inliner.fetcher(),
                 href,
@@ -982,9 +1001,10 @@ pub(crate) fn plan_imports(
             let mut text = None;
             if link.deferred {
                 inliner.met(href);
-                // The room writing it in takes was taken in the first pass.
-                // Its text is rewritten here: it counts as written.
-                if !inliner.write(css.len()) {
+                // The room writing it in takes was taken in the first pass,
+                // if it fit the cap then. Its text is rewritten here: it
+                // counts as written.
+                if !link.charged || !inliner.write(css.len()) {
                     left(
                         inliner.fetcher(),
                         href,
@@ -1320,6 +1340,7 @@ mod tests {
                 href: "a.css".into(),
                 css: "@Import 'b.css';".into(),
                 deferred: false,
+                charged: false,
             }],
             ..Sheets::default()
         };

@@ -562,3 +562,51 @@ fn a_sheet_past_the_memory_limit_stays_as_written() {
         "{lines:?}"
     );
 }
+
+/// Review of #225: a deferred link past the second pass's 8 MiB written cap
+/// is never written in, so it takes no room for that, and the loads after it
+/// aren't refused for room it would have taken. Fifteen links of 1 MiB at
+/// the default limits all load, as on main (the head of #225 reported the
+/// last three `TooLarge`).
+#[test]
+fn links_past_the_written_cap_take_no_room_for_it() {
+    let sheet = |n: usize| -> String {
+        let mut css = String::new();
+        let mut i = 0;
+        while css.len() < (1 << 20) - 64 {
+            css.push_str(&format!(
+                ".s{n}_{i}{{color:#{:06x};margin:{}px}}\n",
+                i * 7919,
+                i % 17
+            ));
+            i += 1;
+        }
+        css
+    };
+    let files: Vec<(String, Vec<u8>)> = (0..15)
+        .map(|n| (format!("css/s{n}.css"), sheet(n).into_bytes()))
+        .collect();
+    let r = Renderer::new(
+        options()
+            .resource_loader(ResourceLoader::from_map(files))
+            .limits(Limits {
+                time: Duration::from_secs(60) * time_scale(),
+                ..Limits::default()
+            }),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let links: String = (0..15)
+        .map(|n| format!("<link rel=stylesheet href=css/s{n}.css>"))
+        .collect();
+    let out = r
+        .render_page(&format!("<!doctype html><title>t</title>{links}<p>x"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let too_large: Vec<_> = out
+        .report
+        .failed
+        .iter()
+        .filter(|f| f.reason == ResourceFailureReason::TooLarge)
+        .map(|f| f.url.as_str())
+        .collect();
+    assert!(too_large.is_empty(), "{too_large:?}");
+}

@@ -138,13 +138,17 @@ impl Tree {
 
     /// Appends `text` to the text node `node`, if it is one. `left` is how
     /// much of the page the parser hasn't read: a long text (a sheet) that
-    /// has to grow grows once to what can still come, not by doubling again
-    /// and again (Q-PKG-13; the room left over goes when the parse ends).
+    /// has to grow grows to what can still come where that is less than
+    /// doubling, else doubles: never past twice its length, so a page of
+    /// many long texts never reserves more than about twice itself (Q-PKG-13,
+    /// review of #225: reserving the rest of the page for each long text
+    /// took 2.3 GB of address space for a 24 MB page of 200 sheets).
     fn append_text(&mut self, node: Option<usize>, text: &str, left: usize) -> bool {
         let last = node.map(|n| &mut self.nodes[n].data);
         if let Some(Data::Text(t)) = last {
             if t.len() >= LONG_TEXT && t.capacity() - t.len() < text.len() {
-                t.reserve_exact(text.len().saturating_add(left).saturating_add(LONG_TEXT));
+                let rest = text.len().saturating_add(left).saturating_add(LONG_TEXT);
+                t.reserve_exact(rest.min(t.len().max(text.len())));
             }
             t.push_str(text);
             return true;
@@ -796,6 +800,39 @@ impl TreeSink for Sink<'_> {
 
 #[cfg(test)]
 pub(super) mod tests {
+
+    /// A long text never grows past twice its length, however much of the
+    /// page is left to read (the review of #225: 200 sheets of 100 KB in a
+    /// 24 MB page each reserved the rest of the page).
+    #[test]
+    fn a_long_text_grows_to_at_most_twice_its_length() {
+        let mut tree = Tree::new();
+        let node = tree.add(Data::Text(String::new()));
+        let chunk = "x".repeat(4096);
+        let mut left = 24 << 20;
+        for _ in 0..100 {
+            assert!(tree.append_text(Some(node), &chunk, left));
+            left -= chunk.len();
+            let Data::Text(t) = &tree.nodes[node].data else {
+                panic!("not a text");
+            };
+            assert!(
+                t.capacity() <= 2 * t.len().max(LONG_TEXT) + chunk.len(),
+                "{} bytes reserved for {}",
+                t.capacity(),
+                t.len()
+            );
+        }
+        // Near the end of the page it grows once to what is left.
+        let mut tree = Tree::new();
+        let node = tree.add(Data::Text("y".repeat(LONG_TEXT * 4)));
+        assert!(tree.append_text(Some(node), &chunk, 1000));
+        let Data::Text(t) = &tree.nodes[node].data else {
+            panic!("not a text");
+        };
+        assert!(t.capacity() <= LONG_TEXT * 4 + chunk.len() + 1000 + LONG_TEXT);
+    }
+
     use std::fmt::Write;
     use std::sync::atomic::AtomicBool;
     use std::time::Duration;
