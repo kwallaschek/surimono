@@ -915,6 +915,13 @@ pub(crate) fn plan_links(
                     failed: false,
                 });
             }
+            // The second pass writes it in: its room is taken now, in tree
+            // order with the others', so a later link's load can't take it.
+            None if (!early || inliner.too_many())
+                && !inliner.fetcher().charge_finish(css.len()) =>
+            {
+                left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
+            }
             None if !early || inliner.too_many() => sheets.loaded.push(Loaded {
                 id,
                 href: href.to_owned(),
@@ -975,12 +982,7 @@ pub(crate) fn plan_imports(
             let mut text = None;
             if link.deferred {
                 inliner.met(href);
-                // Writing it in takes room ([`FINISH_BYTES_PER_BYTE`]).
-                if !inliner.fetcher().charge_finish(css.len()) {
-                    left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
-                    refused.push(href.to_owned());
-                    continue;
-                }
+                // The room writing it in takes was taken in the first pass.
                 // Its text is rewritten here: it counts as written.
                 if !inliner.write(css.len()) {
                     left(
