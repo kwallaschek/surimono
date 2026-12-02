@@ -611,7 +611,11 @@ fn a_limit_in_a_promise_ends_the_page_on_every_path() {
         ),
     ] {
         let html = format!("{HIDE}<script>{start}</script>");
-        let mut rt = DomRuntime::new(limits()).unwrap();
+        // The stack or memory limit must be what ends the page, whatever the
+        // machine's speed: `grow` takes 0.12 s alone and 0.7 s with four busy
+        // loops on two cores, against the default 2 s (P2-DOM-27).
+        let time = common::scaled(Duration::from_secs(60));
+        let mut rt = DomRuntime::new(limits().with_time(time)).unwrap();
         rt.load(Document::parse(&html).unwrap());
         let r = rt.run_page(&SettleOptions::default(), |_| None);
         assert_eq!(r.unwrap_err(), error, "{name}");
@@ -2140,7 +2144,10 @@ fn a_limit_in_a_listeners_checkpoint_ends_the_page() {
     assert_eq!(run("queueMicrotask(f);"), OVERFLOW);
     assert_eq!(run("Promise.resolve().then(f);"), OVERFLOW);
     assert_eq!(run("queueMicrotask(() => { for (;;) {} }); f();"), OVERFLOW);
-    let limits = limits().with_time(common::scaled(Duration::from_millis(50)));
+    // Long enough for the bindings' install after the limit, a call of its
+    // own under it: 5 ms warm, up to 50 ms with four busy loops on two cores
+    // (P2-DOM-27).
+    let limits = limits().with_time(common::scaled(Duration::from_millis(500)));
     let mut rt = DomRuntime::new(limits).unwrap();
     rt.load(
         Document::parse(

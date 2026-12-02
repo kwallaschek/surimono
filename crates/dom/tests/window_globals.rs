@@ -321,24 +321,27 @@ fn rearming_idle_callbacks_end_as_timers_do() {
     assert_eq!(rt.eval::<i32>("n").unwrap(), 90_000, "{report:?}");
     assert_eq!(report.settle.virtual_now_ms, 0);
     // A million live: past the cap idle callbacks share with timers (100,000,
-    // outside the JavaScript heap) the page ends with the memory limit.
-    let mut rt = DomRuntime::new(limits()).unwrap();
+    // outside the JavaScript heap) the page ends with the memory limit. The
+    // memory limit must be what ends it, whatever the machine's speed: the
+    // script reaches the cap in 0.8 s of a debug build alone and 2.2 s with
+    // four busy loops on two cores, past the default 2 s (P2-DOM-27), so the
+    // time limit is one no machine reaches.
+    let mut rt =
+        DomRuntime::new(limits().with_time(common::scaled(std::time::Duration::from_secs(120))))
+            .unwrap();
     rt.load(
         Document::parse(&format!(
             "{HEAD}<script>for (let i = 0; i < 1e6; i++) requestIdleCallback(() => {{}});</script>"
         ))
         .unwrap(),
     );
-    let err = rt
-        .run_page(&SettleOptions::default(), |_| None)
-        .unwrap_err();
-    assert!(
-        matches!(
-            err,
-            DomError::Sandbox(surimono_core::SandboxError::MemoryLimit)
-        ),
-        "{err:?}"
-    );
+    match rt.run_page(&SettleOptions::default(), |_| None) {
+        Err(DomError::Sandbox(surimono_core::SandboxError::MemoryLimit)) => {}
+        Err(other) => panic!("a million idle callbacks: expected MemoryLimit, got {other:?}"),
+        Ok(report) => {
+            panic!("a million idle callbacks: expected MemoryLimit, the page settled: {report:?}")
+        }
+    }
 }
 
 #[test]

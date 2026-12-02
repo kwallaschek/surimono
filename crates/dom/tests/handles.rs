@@ -252,17 +252,27 @@ fn node_and_depth_limits_are_typed_errors() {
 
 #[test]
 fn sandbox_limits_apply_and_bindings_survive_a_rebuild() {
-    let mut rt = DomRuntime::new(
-        limits()
-            .with_memory_bytes(8 * 1024 * 1024)
-            .with_time(scaled(Duration::from_millis(200))),
-    )
-    .unwrap();
+    let small = limits().with_memory_bytes(8 * 1024 * 1024);
+    let mut rt = DomRuntime::new(small.with_time(scaled(Duration::from_millis(200)))).unwrap();
     rt.load(Document::parse(PAGE).unwrap());
     // A loop of host calls still ends with the time limit.
     let r = rt
         .eval::<()>("for (;;) { try { document.getElementById('p').textContent; } catch (e) {} }");
     assert_eq!(r, Err(DomError::Sandbox(SandboxError::TimeLimit)));
+    // The bindings' reinstall after the rebuild is a call under the 200 ms;
+    // one the machine starved of a CPU past it is tried again (P2-DOM-27
+    // review: 1 run in 100 under load).
+    let p: String = common::again_if_starved(scaled(Duration::from_millis(200)), || {
+        rt.eval("document.getElementById('p').textContent")
+    })
+    .unwrap();
+    assert_eq!(p, "x");
+    // The memory and stack limits must be what end their calls, whatever the
+    // machine's speed: the memory loop takes 50 ms alone and 330 ms with four
+    // busy loops on two cores, past the 200 ms above (P2-DOM-27). A second
+    // runtime, whose time limit no machine reaches.
+    let mut rt = DomRuntime::new(small.with_time(scaled(Duration::from_secs(120)))).unwrap();
+    rt.load(Document::parse(PAGE).unwrap());
     let r = rt.eval::<()>(
         "const a = []; for (;;) a.push(document.body.textContent.repeat(100000) + a.length);",
     );

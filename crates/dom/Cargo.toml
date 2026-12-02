@@ -65,6 +65,9 @@ stats_alloc.workspace = true
 # The layout tests build a font context from the fixture fonts with system
 # fonts off. The exact Parley of blitz-dom 0.2.4, as in crates/gfx.
 parley = { version = "=0.6.0", default-features = false, features = ["std"] }
+# fork, waitpid and pipe in the forked-child test (tests/layout_time.rs), as
+# in the facade's and the islands' fork tests.
+libc.workspace = true
 
 [lints]
 workspace = true
