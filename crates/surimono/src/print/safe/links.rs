@@ -159,7 +159,11 @@ pub(crate) const UNREAD_IMPORT: &str = "the page imports a style sheet surimono 
 
 /// For a URL as written at an element: what the loader is asked for and
 /// the sheet there, where surimono has it (`print.rs`).
-pub(crate) type Known<'k> = dyn Fn(usize, &str) -> Option<(Arc<str>, Arc<str>)> + 'k;
+///
+/// The `bool` says the key is one shared by every link to its URL (one
+/// joined to the page's `<base>`): such a key is told by its address, not
+/// hashed again for each link (Q-PKG-14).
+pub(crate) type Known<'k> = dyn Fn(usize, &str) -> Option<(Arc<str>, bool, Arc<str>)> + 'k;
 
 /// Why links stay as written: for the report, for people.
 pub(crate) type Why = std::borrow::Cow<'static, str>;
@@ -332,6 +336,7 @@ fn walk(
         base: None,
         at: 0,
         read: HashSet::new(),
+        shared: HashMap::new(),
         imports: 0,
         why: None,
     };
@@ -354,8 +359,8 @@ fn walk(
             } else if let Some(href) = applied_link(e, scan.work)? {
                 match known(id, href) {
                     // A sheet linked again says nothing new.
-                    Some((key, css)) => {
-                        if scan.read.insert(key) {
+                    Some((key, shared, css)) => {
+                        if scan.first(key, shared) {
                             scan.sheet(&css, Some(href))?;
                         }
                     }
@@ -596,8 +601,11 @@ struct Scan<'w, 'g> {
     /// The element whose sheet is being read: its `<base>` is the one its
     /// imports resolve against.
     at: usize,
-    /// Sheets read, by what the loader is asked for: each once.
+    /// Sheets read, by what the loader is asked for: each once; and the
+    /// shared keys met, by their address (each held, so the address stays
+    /// its own).
     read: HashSet<Arc<str>>,
+    shared: HashMap<usize, Arc<str>>,
     /// Imports deep in the sheet being read.
     imports: usize,
     why: Option<Why>,
@@ -611,6 +619,19 @@ impl Scan<'_, '_> {
         let read = self.items(&mut p, Block::Rules, false, 0);
         self.base = saved;
         read
+    }
+
+    /// Whether the sheet at `key` is met for the first time.
+    fn first(&mut self, key: Arc<str>, shared: bool) -> bool {
+        if !shared {
+            return self.read.insert(key);
+        }
+        let at = Arc::as_ptr(&key).cast::<u8>() as usize;
+        if self.shared.contains_key(&at) {
+            return false;
+        }
+        self.shared.insert(at, Arc::clone(&key));
+        self.read.insert(key)
     }
 
     fn not(&mut self, why: impl Into<Why>) {
@@ -640,11 +661,11 @@ impl Scan<'_, '_> {
             self.not(unread());
             return Ok(());
         };
-        let Some((key, css)) = (self.known)(self.at, &target) else {
+        let Some((key, shared, css)) = (self.known)(self.at, &target) else {
             self.not(unread());
             return Ok(());
         };
-        if !self.read.insert(key) {
+        if !self.first(key, shared) {
             return Ok(());
         }
         if self.imports >= MAX_IMPORT_DEPTH {

@@ -640,7 +640,7 @@ pub(crate) fn finish_page(
     let known_at = |fetcher: &Fetcher<'_>, id: usize, url: &str| {
         let key = key_of(bases.as_ref(), id, url).ok()?;
         let css = known_sheet(fetcher, &key)?;
-        Some((key.shared(), css))
+        Some((key.shared(), key.joined().is_some(), css))
     };
     sheets.apply(&mut tree, None);
     // Q-PKG-12: the links written in, only where the page prints alike

@@ -122,6 +122,14 @@ impl std::ops::Deref for Key<'_> {
 }
 
 impl Key<'_> {
+    /// The key every link to its URL shares, if it was joined.
+    pub(crate) fn joined(&self) -> Option<&Arc<str>> {
+        match self {
+            Self::Written(_) => None,
+            Self::Joined(url) => Some(url),
+        }
+    }
+
     /// The key, to keep: a joined one is shared, not copied.
     pub(crate) fn shared(&self) -> Arc<str> {
         match self {

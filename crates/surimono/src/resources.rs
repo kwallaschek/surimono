@@ -459,7 +459,26 @@ pub(crate) struct Fetcher<'a> {
     /// Each URL's result, so a URL repeated in the page loads once and a
     /// repeat costs nothing until it fits.
     loaded: HashMap<String, Result<Arc<str>, ResourceFailureReason>>,
+    /// The results of URLs joined to the page's `<base>`, by the address of
+    /// the key every link to the URL shares ([`base::Key`]), each with its
+    /// key, so the address stays its own: a long joined URL is hashed and
+    /// checked against the allowlist once, not once per link (Q-PKG-14).
+    shared: HashMap<usize, Shared>,
     pub(crate) failures: Failures,
+}
+
+/// What [`Fetcher`] knows of a shared key.
+#[derive(Debug)]
+struct Shared {
+    /// Held, so no other key gets its address.
+    _key: Arc<str>,
+    allowed: bool,
+    result: Option<Result<Arc<str>, ResourceFailureReason>>,
+}
+
+/// The address `key` is known by in [`Fetcher`]'s shared results.
+fn address(key: &Arc<str>) -> usize {
+    Arc::as_ptr(key).cast::<u8>() as usize
 }
 
 impl<'a> Fetcher<'a> {
@@ -470,6 +489,7 @@ impl<'a> Fetcher<'a> {
             loads: 0,
             started: None,
             loaded: HashMap::new(),
+            shared: HashMap::new(),
             failures: Failures::default(),
         }
     }
@@ -486,6 +506,72 @@ impl<'a> Fetcher<'a> {
 
     pub(crate) fn allows(&self, url: &str) -> bool {
         self.loader.is_some_and(|l| l.allows(url))
+    }
+
+    /// [`Fetcher::allows`] for `key`, asked once for a shared one.
+    pub(crate) fn allows_key(&mut self, key: &base::Key<'_>) -> bool {
+        let Some(shared) = key.joined() else {
+            return self.allows(key);
+        };
+        if let Some(known) = self.shared.get(&address(shared)) {
+            return known.allowed;
+        }
+        let allowed = self.allows(shared);
+        self.shared.insert(
+            address(shared),
+            Shared {
+                _key: Arc::clone(shared),
+                allowed,
+                result: None,
+            },
+        );
+        allowed
+    }
+
+    /// [`Fetcher::sheet`] for `key`, found by its address for a shared one.
+    pub(crate) fn sheet_key(
+        &mut self,
+        key: &base::Key<'_>,
+    ) -> Result<Arc<str>, ResourceFailureReason> {
+        let Some(shared) = key.joined() else {
+            return self.sheet(key);
+        };
+        let known = self
+            .shared
+            .get(&address(shared))
+            .and_then(|s| s.result.clone());
+        match known {
+            Some(result) => self.use_result(ResourceKind::Stylesheet, shared, result),
+            None => {
+                let result = self.take(ResourceKind::Stylesheet, shared);
+                let first = self.loaded.get(&**shared).cloned();
+                let entry = self
+                    .shared
+                    .entry(address(shared))
+                    .or_insert_with(|| Shared {
+                        _key: Arc::clone(shared),
+                        allowed: true,
+                        result: None,
+                    });
+                entry.result = first;
+                result
+            }
+        }
+    }
+
+    /// The result known for `key`, if it was loaded: found by its address
+    /// for a shared one.
+    fn known(&self, key: &base::Key<'_>) -> Option<&Result<Arc<str>, ResourceFailureReason>> {
+        match key.joined() {
+            Some(shared) => match self.shared.get(&address(shared)) {
+                Some(Shared {
+                    result: Some(result),
+                    ..
+                }) => Some(result),
+                _ => self.loaded.get(&**shared),
+            },
+            None => self.loaded.get(&**key),
+        }
     }
 
     /// The text at `url`, or `None` with a failure recorded under `kind`.
@@ -529,6 +615,16 @@ impl<'a> Fetcher<'a> {
                 fresh
             }
         };
+        self.use_result(kind, url, result)
+    }
+
+    /// One use of `url`'s `result`: its room taken, or its failure recorded.
+    fn use_result(
+        &mut self,
+        kind: ResourceKind,
+        url: &str,
+        result: Result<Arc<str>, ResourceFailureReason>,
+    ) -> Result<Arc<str>, ResourceFailureReason> {
         let result = result.and_then(|source| {
             // Every use of a repeated URL is another copy held until it runs,
             // made only once it fits.
@@ -907,14 +1003,14 @@ pub(crate) fn plan_links(
             continue;
         }
         let key: &str = &found;
-        if !inliner.fetcher().allows(key) {
+        if !inliner.fetcher().allows_key(&found) {
             continue;
         }
         let Some(element) = tree.element(id) else {
             continue;
         };
         let unfit = fits(element, key);
-        let css = match inliner.fetcher().sheet(key) {
+        let css = match inliner.fetcher().sheet_key(&found) {
             Ok(css) => css,
             // Chromium gets nothing either; an empty `<style>` is as empty
             // as the link, so `:empty` says what it said.
@@ -1140,11 +1236,11 @@ pub(crate) fn import_target(base: Option<&str>, url: &str) -> Option<String> {
 /// applies, where surimono has it: what the loader gave for it in this
 /// render (nothing, where it failed), or a `data:` URL's `text/css`. For the
 /// guard over a page's links.
-pub(crate) fn known_sheet(fetcher: &Fetcher<'_>, href: &str) -> Option<Arc<str>> {
+pub(crate) fn known_sheet(fetcher: &Fetcher<'_>, href: &base::Key<'_>) -> Option<Arc<str>> {
     if is_data(href) {
         return imports::decode_data_url(href).map(|(css, _)| Arc::from(css));
     }
-    match fetcher.loaded.get(href)? {
+    match fetcher.known(href)? {
         Ok(css) => Some(Arc::clone(css)),
         // The loader failed: Chromium gets nothing either (a server's 404).
         Err(ResourceFailureReason::Failed(_)) => Some(Arc::from("")),
