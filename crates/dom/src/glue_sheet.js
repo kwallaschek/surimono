@@ -5,11 +5,6 @@
   // which writes the rules in the printed page in place of the text. A new text
   // makes a new sheet, as in a browser. No stylesheet applies here: nothing asks
   // these rules anything until layout.
-  //
-  // A `<link>`'s sheet is the text the caller gave before the scripts ran
-  // (P2-DOM-26, `DomRuntime::give_link_sheets`), held in Rust; its rules are read
-  // the first time a script asks for them. An edit to one stays here: the link is
-  // printed from what the caller gives the printer.
 
   const SHEET_OWNERS = 7;
 
@@ -89,7 +84,6 @@
     });
     return s;
   }
-  // What every sheet has; `rules` is filled by the caller, or by `rulesOf`.
   function sheetRecord(owner) {
     const s = make(I_CSSStyleSheet);
     s.owner = owner; s.link = false; s.crossOrigin = false; s.href = null;
@@ -103,12 +97,8 @@
     s.list = indexed(l).w;
     return s;
   }
-  // A linked sheet's rules, read when first needed: a page that only looks
-  // at `link.sheet` pays nothing for a large sheet. Read, they stay one
-  // string with the offsets of its fields (`lazyOf`), and a rule's record is
-  // made when a script asks for that rule, so reading a sheet of a few MB
-  // costs about twice its size, not a few hundred bytes a rule. An edit makes
-  // them all records (`rulesOf`), keeping those already made.
+  // A linked sheet's rules: one string and its fields' offsets, a record made
+  // per rule asked for, all of them on an edit (DESIGN.md, "Linked sheets").
   const Int32ArrayCtor = Int32Array;
   function lazyOf(s) {
     if (s.lazy === undefined) {
@@ -147,9 +137,7 @@
     }
     return s.rules;
   }
-  // CSSOM §6.1.1: a sheet whose origin-clean flag is unset keeps its rules
-  // from scripts. Chromium 153 throws for another origin's sheet without
-  // CORS (`cross-origin`), read or written.
+  // CSSOM §6.1.1: no rules of a sheet whose origin-clean flag is unset.
   function clean(s) {
     if (s.crossOrigin) throwDom('SecurityError', 'Cannot access rules');
   }
@@ -170,14 +158,8 @@
     }
     return e.sheet.w;
   };
-  // HTML §4.2.4: a link has a sheet while it is in the document as a style
-  // sheet link: `rel` has `stylesheet`, no `disabled`, a CSS `type` and an
-  // `href` (Chromium 153: `rel-change`, `disabled-attr`, `empty-href` give
-  // null), and the caller gave it one before the scripts ran. One that didn't
-  // block the parser's scripts (`alternate`, or a `media` the window doesn't
-  // match) loads while the page does: null until the document is complete,
-  // as Chromium 153 has it at the parser's scripts and `DOMContentLoaded`,
-  // and a sheet at `load`.
+  // HTML §4.2.4: a link's sheet, while it is a style sheet link in the
+  // document; one that didn't block the scripts from `load` on (DESIGN.md).
   const linkHref = rdescriptor(protos[I_HTMLLinkElement], 'href').get;
   let lateSheets = false;
   function linkLoads(e) {
@@ -188,7 +170,6 @@
     return href !== null && !isSpaces(href);
   }
   const isSpace = (c) => c === 9 || c === 10 || c === 12 || c === 13 || c === 32;
-  // Whether `value`, split at ASCII whitespace, has `token`, ASCII case-insensitively.
   function hasToken(value, token) {
     const v = asciiLower(value);
     let from = 0;
@@ -239,7 +220,7 @@
     if (s.link) return e.sheet === s && connected(e) && linkLoads(e);
     return e.sheet === s && e.sheetGeneration === generation(e) && connected(e);
   }
-  // Whether an edit goes to Rust, for the printed page: a style element's.
+  // An edit to a style element's sheet goes to Rust, for the print.
   const printed = (s) => !s.link && current_(s);
   // CSSOM "insert a CSS rule", without what needs a rule's meaning: `@import`
   // comes before other rules, and a statement can't follow a style rule.
@@ -347,12 +328,7 @@
     return d.styleSheets;
   };
 
-  // ------ MediaList (CSSOM §4.1) ------
-  //
-  // A sheet's media, from its element's `media` when the sheet was made,
-  // serialized as matchMedia's (media.rs): a list of queries, each kept as its
-  // serialization. A change here is the sheet's, not the attribute's
-  // (Chromium 153: `media-set`).
+  // ------ MediaList (CSSOM §4.1): the sheet's, from `media` when it was made ------
   const MAX_MEDIA = 65536;
   const trimString = String.prototype.trim;
   function serializeMedia(text) {
@@ -360,7 +336,6 @@
     if (text.length > MAX_MEDIA) return 'not all';
     return apply(slice, n.matchMedia(text, 0, 0, 1), [2]);
   }
-  // The queries of a serialized list, split at its commas outside brackets.
   function queries(text) {
     const out = list();
     if (text === '') return out;
@@ -394,45 +369,6 @@
   H.MediaList_mediaText = (m) => joinQueries(m.queries);
   H.set_MediaList_mediaText = (m, v) => { m.queries = queries(serializeMedia(v)); };
   H.MediaList_length = (m) => m.queries.n;
-  // CSSOM §4.1: one query, appended unless it is there already.
-  H.MediaList_appendMedium = (m, medium) => {
-    const q = queries(serializeMedia(medium));
-    if (q.n !== 1) return;
-    for (let i = 0; i < m.queries.n; i++) if (m.queries[i] === q[0]) return;
-    add(m.queries, q[0]);
-  };
-  H.MediaList_deleteMedium = (m, medium) => {
-    const q = queries(serializeMedia(medium));
-    if (q.n !== 1) return;
-    const kept = list();
-    for (let i = 0; i < m.queries.n; i++) if (m.queries[i] !== q[0]) add(kept, m.queries[i]);
-    if (kept.n === m.queries.n) throwDom('NotFoundError', 'the medium isn\'t in the list');
-    m.queries = kept;
-  };
-
-  // CSSOM §6.1 "add a CSS style sheet", for the disabled flag a sheet starts
-  // with: one with a title is disabled unless its title names the preferred
-  // style sheet set, the title of the first sheet in tree order with a title
-  // that isn't an alternate's. (Chromium 153 says false for an alternate
-  // sheet and a second set: `later-alternate`, `later-two-titles`. The spec
-  // wins for DOM behaviour; logged in COMPAT.)
-  function startsDisabled(e) {
-    const title = attrOf(e, 'title');
-    if (title === null || title === '') return false;
-    return preferredSet(e) !== title;
-  }
-  function alternate(e) {
-    if (e.m[I_HTMLLinkElement] !== true) return false;
-    const rel = attrOf(e, 'rel');
-    return rel !== null && hasToken(rel, 'alternate');
-  }
-  function preferredSet(e) {
-    const owners = htmlList(documentOf(e), SHEET_OWNERS);
-    const m = size(owners);
-    for (let i = 0; i < m; i++) {
-      const o = stateOf(at(owners, i));
-      const title = attrOf(o, 'title');
-      if (title !== null && title !== '' && !alternate(o)) return title;
-    }
-    return '';
-  }
+  // CSSOM §6.1 "add a CSS style sheet": an alternate sheet with a title starts
+  // disabled (Chromium 153 says false; the spec wins, COMPAT).
+  const startsDisabled = (e) => e.m[I_HTMLLinkElement] === true && !!attrOf(e, 'title') && hasToken(attrOf(e, 'rel'), 'alternate');

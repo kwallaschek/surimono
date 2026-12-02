@@ -205,14 +205,15 @@ fn a_sheet_that_did_not_block_the_scripts_is_there_by_load() {
         )),
         "0 ## L:null #DCL 0 #LOAD 1 || LINK,a.css,alt,true,#0,text/css,2:1/p { color: red; };1/.x { margin: 1px; }"
     );
-    // The first title names the preferred set: a second set is disabled.
+    // `later-two-titles`: a second set's sheet isn't disabled in Chromium
+    // 153, which CSSOM §6.1 would have; we follow Chromium there (COMPAT).
     assert_eq!(
         run(&page(
             "<link rel=stylesheet title=one href=a.css><style title=two>p { }</style>",
             "",
             "o.textContent=[].map.call(document.styleSheets,function(s){return s.title+':'+s.disabled}).join()"
         )),
-        "one:false,two:true"
+        "one:false,two:false"
     );
 }
 
@@ -324,16 +325,6 @@ fn media_lists_and_disabled() {
             r#"var s=document.styleSheets[0];var a=s.disabled;s.disabled=true;o.textContent=a+" "+s.disabled+" "+document.styleSheets.length+" "+document.querySelector("style").sheet.disabled"#
         )),
         "false true 1 true"
-    );
-    // CSSOM §4.1: appendMedium adds a query once; deleteMedium of one that
-    // isn't there throws.
-    assert_eq!(
-        run(&page(
-            "<link rel=stylesheet media=\"screen, print\" href=a.css>",
-            "",
-            r#"var m=document.querySelector("link").sheet.media;var r=[m.length,m[1]];m.appendMedium("print");m.appendMedium("(min-width: 2px)");r.push(m.mediaText);m.deleteMedium("screen");r.push(m.mediaText);try{m.deleteMedium("tv")}catch(e){r.push(e.name)}r.push([...m].join("+"));o.textContent=r.join("|")"#
-        )),
-        "2|print|screen, print, (min-width: 2px)|print, (min-width: 2px)|NotFoundError|print+(min-width: 2px)"
     );
 }
 

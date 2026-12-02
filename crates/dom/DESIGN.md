@@ -1650,12 +1650,14 @@ Chromium's do for another origin (CSSOM §6.1.1, origin-clean flag). A link a sc
 inserts, or whose `href` it changes, loads nothing here: it has no sheet, or keeps
 the old one, and fires no `load`.
 
-`media` is a `MediaList` from the element's `media` when the sheet is made, serialized
-as `matchMedia`'s (`media.rs`); setting it changes the sheet's list, not the attribute,
-as in Chromium. `disabled` starts as CSSOM §6.1 "add a CSS style sheet" says: a sheet
-with a title is disabled unless the title names the preferred set, the first title in
-tree order of a sheet that isn't an alternate's. Chromium 153 says `false` for those
-(a conflict; the spec wins). Setting `disabled` changes the flag only: the print keeps
+`media` is a `MediaList` (`mediaText`, `length`, `item`; `appendMedium` and
+`deleteMedium` aren't bound) from the element's `media` when the sheet is made,
+serialized as `matchMedia`'s (`media.rs`); setting it changes the sheet's list, not
+the attribute, as in Chromium. `disabled` starts set for an alternate link with a
+title, as CSSOM §6.1 "add a CSS style sheet" has it (Chromium 153 says `false`; the
+spec wins), and not for a second style sheet set's sheet, which the spec would also
+disable (as Chromium; the preferred set isn't tracked, to keep the glue small: every
+page's heap holds it). Setting `disabled` changes the flag only: the print keeps
 the sheet (a gap, as for an edit). `document.styleSheets` is cached until the
 document's live-list version or a read style element's text changes, so a loop over
 it isn't quadratic.

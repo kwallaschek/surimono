@@ -1078,8 +1078,6 @@ attr(60, "length", function () { return H.CSSRuleList_length(self(this, 60)); })
 iface(61, "MediaList", -1, null);
 attr(61, "mediaText", function () { return H.MediaList_mediaText(self(this, 61)); }, function (v) { H.set_MediaList_mediaText(self(this, 61), (v === null ? '' : str(v))); });
 attr(61, "length", function () { return H.MediaList_length(self(this, 61)); });
-op(61, "appendMedium", { "appendMedium"(a0) { const s = self(this, 61); const argc = arguments.length; need(argc, 1, "appendMedium"); return H.MediaList_appendMedium(s, str(a0)); } }["appendMedium"]);
-op(61, "deleteMedium", { "deleteMedium"(a0) { const s = self(this, 61); const argc = arguments.length; need(argc, 1, "deleteMedium"); return H.MediaList_deleteMedium(s, str(a0)); } }["deleteMedium"]);
 stringifier(61, "mediaText");
 
 // MutationObserver

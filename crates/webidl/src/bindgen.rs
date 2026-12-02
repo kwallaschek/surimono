@@ -2525,7 +2525,7 @@ pub const DOM_BINDINGS: &[BindInterface] = &[
     // Its indexed properties and `item` are in `glue_sheet.js` too.
     BindInterface {
         name: "MediaList",
-        members: &["mediaText", "length", "appendMedium", "deleteMedium"],
+        members: &["mediaText", "length"],
     },
     BindInterface {
         name: "MutationObserver",
