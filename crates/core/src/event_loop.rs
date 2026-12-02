@@ -255,7 +255,7 @@ pub struct SettleReport {
     /// Tasks run so far in the life of the context.
     pub tasks_run: u64,
     /// Timers, animation-frame callbacks and idle callbacks that haven't run
-    /// yet.
+    /// yet, each once; not the tasks that announce rejected promises.
     pub timers_left: usize,
     /// External waits still pending.
     pub external_pending: usize,
@@ -830,9 +830,12 @@ impl LoopState {
             outcome,
             virtual_now_ms: self.now,
             tasks_run: self.tasks_run,
-            // An idle callback's timeout is in the queue too: counted once.
-            timers_left: self.queue.len() + self.idle.len()
-                - self.idle_live.values().filter(|(_, t)| t.is_some()).count(),
+            // From the live ids, not the queue, which also holds an idle
+            // callback's timeout and the loop's own rejection tasks: a timer
+            // or frame while queued, an idle callback once. Two counts the
+            // cap bounds and nothing subtracted, so it can't wrap.
+            timers_left: self.live.values().filter(|s| s.key.is_some()).count()
+                + self.idle_live.len(),
             external_pending: self.external.len(),
             uncaught: std::mem::take(&mut self.uncaught),
             errors,
@@ -1502,6 +1505,41 @@ mod tests {
         }
         assert_eq!(st.schedule(Kind::Idle, 0), None);
         assert_eq!(st.schedule(Kind::Timeout, 0), None);
+    }
+
+    /// `timers_left` counts what a script set, each once: a timer or frame
+    /// while queued, an idle callback with or without its timeout, and never
+    /// the loop's own task announcing rejected promises (P2-RT-13).
+    #[test]
+    fn timers_left_counts_each_live_callback_once() {
+        let mut st = LoopState::default();
+        st.queue_rejections(1);
+        assert_eq!(st.report(SettleOutcome::TaskLimit).timers_left, 0);
+        st.schedule(Kind::Timeout, 5).unwrap();
+        st.schedule(Kind::Frame, 0).unwrap();
+        st.schedule(Kind::Idle, 0).unwrap();
+        st.schedule(Kind::Idle, 10).unwrap();
+        assert_eq!(st.report(SettleOutcome::TaskLimit).timers_left, 4);
+        st.drop_rejection_tasks();
+        assert_eq!(st.report(SettleOutcome::TaskLimit).timers_left, 4);
+    }
+
+    /// At the cap, with every idle callback holding a timeout in the queue
+    /// too, the count is the cap: a sum of two counts the cap bounds, with
+    /// nothing subtracted (P2-RT-13).
+    #[test]
+    fn timers_left_at_the_cap_is_the_cap() {
+        let mut st = LoopState::default();
+        for _ in 0..MAX_LIVE_TIMERS / 2 {
+            st.schedule(Kind::Idle, 10).unwrap();
+            st.schedule(Kind::Interval, 0).unwrap();
+        }
+        st.queue_rejections(1);
+        assert_eq!(st.schedule(Kind::Timeout, 0), None);
+        assert_eq!(
+            st.report(SettleOutcome::TaskLimit).timers_left,
+            MAX_LIVE_TIMERS
+        );
     }
 
     #[test]
