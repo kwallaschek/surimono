@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Wed 2 Dec 2026, 12:07)
+## Now (Wed 2 Dec 2026, 18:15)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -75,7 +75,7 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   worktrees, target dir and scratchpad survived). **It restarted again at about 10:45,** with
   two engineers' uncommitted work in their worktrees; that survived too, and agents now push
   early. Neither restart was the fleet's doing. **GitHub's check runs are the gate.**
-- **Disk:** it filled twice on 1 Dec; about 2.7 GB free on 2 Dec 12:07 (2.5 GB at the lowest today). `scripts/fleet/prune-target.sh` under the
+- **Disk:** it filled twice on 1 Dec; 1.4 GB free at the lowest on 2 Dec 16:20, about 4 GB at 18:15 after pruning (the script covers `debug/deps` only; `release/deps` was pruned by hand under the lock with the same rule, and agents delete their release builds when done). `scripts/fleet/prune-target.sh` under the
   lock frees the workspace crates' old copies; dependency builds made against `url` 2.5.8 were
   deleted on 1 Dec.
 - **Merged 2 Dec 04:52:** #219 P2-DOM-24, the DOM leftovers. Approved at the first review at
@@ -138,11 +138,25 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   head (eb3ea618). `timers_left` no longer counts the loop's own rejection tasks (no caller
   can see the change); `surimono_core::page_thread_stack` replaces three copies of the page
   thread's stack size. Two DECISIONS lines.
-- **Running since 2 Dec 12:10:** a DOM engineer on P2-DOM-27 (branch `p2-dom-27`) and a
-  packaging engineer on Q-PKG-13 (branch `q-pkg-13`). Each gets a fresh reviewer.
+- **Main's full run at 7d3fe5e5 (the #221 and #223 merges, 2 Dec 12:48): every job green,**
+  `linux`, ASan, the soak, macOS, arm64, the four native gems, Ruby 3.2 to 4.0 and Grover. The
+  ASan fault of the morning is closed by #221's fix; the layout test passed this time and its
+  fix is P2-DOM-27.
+- **Merged 2 Dec 18:15:** #225 Q-PKG-13, the CSS memory and time of the finish pass.
+  Approved at the first review at f315773c; I held the merge for three of its findings, and
+  the same reviewer approved the fix at d44c724d. The finish pass holds 1.4 to 3.1 bytes per
+  byte of CSS beyond the output (9 to 21 before); 8 MB of imports peaks at 66 MB (main
+  180 MB, Chromium's print 207 MB); CSS written in is charged to `Limits::memory_bytes` at
+  4 bytes per byte, and a sheet that doesn't fit stays as written with `TooLarge`. Main and
+  the branch write byte-identical output and stderr on 930 pages; ordinary pages' peak memory
+  is level with main. Five DECISIONS lines (the charge is Kay's to overturn); leftovers in
+  Q-PKG-16, P2-PKG-17 and P2-RT-14. Evidence: `/home/claude/evidence/review-225/`.
+- **Running:** since 2 Dec 12:10 a DOM engineer on P2-DOM-27 (branch `p2-dom-27`); since
+  2 Dec 18:15 a packaging engineer on Q-PKG-14 (branch `q-pkg-14`). Each gets a fresh
+  reviewer.
 - **Next engineering, in this order:** P2-DOM-27 (the layout test's timing; main was red on
-  it), Q-PKG-13 (CSS memory and the second pass's time), Q-PKG-14 (`<base>` before a link
-  loads the wrong sheet), P2-DOM-26 (scripts see no linked sheet), P2-PKG-16 (`viewport:`),
+  it), Q-PKG-14 (`<base>` before a link loads the wrong sheet), P2-DOM-26 (scripts see no
+  linked sheet), P2-PKG-16 (`viewport:`), Q-PKG-16 (what #225 left of CSS memory and time),
   then the older list below.
 - **Asked Kay on 1 and 2 Dec:** his checkpoint-3 results; turn the scheduled resume task back
   on (it is his to enable); the window size default (642 by 971 or Chromium's 800 by 600; the
@@ -412,11 +426,11 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
 
 Next session, first: `ls -la /dev/null` (it must be a character device; a regular file means
 local builds are unreliable); `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and
-read the full run on the #221 and #223 merges (a `linux` failure in `layout_time.rs`
+read the full run on the #225 merge (a `linux` failure in `layout_time.rs`
 `hostile_pages_again_and_again_hold_a_bounded_number_of_layouts` is the known test fault,
 P2-DOM-27; anything else red is new); P2-DOM-27 first if no branch `p2-dom-27` exists, else
 continue from it; check whether Kay answered (checkpoint-3 results, the scheduled task, the
-window size, P2-MOD-01). Then Q-PKG-13, Q-PKG-14, P2-DOM-26, P2-PKG-16, then
+window size, P2-MOD-01). Then Q-PKG-14 (continue from branch `q-pkg-14` if it exists), P2-DOM-26, P2-PKG-16, Q-PKG-16, then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
 Q-PKG-07, P2-MOD-06, P2-MOD-05 (`page_url`), P2-DOM-20, Q-CF-05, Q-PKG-09, E3-R7, P2-PKG-13, P2-DOM-18, P2-CF-09, P2-PKG-05, P2-DOM-15 (the 757 URL hosts), P2-DOM-14, P2-DOM-11,
 P2-DOM-10, Q-PKG-05, Q-CF-03 part 2, Q-GFX-04, P2-CF-08, P2-CF-11 to 13, P2-RT-11, P2-PKG-06,

@@ -806,8 +806,12 @@ impl Scan<'_, '_> {
             match token {
                 Token::Semicolon => break,
                 Token::Colon if !colon => colon = true,
+                // Only a `display`'s value is looked at: nothing is held
+                // for any other (Q-PKG-13: a `Vec` for each declaration of
+                // a page's CSS).
                 t if display && value.len() < 4 => value.push(t.clone()),
-                _ => value.push(Token::Delim('?')),
+                _ if display => value.push(Token::Delim('?')),
+                _ => {}
             }
         }
         let none = matches!(

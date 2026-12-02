@@ -2,6 +2,7 @@
 //! may load:
 //! nothing, unless the caller says so.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -329,7 +330,10 @@ pub enum ResourceFailureReason {
     /// The render's loads had taken 10 seconds of real time.
     OutOfTime,
     /// The render's scripts and stylesheets would pass
-    /// [`Limits::memory_bytes`](crate::Limits::memory_bytes).
+    /// [`Limits::memory_bytes`](crate::Limits::memory_bytes): what they
+    /// hold once loaded, and for a stylesheet written into the page, what
+    /// finishing the page holds for it (4 bytes for each byte of CSS). A
+    /// sheet that doesn't fit is left as written, for the printer to load.
     TooLarge,
     /// surimono doesn't load images: a page's `load` and `error` events never
     /// fire for one, and `src` stays for the PDF engine to load.
@@ -468,12 +472,21 @@ impl<'a> Fetcher<'a> {
 
     /// The text at `url`, or `None` with a failure recorded under `kind`.
     pub(crate) fn text(&mut self, kind: ResourceKind, url: &str) -> Option<String> {
-        self.take(kind, url).ok()
+        self.take(kind, url)
+            .ok()
+            .map(|source| source.as_ref().to_owned())
     }
 
     /// The style sheet at `url`, or why not, with the failure recorded.
-    pub(crate) fn sheet(&mut self, url: &str) -> Result<String, ResourceFailureReason> {
+    pub(crate) fn sheet(&mut self, url: &str) -> Result<Arc<str>, ResourceFailureReason> {
         self.take(ResourceKind::Stylesheet, url)
+    }
+
+    /// Takes what finishing the page holds for `bytes` of CSS written in
+    /// ([`FINISH_BYTES_PER_BYTE`]) from what this render may hold, if it
+    /// fits.
+    pub(crate) fn charge_finish(&mut self, bytes: usize) -> bool {
+        self.charge(bytes.saturating_mul(FINISH_BYTES_PER_BYTE))
     }
 
     /// Takes `bytes` from what this render's resources may hold, if they fit.
@@ -487,7 +500,9 @@ impl<'a> Fetcher<'a> {
         }
     }
 
-    fn take(&mut self, kind: ResourceKind, url: &str) -> Result<String, ResourceFailureReason> {
+    /// The source at `url`, shared with the cache: a style sheet is read
+    /// where it is (Q-PKG-13); a script's caller copies it.
+    fn take(&mut self, kind: ResourceKind, url: &str) -> Result<Arc<str>, ResourceFailureReason> {
         let result = match self.loaded.get(url) {
             Some(known) => known.clone(),
             None => {
@@ -503,7 +518,7 @@ impl<'a> Fetcher<'a> {
                 .room
                 .checked_sub(source.len())
                 .ok_or(ResourceFailureReason::TooLarge)?;
-            Ok(source.as_ref().to_owned())
+            Ok(source)
         });
         if let Err(reason) = &result {
             self.failures.add(kind, url, reason.clone());
@@ -550,6 +565,16 @@ const MAX_CHECKED_URLS: usize = 4_096;
 /// 1 MiB of CSS takes about 8 ms). The rest are the second pass's, and
 /// stay `<link>`s until it is done.
 const MAX_EARLY_BYTES: usize = 1 << 20;
+
+/// What finishing a page holds for each byte of CSS it writes in, beyond the
+/// byte its load already took from the render's room (Q-PKG-13, measured
+/// with valgrind's heap profilers on pages of 4 and 8 MB of links and
+/// imports: the tree it is read into, the output, and the screens' reading
+/// of it at once, 2 to 3 bytes a byte at the peak, rounded up). Each sheet
+/// written in takes this from [`Limits::memory_bytes`](crate::Limits::memory_bytes)
+/// as its load did; one that doesn't fit stays as written, with
+/// [`ResourceFailureReason::TooLarge`] in the report.
+pub(crate) const FINISH_BYTES_PER_BYTE: usize = 4;
 const MAX_EARLY_CHECKED_URLS: usize = 1_024;
 
 /// What a page's style sheets become, worked out on the printer's tree before
@@ -587,9 +612,12 @@ struct Written {
 struct Loaded {
     id: usize,
     href: String,
-    css: String,
+    css: Arc<str>,
     /// It stays a `<link>` until the second pass writes it in.
     deferred: bool,
+    /// Writing it in was charged when it was planned: only then may the
+    /// second pass write it in.
+    charged: bool,
 }
 
 /// What a page's imports and `data:` sheets add to [`Sheets`].
@@ -676,8 +704,10 @@ impl Sheets {
     /// Writes the plan into `tree`, the same parse it was made on, with
     /// `imports` if given. Every text was escaped where that means the same,
     /// or not planned ([`imports`]).
-    pub(crate) fn apply(&self, tree: &mut Tree, imports: Option<&Imports>) {
-        let mut to_style = |id: usize, css: &str| {
+    /// The imports' texts move into the tree (Q-PKG-13: they were the
+    /// largest copy left).
+    pub(crate) fn apply(&self, tree: &mut Tree, imports: Option<Imports>) {
+        let mut to_style = |id: usize, css: Cow<'_, str>| {
             if let Some(element) = tree.element_mut(id) {
                 element.name =
                     QualName::new(None, element.name.ns.clone(), LocalName::from("style"));
@@ -687,23 +717,23 @@ impl Sheets {
                     tree.nodes[child].parent = None;
                 }
             } else {
-                tree.set_text(id, css.to_owned());
+                tree.set_text(id, css.into_owned());
             }
         };
         for link in &self.links {
-            to_style(link.id, &link.text);
+            to_style(link.id, Cow::Borrowed(&link.text));
         }
         let Some(imports) = imports else {
             return;
         };
-        for (id, css) in &imports.data {
-            to_style(*id, css);
+        for (id, css) in imports.data {
+            to_style(id, Cow::Owned(css));
         }
-        for (id, _, css) in &imports.links {
-            to_style(*id, css);
+        for (id, _, css) in imports.links {
+            to_style(id, Cow::Owned(css));
         }
-        for (id, css) in imports.styles.iter().chain(&imports.link_styles) {
-            tree.set_text(*id, css.clone());
+        for (id, css) in imports.styles.into_iter().chain(imports.link_styles) {
+            tree.set_text(id, css);
         }
     }
 }
@@ -821,6 +851,10 @@ pub(crate) fn plan_links(
     let mut sheets = Sheets::default();
     let mut inliner = Inliner::new(fetcher, gate, true, doc).cap_checked(MAX_EARLY_CHECKED_URLS);
     let mut walked = 0usize;
+    // Bytes of the deferred links planned so far, against the second pass's
+    // written cap ([`imports::MAX_INLINED_BYTES`]): one past it is never
+    // written in, so it takes no room for that (review of #225).
+    let mut deferred = 0usize;
     for (id, href) in stylesheet_links(tree) {
         gate.check()?;
         if is_data(href) || !inliner.fetcher().allows(href) {
@@ -863,6 +897,14 @@ pub(crate) fn plan_links(
         } else {
             None
         };
+        // Writing it in takes room too: a link that doesn't fit stays.
+        let rebased = match rebased {
+            Some(text) if !inliner.fetcher().charge_finish(text.len()) => {
+                left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
+                continue;
+            }
+            rebased => rebased,
+        };
         match rebased {
             Some(text) => {
                 if css.contains('@') {
@@ -871,6 +913,7 @@ pub(crate) fn plan_links(
                         href: href.to_owned(),
                         css,
                         deferred: false,
+                        charged: false,
                     });
                 }
                 sheets.links.push(Written {
@@ -880,12 +923,30 @@ pub(crate) fn plan_links(
                     failed: false,
                 });
             }
-            None if !early || inliner.too_many() => sheets.loaded.push(Loaded {
-                id,
-                href: href.to_owned(),
-                css,
-                deferred: true,
-            }),
+            // The second pass writes it in if it fits its cap: its room is
+            // taken now, in tree order with the others', so a later link's
+            // load can't take it.
+            None if (!early || inliner.too_many())
+                && deferred.saturating_add(css.len()) <= imports::MAX_INLINED_BYTES
+                && !inliner.fetcher().charge_finish(css.len()) =>
+            {
+                left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
+            }
+            None if !early || inliner.too_many() => {
+                // Charged above if it fits the cap; past it, the second
+                // pass leaves it as written.
+                let charged = deferred.saturating_add(css.len()) <= imports::MAX_INLINED_BYTES;
+                if charged {
+                    deferred += css.len();
+                }
+                sheets.loaded.push(Loaded {
+                    id,
+                    href: href.to_owned(),
+                    css,
+                    deferred: true,
+                    charged,
+                });
+            }
             None => left(
                 inliner.fetcher(),
                 href,
@@ -936,12 +997,14 @@ pub(crate) fn plan_imports(
         }
         for link in &sheets.loaded {
             gate.check()?;
-            let (id, href, css) = (link.id, link.href.as_str(), link.css.as_str());
+            let (id, href, css) = (link.id, link.href.as_str(), &*link.css);
             let mut text = None;
             if link.deferred {
                 inliner.met(href);
-                // Its text is rewritten here: it counts as written.
-                if !inliner.write(css.len()) {
+                // The room writing it in takes was taken in the first pass,
+                // if it fit the cap then. Its text is rewritten here: it
+                // counts as written.
+                if !link.charged || !inliner.write(css.len()) {
                     left(
                         inliner.fetcher(),
                         href,
@@ -1277,6 +1340,7 @@ mod tests {
                 href: "a.css".into(),
                 css: "@Import 'b.css';".into(),
                 deferred: false,
+                charged: false,
             }],
             ..Sheets::default()
         };

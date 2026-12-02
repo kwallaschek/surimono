@@ -73,6 +73,7 @@ mod tree;
 
 use std::borrow::Cow;
 use std::ops::Range;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -225,7 +226,25 @@ impl Block {
 
 /// The URL as it would be resolved, if it can be.
 fn resolves(url: &str) -> bool {
-    Url::parse("file:///").is_ok_and(|base| base.join(url).is_ok())
+    // A path, query and fragment of plain characters joins any base: no
+    // parse for each of a sheet's URLs (Q-PKG-13: a 4 MB sheet of 100,000
+    // URLs spent a fifth of its finish here, parsing the base each time).
+    if plain_reference(url) {
+        return true;
+    }
+    static BASE: OnceLock<Option<Url>> = OnceLock::new();
+    let base = BASE.get_or_init(|| Url::parse("file:///").ok());
+    base.as_ref().is_some_and(|base| base.join(url).is_ok())
+}
+
+/// Whether `url` is a relative reference with no scheme, no authority and
+/// only characters the URL parser takes as they are or percent-encodes
+/// (never a reason to fail): its path, query and fragment.
+fn plain_reference(url: &str) -> bool {
+    !url.starts_with("//")
+        && url
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=@/%?#".contains(&b))
 }
 
 /// What a piece of CSS is.
@@ -487,6 +506,7 @@ fn screen_style(
     budget: &mut Budget,
     gate: &Gate<'_>,
 ) -> Result<(), Error> {
+    // Read where it is (Q-PKG-13): a copy is made only for a new text.
     let text = tree.text_of(id);
     if text.len() > MAX_CSS_BYTES {
         budget.over("too much CSS");
@@ -497,10 +517,15 @@ fn screen_style(
     let foreign = tree
         .element(id)
         .is_some_and(|e| e.name.ns != html5ever::ns!(html));
-    if fixed.is_some() || (foreign && css.contains("</")) {
+    let new = if fixed.is_some() || (foreign && css.contains("</")) {
         // Decoded, it may hold what would end the element; `\/` is `/` in CSS.
         let css = fixed.map_or(css, Cow::Owned);
-        tree.set_text(id, css.replace("</", "<\\/"));
+        Some(css.replace("</", "<\\/"))
+    } else {
+        None
+    };
+    if let Some(new) = new {
+        tree.set_text(id, new);
     }
     Ok(())
 }
@@ -576,7 +601,7 @@ pub(crate) struct Finish {
 /// improvement, never the reason a page fails or prints differently, and
 /// costs a page no time before that first result.
 pub(crate) fn finish_page(
-    html: &str,
+    html: Cow<'_, str>,
     finish: Finish,
     mut fetcher: Option<&mut Fetcher<'_>>,
     gate: &Gate<'_>,
@@ -589,18 +614,19 @@ pub(crate) fn finish_page(
         max_depth: MAX_DEPTH,
         max_attributes: MAX_ATTRIBUTES,
     };
+    let screen = |tree: &mut Tree| screen_tree(tree, finish.keep_scripts, gate);
     let pass = |tree: &mut Tree| -> Result<String, Error> {
-        screen_tree(tree, finish.keep_scripts, gate)?;
+        screen(tree)?;
         tree.to_html(finish.max_bytes, gate)
     };
     let loads = fetcher.as_ref().is_some_and(|f| f.has_loader());
     let (sheets, mut tree) = match fetcher.as_deref_mut() {
         Some(fetcher) if loads => {
-            let tree = Tree::parse(html, limits, gate)?;
+            let tree = Tree::parse(&html, limits, gate)?;
             let doc = safe::declared_encoding(&tree);
             (plan_links(&tree, fetcher, gate, doc)?, tree)
         }
-        _ => (Sheets::default(), Tree::parse(html, limits, gate)?),
+        _ => (Sheets::default(), Tree::parse(&html, limits, gate)?),
     };
     sheets.apply(&mut tree, None);
     // Q-PKG-12: the links written in, only where the page prints alike
@@ -614,16 +640,19 @@ pub(crate) fn finish_page(
         let known = |href: &str| known_sheet(fetcher, href);
         first_why = safe::links::not_neutral(&tree, &written, finish.keep_scripts, &known, gate)?;
         if first_why.is_some() {
-            tree = Tree::parse(html, limits, gate)?;
+            tree = Tree::parse(&html, limits, gate)?;
         }
     }
     let settle = |mut out: String| -> Result<String, Error> {
         for _ in 0..MAX_PASSES {
-            let again = pass(&mut Tree::parse(&out, limits, gate)?)?;
-            if again == out {
+            // Compared as it is written, not written out: a page that has
+            // settled, nearly every one, costs no second copy (Q-PKG-13).
+            let mut tree = Tree::parse(&out, limits, gate)?;
+            screen(&mut tree)?;
+            if tree.writes(&out, finish.max_bytes, gate)? {
                 return Ok(out);
             }
-            out = again;
+            out = tree.to_html(finish.max_bytes, gate)?;
         }
         Err(Error::PageFailed {
             message: format!("the page's markup still changed after {MAX_PASSES} parses"),
@@ -631,17 +660,11 @@ pub(crate) fn finish_page(
     };
     let finished = |out: String| -> Result<String, Error> {
         if finish.printer_safe
-            && let Some(safe) = printer_safe(&out, limits, finish.max_bytes, gate, pass)?
+            && let Some(safe) = printer_safe(&out, limits, finish.max_bytes, gate, screen)?
         {
             return Ok(safe);
         }
         Ok(out)
-    };
-    let first = pass(&mut tree)?;
-    drop(tree);
-    let plain = finished(settle(first)?)?;
-    let Some(fetcher) = fetcher else {
-        return Ok(plain);
     };
     // Links kept for any reason but an import not loaded yet stay kept: the
     // same CSS would keep them in the second pass, and keep its imports out
@@ -649,7 +672,17 @@ pub(crate) fn finish_page(
     let retry = first_why
         .as_ref()
         .is_none_or(|why| why.starts_with(safe::links::UNREAD_IMPORT));
-    if !retry || !sheets.may_import(html) {
+    // The page as it came is read again only by a second pass: otherwise it
+    // goes now, before the first result is written (Q-PKG-13).
+    let again = fetcher.is_some() && retry && sheets.may_import(&html);
+    let html = again.then_some(html);
+    let first = pass(&mut tree)?;
+    drop(tree);
+    let plain = finished(settle(first)?)?;
+    let Some(fetcher) = fetcher else {
+        return Ok(plain);
+    };
+    let Some(html) = html else {
         if let Some(why) = first_why {
             for url in sheets.candidates() {
                 fetcher
@@ -658,14 +691,14 @@ pub(crate) fn finish_page(
             }
         }
         return Ok(plain);
-    }
+    };
     // Then with the imports and the deferred links (and, if the first pass
     // kept them, every link), in the time that is left.
     let mut first_url = None;
     let mut refused = Vec::new();
     let mut second_why = None;
     let mut with_imports = || -> Result<Option<String>, Error> {
-        let mut tree = Tree::parse(html, limits, gate)?;
+        let mut tree = Tree::parse(&html, limits, gate)?;
         let doc = safe::declared_encoding(&tree);
         let imports = plan_imports(
             &tree,
@@ -680,8 +713,9 @@ pub(crate) fn finish_page(
         if imports.is_empty() && first_why.is_none() {
             return Ok(None);
         }
-        sheets.apply(&mut tree, Some(&imports));
         let written = sheets.written(Some(&imports));
+        let styles = imports.page_styles();
+        sheets.apply(&mut tree, Some(imports));
         let known = |href: &str| known_sheet(fetcher, href);
         if !written.is_empty() {
             second_why =
@@ -691,7 +725,6 @@ pub(crate) fn finish_page(
             }
         }
         screen_tree(&mut tree, finish.keep_scripts, gate)?;
-        let styles = imports.page_styles();
         if !styles.is_empty() && safe::may_show(&tree, &styles, gate)? {
             second_why = Some("the page's CSS may show a <style> its imports would change".into());
             return Ok(None);
@@ -774,7 +807,7 @@ fn printer_safe(
     limits: TreeLimits,
     max_bytes: usize,
     gate: &Gate<'_>,
-    pass: impl Fn(&mut Tree) -> Result<String, Error>,
+    screen: impl Fn(&mut Tree) -> Result<(), Error>,
 ) -> Result<Option<String>, Error> {
     // Nothing a rewrite starts from: most pages stop here.
     let media = out
@@ -804,14 +837,16 @@ fn printer_safe(
             return Ok(None);
         }
         let written = tree.to_html(max_bytes, gate)?;
+        drop(tree);
         // Linear in bytes the parse above already read, so cheaper than it
         // and bounded as it is (by `max_bytes`); not counted in the pass's
         // steps, as the parse and the serialization aren't.
         if charset == safe::Charset::Undeclared && !safe::detected_alike(out, &written) {
             return Ok(None);
         }
-        let again = pass(&mut Tree::parse(&written, limits, gate)?)?;
-        Ok((again == written).then_some(written))
+        let mut again = Tree::parse(&written, limits, gate)?;
+        screen(&mut again)?;
+        Ok(again.writes(&written, max_bytes, gate)?.then_some(written))
     };
     match rewritten() {
         Ok(safe) => Ok(safe),
@@ -826,6 +861,42 @@ fn printer_safe(
 mod tests {
     use super::*;
 
+    /// The plain path of [`resolves`] answers as the URL parser does, over
+    /// every string of up to three characters of its alphabet and a few
+    /// others, and some longer ones.
+    #[test]
+    fn a_plain_reference_resolves_as_parsed() {
+        let base = Url::parse("file:///").unwrap_or_else(|e| panic!("{e}"));
+        let alphabet: Vec<char> = "aZ09-._~!$&'()*+,;=@/%?#:\\ []|^{}\u{e9}".chars().collect();
+        let mut all = vec![String::new()];
+        for _ in 0..3 {
+            let longer: Vec<String> = all
+                .iter()
+                .flat_map(|s| alphabet.iter().map(move |c| format!("{s}{c}")))
+                .collect();
+            all.extend(longer);
+        }
+        all.extend(
+            [
+                "img/a.png",
+                "../x/%zz",
+                "a?b#c",
+                "//host/x",
+                "a:b",
+                "%41%",
+                "@x",
+                "=;,",
+            ]
+            .map(str::to_owned),
+        );
+        for url in &all {
+            assert_eq!(resolves(url), base.join(url).is_ok(), "{url:?}");
+            if plain_reference(url) {
+                assert!(base.join(url).is_ok(), "{url:?}");
+            }
+        }
+    }
+
     const WIDE: usize = usize::MAX / 8;
 
     fn finish(html: &str, keep_scripts: bool, max_bytes: usize) -> Result<String, Error> {
@@ -836,7 +907,7 @@ mod tests {
             max_bytes,
             printer_safe: false,
         };
-        finish_page(html, finish, None, &gate)
+        finish_page(Cow::from(html), finish, None, &gate)
     }
 
     fn document(body: &str) -> String {
@@ -1373,19 +1444,19 @@ mod tests {
         let stop = AtomicBool::new(true);
         let gate = Gate::new(&stop, Duration::from_secs(60));
         assert!(matches!(
-            finish_page(&html, finishing, None, &gate),
+            finish_page(Cow::from(&*html), finishing, None, &gate),
             Err(Error::Cancelled)
         ));
         let stop = AtomicBool::new(false);
         let gate = Gate::new(&stop, Duration::ZERO);
         assert!(matches!(
-            finish_page(&html, finishing, None, &gate),
+            finish_page(Cow::from(&*html), finishing, None, &gate),
             Err(Error::PageTimeLimit)
         ));
         // A tag that never ends is stopped between chunks.
         let tag = format!("<p {}", "a".repeat(1 << 20));
         assert!(matches!(
-            finish_page(&tag, finishing, None, &gate),
+            finish_page(Cow::from(&*tag), finishing, None, &gate),
             Err(Error::PageTimeLimit)
         ));
         // CSS: past its first look at the gate, a stop still gets through.

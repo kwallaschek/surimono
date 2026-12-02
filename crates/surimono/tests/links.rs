@@ -497,3 +497,116 @@ fn links_with_many_names_render() {
     assert!(out.html.contains("<link rel=\"stylesheet\" href=\"a.css\""));
     assert!(left(&out, "a.css"), "{:?}", out.report.failed);
 }
+
+/// Q-PKG-13: writing a sheet into the page takes room from
+/// `Limits::memory_bytes` (4 bytes for each byte of CSS) as its load did.
+/// Past it the sheet stays as written, the link a link and the import an
+/// `@import`, each with `TooLarge` in the report, and the page renders: never
+/// an allocation failure, and never the reason a page fails. With the
+/// default limit the same page has both written in.
+#[test]
+fn a_sheet_past_the_memory_limit_stays_as_written() {
+    let sheet = |n: &str| -> String {
+        (0..30_000)
+            .map(|i| format!(".{n}{i}{{color:#{:06x};margin:{}px}}\n", i * 7919, i % 17))
+            .collect()
+    };
+    let (linked, imported) = (sheet("l"), sheet("m"));
+    assert!(linked.len() > 800_000 && imported.len() > 800_000);
+    let page = "<!doctype html><title>t</title><style>@import 'css/m.css';</style>\
+                <link rel=stylesheet href=css/l.css><p class=l1>x";
+    let render = |memory_bytes: usize| {
+        let (linked, imported) = (linked.clone(), imported.clone());
+        let loader = ResourceLoader::new(["css/"], move |url: &str| match url {
+            "css/l.css" => Ok(linked.clone().into_bytes()),
+            "css/m.css" => Ok(imported.clone().into_bytes()),
+            _ => Err("no".to_owned()),
+        });
+        let limits = Limits {
+            memory_bytes,
+            time: Duration::from_secs(20) * time_scale(),
+            ..Limits::default()
+        };
+        let r = Renderer::new(options().resource_loader(loader).limits(limits))
+            .unwrap_or_else(|e| panic!("{e}"));
+        r.render_page(page).unwrap_or_else(|e| panic!("{e}"))
+    };
+    let roomy = render(Limits::DEFAULT_MEMORY_BYTES);
+    assert!(roomy.report.failed.is_empty(), "{:?}", roomy.report.failed);
+    assert!(roomy.html.contains(".l1{") && roomy.html.contains(".m1{"));
+    assert!(!roomy.html.contains("<link"));
+    // Room for both loads, not for writing them in: the loads take about
+    // 1.8 MB of the 4 MiB, writing either in 3.6 MB more.
+    let tight = render(4 << 20);
+    assert!(
+        tight
+            .html
+            .contains(r#"<link rel="stylesheet" href="css/l.css">"#),
+        "{}",
+        &tight.html[..tight.html.len().min(2_000)]
+    );
+    assert!(tight.html.contains("@import 'css/m.css';"));
+    assert!(!tight.html.contains(".l1{") && !tight.html.contains(".m1{"));
+    let lines: Vec<_> = tight
+        .report
+        .failed
+        .iter()
+        .map(|f| (f.url.as_str(), f.reason.clone()))
+        .collect();
+    assert!(
+        lines.contains(&("css/l.css", ResourceFailureReason::TooLarge)),
+        "{lines:?}"
+    );
+    assert!(
+        lines.contains(&("css/m.css", ResourceFailureReason::TooLarge)),
+        "{lines:?}"
+    );
+}
+
+/// Review of #225: a deferred link past the second pass's 8 MiB written cap
+/// is never written in, so it takes no room for that, and the loads after it
+/// aren't refused for room it would have taken. Fifteen links of 1 MiB at
+/// the default limits all load, as on main (the head of #225 reported the
+/// last three `TooLarge`).
+#[test]
+fn links_past_the_written_cap_take_no_room_for_it() {
+    let sheet = |n: usize| -> String {
+        let mut css = String::new();
+        let mut i = 0;
+        while css.len() < (1 << 20) - 64 {
+            css.push_str(&format!(
+                ".s{n}_{i}{{color:#{:06x};margin:{}px}}\n",
+                i * 7919,
+                i % 17
+            ));
+            i += 1;
+        }
+        css
+    };
+    let files: Vec<(String, Vec<u8>)> = (0..15)
+        .map(|n| (format!("css/s{n}.css"), sheet(n).into_bytes()))
+        .collect();
+    let r = Renderer::new(
+        options()
+            .resource_loader(ResourceLoader::from_map(files))
+            .limits(Limits {
+                time: Duration::from_secs(60) * time_scale(),
+                ..Limits::default()
+            }),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let links: String = (0..15)
+        .map(|n| format!("<link rel=stylesheet href=css/s{n}.css>"))
+        .collect();
+    let out = r
+        .render_page(&format!("<!doctype html><title>t</title>{links}<p>x"))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let too_large: Vec<_> = out
+        .report
+        .failed
+        .iter()
+        .filter(|f| f.reason == ResourceFailureReason::TooLarge)
+        .map(|f| f.url.as_str())
+        .collect();
+    assert!(too_large.is_empty(), "{too_large:?}");
+}

@@ -289,6 +289,7 @@
 //!     every page with such text differently with the rule, so the value is
 //!     to be measured again at each Chromium pin.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use cssparser::{Parser, ParserInput, Token};
@@ -639,7 +640,7 @@ const BORDER_PROPERTIES: &[&str] = &[
 /// the values on their own lists. Not here, among others: `direction`,
 /// `unicode-bidi`, `writing-mode`, `white-space-collapse`, `text-wrap-mode`,
 /// `line-clamp`, and anything prefixed that isn't listed.
-const NEWLINE_PROPERTIES: &[&str] = &[
+pub(super) const NEWLINE_PROPERTIES: &[&str] = &[
     "-moz-osx-font-smoothing",
     "-webkit-appearance",
     "-webkit-border-radius",
@@ -1008,14 +1009,25 @@ fn loads_document(e: &Element) -> bool {
 /// The text of the `<style>` at `id` as Chrome applies it: its own text
 /// children, together. None of the text in an element under it, which the
 /// pass leaves alone anyway (assumption 1).
-fn own_text(tree: &Tree, id: usize) -> String {
-    let mut text = String::new();
-    for &child in &tree.nodes[id].children {
-        if let Data::Text(t) = &tree.nodes[child].data {
-            text.push_str(t);
+fn own_text(tree: &Tree, id: usize) -> Cow<'_, str> {
+    let mut texts =
+        tree.nodes[id]
+            .children
+            .iter()
+            .filter_map(|&child| match &tree.nodes[child].data {
+                Data::Text(t) => Some(t.as_str()),
+                _ => None,
+            });
+    // One text, as nearly always: read where it is (Q-PKG-13).
+    match (texts.next(), texts.clone().next()) {
+        (None, _) => Cow::Borrowed(""),
+        (Some(only), None) => Cow::Borrowed(only),
+        (Some(first), Some(_)) => {
+            let mut text = first.to_owned();
+            texts.for_each(|t| text.push_str(t));
+            Cow::Owned(text)
         }
     }
-    text
 }
 
 /// Whether `c` is laid out right to left, or steers what is: Hebrew, Arabic
@@ -1468,7 +1480,7 @@ struct Sheet {
 
 fn sheet(rules: &Rules, work: &mut Work<'_>) -> Result<Sheet, Stop> {
     let mut sheet = Sheet {
-        measured: true,
+        measured: !rules.unmeasured,
         borders: !rules.flags.revert_layer,
         ..Sheet::default()
     };
@@ -2123,7 +2135,7 @@ impl Media {
 fn plan_media(
     tree: &Tree,
     facts: &Facts,
-    texts: &[(usize, String)],
+    texts: &[(usize, Cow<'_, str>)],
     work: &mut Work<'_>,
 ) -> Result<Media, Stop> {
     let mut plan = Media::default();
@@ -2176,7 +2188,7 @@ fn plan_media(
 /// Its `media` changes only where nothing reads the attribute (assumption 20).
 fn write_media(
     tree: &mut Tree,
-    plan: &Media,
+    plan: &mut Media,
     rules: &Rules,
     sheet: &Sheet,
     work: &mut Work<'_>,
@@ -2195,9 +2207,10 @@ fn write_media(
         }
         Ok(true)
     };
-    for (id, text) in &plan.texts {
+    // Each new text moves into the tree (Q-PKG-13: it was copied).
+    for (id, text) in &mut plan.texts {
         if !plan.never.contains(id) && hidden(tree, *id, work)? {
-            tree.set_text(*id, text.clone());
+            tree.set_text(*id, std::mem::take(text));
             changed = true;
         }
     }
@@ -2298,7 +2311,7 @@ fn may_show_within(tree: &Tree, styles: &[usize], work: &mut Work<'_>) -> Result
     for &id in &facts.styles {
         let css = own_text(tree, id);
         work.step(1 + css.len() as u64 / 64)?;
-        rules.read_sheet(id, css, work.gate).map_err(Stop::Gate)?;
+        rules.read_sheet(id, &css, work.gate).map_err(Stop::Gate)?;
         work.step((rules.tokens() - read) as u64)?;
         read = rules.tokens();
     }
@@ -2308,7 +2321,7 @@ fn may_show_within(tree: &Tree, styles: &[usize], work: &mut Work<'_>) -> Result
         };
         for a in e.attrs.iter().filter(|a| a.name.local.as_ref() == "style") {
             rules
-                .read_attribute(id, a.value.to_string(), work.gate)
+                .read_attribute(id, &a.value, work.gate)
                 .map_err(Stop::Gate)?;
             work.step(1 + (rules.tokens() - read) as u64)?;
             read = rules.tokens();
@@ -2359,23 +2372,27 @@ fn rewrite_within(tree: &mut Tree, ascii: bool, work: &mut Work<'_>) -> Result<b
         let css = own_text(tree, id);
         work.step(1 + css.len() as u64 / 64)?;
         if !borders {
-            let lower = css.to_ascii_lowercase();
+            // In any case, without a lower-case copy of the sheet (Q-PKG-13).
             borders = ["border-bottom", "border-left", "border-right"]
                 .iter()
-                .any(|side| lower.contains(side));
+                .any(|side| {
+                    css.as_bytes()
+                        .windows(side.len())
+                        .any(|w| w.eq_ignore_ascii_case(side.as_bytes()))
+                });
         }
         texts.push((id, css));
     }
     let cjk = !ascii && ideographic(tree, work)?;
     let others = !facts.sizes.is_empty() || !facts.pres.is_empty() || borders || cjk;
-    let media = plan_media(tree, &facts, &texts, work)?;
+    let mut media = plan_media(tree, &facts, &texts, work)?;
     if !others && !media.pending() {
         return Ok(false);
     }
     let mut rules = Rules::default();
     let mut read = 0;
     for (id, css) in texts {
-        rules.read_sheet(id, css, work.gate).map_err(Stop::Gate)?;
+        rules.read_sheet(id, &css, work.gate).map_err(Stop::Gate)?;
         work.step((rules.tokens() - read) as u64)?;
         read = rules.tokens();
     }
@@ -2385,7 +2402,7 @@ fn rewrite_within(tree: &mut Tree, ascii: bool, work: &mut Work<'_>) -> Result<b
         };
         for a in e.attrs.iter().filter(|a| a.name.local.as_ref() == "style") {
             rules
-                .read_attribute(id, a.value.to_string(), work.gate)
+                .read_attribute(id, &a.value, work.gate)
                 .map_err(Stop::Gate)?;
             work.step(1 + (rules.tokens() - read) as u64)?;
             read = rules.tokens();
@@ -2400,7 +2417,7 @@ fn rewrite_within(tree: &mut Tree, ascii: bool, work: &mut Work<'_>) -> Result<b
         return Ok(false);
     }
     let sheet = sheet(&rules, work)?;
-    let mut changed = write_media(tree, &media, &rules, &sheet, work)?;
+    let mut changed = write_media(tree, &mut media, &rules, &sheet, work)?;
     if !others || flags.import || facts.links {
         return Ok(changed);
     }
@@ -2465,7 +2482,7 @@ mod tests {
             max_bytes,
             printer_safe,
         };
-        finish_page(html, finish, None, &gate)
+        finish_page(Cow::from(html), finish, None, &gate)
     }
 
     fn safe(html: &str) -> String {
@@ -2815,7 +2832,7 @@ mod tests {
                 max_bytes: WIDE,
                 printer_safe,
             };
-            finish_page(&html, finish, None, &gate).unwrap_or_else(|e| panic!("{e}"))
+            finish_page(Cow::from(&*html), finish, None, &gate).unwrap_or_else(|e| panic!("{e}"))
         };
         assert_eq!(run(true, true), run(true, false));
         assert_ne!(run(false, true), run(false, false));
@@ -3176,7 +3193,7 @@ mod tests {
             Err(Error::PageTimeLimit)
         ));
         assert!(matches!(
-            finish_page(&html, finish, None, &late),
+            finish_page(Cow::from(&*html), finish, None, &late),
             Err(Error::PageTimeLimit)
         ));
     }
@@ -3196,7 +3213,7 @@ mod tests {
         let settled = plain(&html);
         let stop = AtomicBool::new(false);
         let wide = Gate::new(&stop, Duration::from_secs(600));
-        let screen = |tree: &mut Tree| tree.to_html(WIDE, &wide);
+        let screen = |tree: &mut Tree| tree.to_html(WIDE, &wide).map(drop);
         let run =
             |gate: &Gate<'_>| super::super::printer_safe(&settled, LIMITS, WIDE, gate, screen);
         assert!(matches!(run(&wide), Ok(Some(_))));
@@ -4282,7 +4299,7 @@ mod tests {
             let settled = plain(&html);
             let stop = AtomicBool::new(false);
             let wide = Gate::new(&stop, Duration::from_secs(600));
-            let screen = |tree: &mut Tree| tree.to_html(WIDE, &wide);
+            let screen = |tree: &mut Tree| tree.to_html(WIDE, &wide).map(drop);
             let started = std::time::Instant::now();
             let gate = Gate::new(&stop, Duration::from_millis(500));
             let result = super::super::printer_safe(&settled, LIMITS, WIDE, &gate, screen);

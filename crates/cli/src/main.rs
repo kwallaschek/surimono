@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use surimono::{
     Error, ErrorPolicy, LayoutQueries, Limits, Options, PageReport, Renderer,
-    ResourceFailureReason, ResourceLoader, SettleReason, TextMode,
+    ResourceFailureReason, ResourceKind, ResourceLoader, SettleReason, TextMode,
 };
 
 const HELP: &str = "\
@@ -527,6 +527,11 @@ fn warn(report: &PageReport) {
             ResourceFailureReason::PageTimeLimit => "not written into the page",
             ResourceFailureReason::UrlsNotRebased | ResourceFailureReason::LeftAsWritten(_) => {
                 "left as a link"
+            }
+            // Past the memory limit a style sheet may have loaded and not
+            // fit being written in (Q-PKG-13); the report doesn't say which.
+            ResourceFailureReason::TooLarge if failed.kind == ResourceKind::Stylesheet => {
+                "not loaded or not written into the page"
             }
             _ => "not loaded",
         };
