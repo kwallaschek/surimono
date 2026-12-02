@@ -23,6 +23,7 @@ use crate::backend;
 use crate::error::Error;
 use crate::options::{LayoutQueries, Options};
 use crate::print::{self, Finish, Gate};
+use crate::resources::BaseHint;
 use crate::resources::{
     Failures, Fetcher, ResourceFailure, ResourceFailureReason, ResourceKind, ResourceLoader, Source,
 };
@@ -512,6 +513,12 @@ fn run_loaded(setup: &Setup, rt: &mut DomRuntime, job: &Job) -> PageResult {
         keep_scripts: setup.keep_scripts,
         max_bytes: setup.output_bytes,
         printer_safe: setup.printer_safe,
+        // Only a loader is asked for what a `<base>` changes.
+        base: if fetcher.has_loader() {
+            print::base_hint(&job.html, &html, &gate)?
+        } else {
+            BaseHint::None
+        },
     };
     // With no loader, only the `data:` style sheets a printer-safe output
     // writes in: the plain output stays the DOM.
