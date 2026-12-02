@@ -623,8 +623,17 @@ fn a_sheet_past_the_memory_limit_is_not_said_to_be_unloaded() {
     let f = font();
     let dir = temp_dir("big-link");
     let css = dir.join("l.css");
-    let sheet: String = (0..30_000)
-        .map(|i| format!(".l{i}{{color:#{:06x};margin:{}px}}\n", i * 7919, i % 17))
+    // About 2 MB: it loads within the 8 MiB limit, and writing it in (4 more
+    // bytes a byte, #225) would pass it. (4 MiB and half the sheet until
+    // P2-DOM-26, whose glue left a plain scripted page about 10 KB of that.)
+    let sheet: String = (0..60_000)
+        .map(|i| {
+            format!(
+                ".l{i}{{color:#{:06x};margin:{}px}}\n",
+                (i * 7919) % 0x1000000,
+                i % 17
+            )
+        })
         .collect();
     std::fs::write(&css, sheet).unwrap_or_else(|e| panic!("{e}"));
     let resource = format!("l.css={}", css.display());
@@ -636,7 +645,7 @@ fn a_sheet_past_the_memory_limit_is_not_said_to_be_unloaded() {
             &f,
             "--scripts",
             "--memory-mb",
-            "4",
+            "8",
             "--resource",
             &resource,
         ],

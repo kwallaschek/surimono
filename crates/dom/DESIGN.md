@@ -1632,24 +1632,38 @@ for (HTML, in the document, `rel` has `stylesheet`, an `href` that isn't only sp
 as the caller's `Arc<str>`, not copied, in `Document::link_sheets` by node id; a node
 that goes takes its entry with it, so a reused id starts with none. A link the caller
 had nothing for gets an empty, readable sheet, as Chromium 153 makes of a 404 or a
-`text/plain` answer. Whether the sheet blocked the scripts is read then: an `alternate`
-link, or one whose `media` the window doesn't match, is null until the document is
-complete (Chromium: null at the parser's scripts and at `DOMContentLoaded`, a sheet at
-`load`). The glue gives a sheet only while the link still is a style sheet link
-(`rel`, `disabled`, `type`, `href` read again); its `href` is `link.href` when the
-sheet was made. Its rules are parsed in Rust from the held text, stoppably, the first
-time a script reads them, and stay one string with field offsets: a rule's record is
-made when it is asked for, so a sheet of a few MB costs about twice its size in the
-heap (measured: `cssRules.length` of 500,000 rules, 12 MB, in the default 64 MiB; a
-loop over every rule's `cssText` fits about 100,000). An edit makes them all records.
-An edit to a linked sheet stays in the heap: the printer reads the link's sheet from
-the caller, so `insertRule`, `deleteRule` and `disabled` on a linked sheet don't
-reach the print (a gap). A URL with a scheme other than `data:`, or `//`, without
-`crossorigin` may be another origin's (the page's address is unknown here): its
-`cssRules`, `rules`, `insertRule` and `deleteRule` throw `SecurityError`, as
-Chromium's do for another origin (CSSOM §6.1.1, origin-clean flag). A link a script
-inserts, or whose `href` it changes, loads nothing here: it has no sheet, or keeps
-the old one, and fires no `load`.
+`text/plain` answer. Giving the sheets reads nothing of a link but its node and its
+`href`: whether the sheet blocked the scripts is read in Rust when a script first asks
+(an `alternate` link, or one whose `media` the window doesn't match, is null until the
+document is complete; Chromium: null at the parser's scripts and at `DOMContentLoaded`,
+a sheet at `load`), under the script's time limit. Rust also says, at each ask,
+whether the link still is a style sheet link (`rel`, `disabled`, `type`, `href`, read
+where they are, so a long `href` isn't copied into the heap). A sheet's record has
+its rule list, media list and `href` (`link.href`, whose base lookup is O(n)) made
+when first asked for, so `document.styleSheets.length` over 50,000 links costs a
+record each. Its rules are parsed in Rust from the held text, stoppably, the first
+time a script reads them, and written out as they are found, one short record a
+rule (`\0kind\0n\0text`, the selector being the text's first `n` units), refused
+with a memory-limit error once the answer would pass the script's heap or the
+document's room: #228's review measured 56 bytes a byte of CSS held outside every
+limit before this, and a process abort under an address cap. In the heap they stay
+that one string with 4 bytes a rule for where it starts; a rule's record is made when
+it is asked for, and an edit makes them all records. Measured in a release build:
+3 MB of `a{}` (a million rules) read in 1.0 s at a 55 MB peak; about 7 MB of them
+read within the default 2 s, and past 18 MB the answer passes the default 64 MiB
+heap, a typed error (45 MB: 314 MB peak, the loader's and the fetcher's copies
+included). Real rules cost about 2 bytes a byte. A loop over every rule's `cssText`
+fits about 100,000 rules. An edit to a linked sheet stays in the heap: the printer
+reads the link's sheet from the caller, so `insertRule`, `deleteRule` and `disabled`
+on a linked sheet don't reach the print (a gap). Every sheet the caller gave is
+readable, whatever its URL: with no page address (P2-MOD-05) a sheet linked by an
+absolute URL may be the page's own, and Chromium reads that one (CSSOM §6.1.1 keeps
+another origin's rules from a script, which Chromium does: a gap, COMPAT).
+`CSSStyleRule.style` is a `CSSStyleDeclaration` on an HTML element in no tree whose
+`style` is the rule's declarations (`host.rs`, `rule_style`), made when first asked
+for: it reads as an element's `style` does, and a write changes it for the script
+only (`parentRule` is null). A link a script inserts, or whose `href` it changes,
+loads nothing here: it has no sheet, or keeps the old one, and fires no `load`.
 
 `media` is a `MediaList` (`mediaText`, `length`, `item`; `appendMedium` and
 `deleteMedium` aren't bound) from the element's `media` when the sheet is made,

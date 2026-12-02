@@ -85,18 +85,24 @@
     });
     return s;
   }
+  // Its rule list and media list are made when first asked for: a page with
+  // many links that only counts its sheets makes one record a sheet.
   function sheetRecord(owner) {
     const s = make(I_CSSStyleSheet);
     s.owner = owner; s.link = false; s.href = null;
-    s.mediaText = serializeMedia(attrOf(owner, 'media'));
-    s.mediaList = undefined;
+    s.mediaList = undefined; s.list = undefined;
     s.disabled = startsDisabled(owner);
-    const l = make(I_CSSRuleList);
-    l.sheet = s;
-    l.count = () => (s.rules !== undefined ? s.rules.n : lazyOf(s).n);
-    l.item = (i) => (s.rules !== undefined ? s.rules[i].w : lazyRule(s, i).w);
-    s.list = indexed(l).w;
     return s;
+  }
+  function listOf(s) {
+    if (s.list === undefined) {
+      const l = make(I_CSSRuleList);
+      l.sheet = s;
+      l.count = () => (s.rules !== undefined ? s.rules.n : lazyOf(s).n);
+      l.item = (i) => (s.rules !== undefined ? s.rules[i].w : lazyRule(s, i).w);
+      s.list = indexed(l).w;
+    }
+    return s.list;
   }
   // A linked sheet's rules: one string and its fields' offsets, a record made
   // per rule asked for, all of them on an edit (DESIGN.md, "Linked sheets").
@@ -212,8 +218,8 @@
     return v === null || v === '' ? null : v;
   };
   H.CSSStyleSheet_ownerRule = () => null;
-  H.CSSStyleSheet_cssRules = (s) => s.list;
-  H.CSSStyleSheet_rules = (s) => s.list;
+  H.CSSStyleSheet_cssRules = (s) => listOf(s);
+  H.CSSStyleSheet_rules = (s) => listOf(s);
   // A sheet its element has replaced still works, and is nothing to the page.
   function current_(s) {
     const e = s.owner;
@@ -364,7 +370,8 @@
   function mediaOf(s) {
     if (s.mediaList === undefined) {
       const m = make(I_MediaList);
-      m.queries = queries(s.mediaText);
+      // The element's `media` now: the list is made when first asked for.
+      m.queries = queries(serializeMedia(attrOf(s.owner, 'media')));
       m.count = () => m.queries.n;
       m.item = (i) => m.queries[i];
       s.mediaList = indexed(m);
