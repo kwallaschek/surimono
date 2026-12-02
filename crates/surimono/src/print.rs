@@ -837,9 +837,11 @@ pub(crate) fn base_hint(source: &str, out: &str, gate: &Gate<'_>) -> Result<Base
 /// (so not `<basefont`): every `<base>` element a parser makes has one.
 fn has_base_tag(html: &str) -> bool {
     let b = html.as_bytes();
-    b.windows(5).enumerate().any(|(i, w)| {
-        w[0] == b'<'
-            && w[1..].eq_ignore_ascii_case(b"base")
+    // `match_indices` on a `char` finds each `<` with `memchr`: a scan of a
+    // page costs well under a millisecond per MiB.
+    html.match_indices('<').any(|(i, _)| {
+        b.get(i + 1..i + 5)
+            .is_some_and(|w| w.eq_ignore_ascii_case(b"base"))
             && b.get(i + 5)
                 .is_none_or(|&c| matches!(c, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ' | b'/' | b'>'))
     })
