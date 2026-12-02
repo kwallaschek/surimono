@@ -463,3 +463,132 @@ fn a_page_with_a_base_renders_alike_twice() {
     asked.sort();
     assert_eq!(asked, ["b.css", "sub/a.css", "sub/b.css"]);
 }
+
+/// A `<base>` the parser fosters out of a table lands before it, but the
+/// parser inserted what came before it in the table first, and Chromium
+/// resolved that against the page's address (#226's review: `r-foster`,
+/// `r-foster-caption`, `r2-foster-style-import`: Chromium 153 fetched
+/// `/c/a.css` and `/c/b.css`). Those are asked for as written, as on main;
+/// the page's tree, where the base is first, can't tell, the page as it came
+/// can. A base that was already before the table still counts for what is in
+/// it (`bf-before-table`: Chromium 153 fetched `/c/sub/a.css`).
+#[test]
+fn a_fostered_base_doesnt_count_for_what_came_before_it() {
+    for (case, body) in [
+        (
+            "r-foster",
+            "<table><tr><td><link rel=stylesheet href=\"a.css\">cell</td></tr><base href=\"sub/\"></table>",
+        ),
+        (
+            "r-foster-caption",
+            "<table><caption><link rel=stylesheet href=\"a.css\">cap</caption><base href=\"sub/\"></table>",
+        ),
+    ] {
+        let page = format!("{HEAD}</head><body>{body}<p class=x>x</p></body></html>");
+        let (out, asked) = render(&page, PATHS);
+        assert_eq!(asked, ["a.css"], "{case}");
+        assert!(out.html.contains(&marked("a.css")), "{case}: {}", out.html);
+    }
+    let page = format!(
+        "{HEAD}</head><body><table><style>@import \"b.css\";</style><tr><td>cell</td></tr>\
+         <base href=\"sub/\"></table><p class=x>x</p></body></html>"
+    );
+    let files = [
+        ("b.css", marked("b.css")),
+        ("sub/b.css", marked("sub/b.css")),
+    ];
+    let (out, asked) = render_with(&page, &["b.css", "sub/"], &files);
+    assert_eq!(asked, ["b.css"], "r2-foster-style-import");
+    assert!(out.html.contains(&marked("b.css")), "{}", out.html);
+    let page = format!(
+        "{HEAD}</head><body><base href=\"sub/\"><table><tr><td>\
+         <link rel=stylesheet href=\"a.css\">cell</td></tr></table><p class=x>x</p></body></html>"
+    );
+    let (_, asked) = render(&page, PATHS);
+    assert_eq!(asked, ["sub/a.css"], "bf-before-table");
+}
+
+/// A `base` in MathML's `annotation-xml` is HTML's to Chromium and MathML's
+/// to the printer's parse: links stay as written (#226's review: `r-math-ann`
+/// and `r2-math-ann-link` print alike only so; on main `a.css` is written
+/// in).
+#[test]
+fn a_mathml_base_keeps_the_links() {
+    for (case, inner) in [
+        ("r-math-ann", ""),
+        ("r2-math-ann-link", "<link rel=stylesheet href=\"b.css\">"),
+    ] {
+        let page = format!(
+            "{HEAD}</head><body><math><annotation-xml encoding=\"text/html\"><base href=\"sub/\">{inner}\
+             </annotation-xml></math><link rel=stylesheet href=\"a.css\"><p class=x>x</p></body></html>"
+        );
+        let (out, asked) = render(&page, PATHS);
+        assert!(asked.is_empty(), "{case}: {asked:?}");
+        assert!(
+            out.html
+                .contains("<link rel=\"stylesheet\" href=\"a.css\">"),
+            "{case}: {}",
+            out.html
+        );
+    }
+}
+
+/// #226's review, B2: 20,000 links under a 7.5 KB relative base render, with
+/// the default limits (main: 0.20 s; the first head of this branch failed
+/// with a time-limit error), the same URL or 50 distinct ones. How much
+/// work they take is bounded by counts (`base.rs`'s
+/// `links_under_a_long_base_take_a_bounded_number_of_joins`), not here.
+#[test]
+fn twenty_thousand_links_under_a_long_base_render() {
+    let base = format!("{}/", "s".repeat(29)).repeat(250);
+    for distinct in [1, 50] {
+        let mut page = format!("{HEAD}<base href=\"{base}\">");
+        for i in 0..20_000 {
+            page.push_str(&format!("<link rel=stylesheet href=a{}.css>", i % distinct));
+        }
+        page.push_str(BODY);
+        let keys: Vec<String> = (0..distinct).map(|i| format!("{base}a{i}.css")).collect();
+        let files: Vec<(&str, String)> = keys
+            .iter()
+            .map(|k| (k.as_str(), ".x{}".to_owned()))
+            .collect();
+        let allow: Vec<&str> = keys.iter().map(String::as_str).collect();
+        let font =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/fonts/NotoSans-Regular.ttf");
+        let bytes = std::fs::read(&font).unwrap_or_else(|e| panic!("{e}"));
+        let scale: u32 = std::env::var("SURIMONO_TEST_TIME_SCALE")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(1);
+        let limits = Limits {
+            time: Limits::default().time * scale,
+            ..Limits::default()
+        };
+        let asked = Arc::new(Mutex::new(0usize));
+        let log = Arc::clone(&asked);
+        let served: HashMap<String, String> = files
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), v.clone()))
+            .collect();
+        let loader = ResourceLoader::new(allow.iter().map(|a| (*a).to_owned()), move |url| {
+            *log.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+            served
+                .get(url)
+                .map(|t| t.clone().into_bytes())
+                .ok_or_else(|| "404".to_owned())
+        });
+        let renderer = Renderer::new(
+            Options::new()
+                .font(bytes)
+                .pool_size(1)
+                .limits(limits)
+                .resource_loader(loader),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let out = renderer
+            .render_page(&page)
+            .unwrap_or_else(|e| panic!("{distinct}: {e}"));
+        assert_eq!(*asked.lock().unwrap_or_else(|e| e.into_inner()), distinct);
+        assert!(out.html.contains(".x{}"), "{distinct}");
+    }
+}

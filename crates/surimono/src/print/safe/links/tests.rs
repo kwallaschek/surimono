@@ -30,7 +30,7 @@ fn verdict(html: &str, keep_scripts: bool, known: Option<&str>) -> Option<Why> {
         .filter(|&id| tree.element(id).is_some_and(|e| e.attr("href").is_some()))
         .collect();
     assert!(!written.is_empty(), "{html}");
-    let known = |_: usize, url: &str| known.map(|css| (url.to_owned(), Arc::from(css)));
+    let known = |_: usize, url: &str| known.map(|css| (Arc::from(url), Arc::from(css)));
     not_neutral(&tree, &written, keep_scripts, &known, &gate).unwrap_or_else(|e| panic!("{e}"))
 }
 
@@ -418,7 +418,7 @@ fn with_sheets(html: &str, known: &[(&str, &str)]) -> Option<Why> {
         known
             .iter()
             .find(|(u, _)| *u == url)
-            .map(|(_, css)| (url.to_owned(), Arc::from(*css)))
+            .map(|(_, css)| (Arc::from(url), Arc::from(*css)))
     };
     not_neutral(&tree, &written, false, &known, &gate).unwrap_or_else(|e| panic!("{e}"))
 }

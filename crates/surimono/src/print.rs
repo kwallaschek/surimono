@@ -640,7 +640,7 @@ pub(crate) fn finish_page(
     let known_at = |fetcher: &Fetcher<'_>, id: usize, url: &str| {
         let key = key_of(bases.as_ref(), id, url).ok()?;
         let css = known_sheet(fetcher, &key)?;
-        Some((key.into_owned(), css))
+        Some((key.shared(), css))
     };
     sheets.apply(&mut tree, None);
     // Q-PKG-12: the links written in, only where the page prints alike
@@ -823,7 +823,7 @@ pub(crate) fn base_hint(source: &str, out: &str, gate: &Gate<'_>) -> Result<Base
             Ok(if safe::may_run_script(&tree) {
                 BaseHint::Scripted(had)
             } else if had || has_base_tag(out) {
-                BaseHint::Static
+                BaseHint::Static(crate::resources::was_fostered(&tree))
             } else {
                 BaseHint::None
             })
@@ -1487,7 +1487,7 @@ mod tests {
             "<base/>",
             "<p onclick=x><base>",
         ] {
-            assert_eq!(hint(plain), BaseHint::Static, "{plain}");
+            assert_eq!(hint(plain), BaseHint::Static(false), "{plain}");
         }
         for scripted in [
             "<base><script>1</script>",
@@ -1503,14 +1503,14 @@ mod tests {
         }
         assert_eq!(
             base_hint("<p>", "<base href=a/>", &gate).ok(),
-            Some(BaseHint::Static)
+            Some(BaseHint::Static(false))
         );
         // A `<base` in a script's or a comment's text is no element.
         assert_eq!(hint("<script>'<base>'</script>"), BaseHint::Scripted(false));
         assert_eq!(hint("<!--<base>-->"), BaseHint::None);
         assert_eq!(
             hint("<base><script type=application/vnd.surimono+json>{}</script>"),
-            BaseHint::Static
+            BaseHint::Static(false)
         );
     }
 

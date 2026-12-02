@@ -468,6 +468,11 @@ impl<'f, 'a> Inliner<'f, 'a> {
             let Ok(key) = super::base::key_of(self.bases, self.at, &url) else {
                 return Ok(None);
             };
+            if let Some(bases) = self.bases
+                && !self.fetcher.charge(bases.take_fresh())
+            {
+                return Ok(None);
+            }
             self.met(&key);
             self.tried += 1;
             if self.tried > MAX_IMPORTS || depth + 1 > MAX_DEPTH || chain.contains(&url) {
@@ -1336,7 +1341,7 @@ pub(crate) fn rebase(base: Option<&str>, reference: &str, import: bool) -> Optio
 /// What a segment of a plain path may hold: ASCII letters and digits and
 /// `-._~!$&'()*+,;=@`, which the URL parser keeps as they are in a path; not
 /// empty and not only dots.
-fn plain_segment(segment: &str) -> bool {
+pub(crate) fn plain_segment(segment: &str) -> bool {
     !segment.is_empty()
         && !segment.bytes().all(|b| b == b'.')
         && segment
@@ -1433,12 +1438,23 @@ fn resolves_alike(sheet: &str, reference: &str, rebased: &str) -> bool {
     // Not checked: a page at a non-special URL (`foo://h/`), where `..`
     // past the root gives `foo://h` against `foo://h/` (review of #217:
     // 3 of 889 forms); nothing a printer fetches from.
-    let pages = [
+    let mut pages = vec![
         format!("https://h.invalid/{dirs}p.html?q#f"),
         format!("file:///{dirs}p.html?q#f"),
         "https://h.invalid/p.html".to_owned(),
         "file:///p.html".to_owned(),
     ];
+    // A file page under a Windows drive letter reads a segment like `C:` or
+    // `c|` as a drive (URL Standard, "file path state"), which only a `:` or
+    // a `|` can make: checked on such pages too when one is there (review
+    // of #226: 8,614 of 3,000,000 fuzzed forms differed there).
+    if [sheet, reference, rebased]
+        .iter()
+        .any(|s| s.contains([':', '|']))
+    {
+        pages.push(format!("file:///C:/{dirs}p.html?q#f"));
+        pages.push("file:///C:/p.html".to_owned());
+    }
     pages.iter().all(|page| {
         let Ok(page) = url::Url::parse(page) else {
             return false;

@@ -159,7 +159,7 @@ pub(crate) const UNREAD_IMPORT: &str = "the page imports a style sheet surimono 
 
 /// For a URL as written at an element: what the loader is asked for and
 /// the sheet there, where surimono has it (`print.rs`).
-pub(crate) type Known<'k> = dyn Fn(usize, &str) -> Option<(String, Arc<str>)> + 'k;
+pub(crate) type Known<'k> = dyn Fn(usize, &str) -> Option<(Arc<str>, Arc<str>)> + 'k;
 
 /// Why links stay as written: for the report, for people.
 pub(crate) type Why = std::borrow::Cow<'static, str>;
@@ -597,7 +597,7 @@ struct Scan<'w, 'g> {
     /// imports resolve against.
     at: usize,
     /// Sheets read, by what the loader is asked for: each once.
-    read: HashSet<String>,
+    read: HashSet<Arc<str>>,
     /// Imports deep in the sheet being read.
     imports: usize,
     why: Option<Why>,

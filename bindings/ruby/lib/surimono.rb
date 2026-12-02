@@ -104,7 +104,10 @@ module Surimono
   # failed_count::         external scripts, images and stylesheets the page
   #                        didn't get
   # failed::               the first few, as { kind: :script, :image or
-  #                        :stylesheet, url:, reason: } Hashes
+  #                        :stylesheet, url:, reason: } Hashes; url is the
+  #                        URL the loader was or would have been asked for:
+  #                        as written, an @import's resolved against its
+  #                        sheet, a stylesheet's with the page's <base> applied
   PageReport = Struct.new(:settled, :uncaught, :errors, :unhandled_rejections, :rejections, :failed_count,
                           :failed, keyword_init: true)
 

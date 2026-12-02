@@ -17,7 +17,7 @@ use crate::print::{Data, Element, Gate, Tree};
 mod base;
 mod imports;
 
-pub(crate) use base::{BaseHint, Bases, key_of};
+pub(crate) use base::{BaseHint, Bases, key_of, was_fostered};
 use encoding_rs::Encoding;
 use imports::{Inliner, is_data};
 
@@ -618,8 +618,9 @@ pub(crate) struct Sheets {
 struct Written {
     id: usize,
     /// What the loader was asked for: the `href` with the page's `<base>`
-    /// applied ([`Bases::key`]); the report names it.
-    key: String,
+    /// applied ([`Bases::key`]), shared with every link to it; the report
+    /// names it.
+    key: Arc<str>,
     /// What the `<style>` holds: empty for a sheet the loader failed,
     /// which Chromium gets nothing of either.
     text: String,
@@ -635,7 +636,7 @@ struct Loaded {
     /// the `<style>` it becomes resolves them against the same base.
     href: String,
     /// What the loader was asked for ([`Written::key`]).
-    key: String,
+    key: Arc<str>,
     css: Arc<str>,
     /// It stays a `<link>` until the second pass writes it in.
     deferred: bool,
@@ -654,7 +655,7 @@ pub(crate) struct Imports {
     /// written in: its whole new text.
     link_styles: Vec<(usize, String)>,
     /// Each deferred `<link>` written in now: its id, loader key and text.
-    links: Vec<(usize, String, String)>,
+    links: Vec<(usize, Arc<str>, String)>,
     /// Each `<link>` to a `data:` sheet that becomes a `<style>` holding
     /// this text.
     data: Vec<(usize, String)>,
@@ -694,7 +695,7 @@ impl Sheets {
         self.loaded
             .iter()
             .filter(|l| l.deferred)
-            .map(|l| l.key.as_str())
+            .map(|l| &*l.key)
             .collect()
     }
 
@@ -716,13 +717,8 @@ impl Sheets {
         self.links
             .iter()
             .filter(|l| !l.failed)
-            .map(|l| l.key.as_str())
-            .chain(
-                self.loaded
-                    .iter()
-                    .filter(|l| l.deferred)
-                    .map(|l| l.key.as_str()),
-            )
+            .map(|l| &*l.key)
+            .chain(self.loaded.iter().filter(|l| l.deferred).map(|l| &*l.key))
             .collect()
     }
 
@@ -888,7 +884,7 @@ pub(crate) fn plan_links(
         if is_data(href) {
             continue;
         }
-        let key = match key_of(bases, id, href) {
+        let found = match key_of(bases, id, href) {
             Ok(key) => key,
             Err(why) => {
                 // An empty `href` loads nothing in a browser either.
@@ -902,7 +898,15 @@ pub(crate) fn plan_links(
                 continue;
             }
         };
-        let key = &*key;
+        // A URL newly joined to the base takes room as a load does
+        // (Q-PKG-14): one that doesn't fit stays as written.
+        if let Some(bases) = bases
+            && !inliner.fetcher().charge(bases.take_fresh())
+        {
+            left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
+            continue;
+        }
+        let key: &str = &found;
         if !inliner.fetcher().allows(key) {
             continue;
         }
@@ -917,7 +921,7 @@ pub(crate) fn plan_links(
             Err(ResourceFailureReason::Failed(_)) if unfit.is_none() => {
                 sheets.links.push(Written {
                     id,
-                    key: key.to_owned(),
+                    key: found.shared(),
                     text: String::new(),
                     failed: true,
                 });
@@ -957,7 +961,7 @@ pub(crate) fn plan_links(
                     sheets.loaded.push(Loaded {
                         id,
                         href: href.to_owned(),
-                        key: key.to_owned(),
+                        key: found.shared(),
                         css,
                         deferred: false,
                         charged: false,
@@ -965,7 +969,7 @@ pub(crate) fn plan_links(
                 }
                 sheets.links.push(Written {
                     id,
-                    key: key.to_owned(),
+                    key: found.shared(),
                     text,
                     failed: false,
                 });
@@ -989,7 +993,7 @@ pub(crate) fn plan_links(
                 sheets.loaded.push(Loaded {
                     id,
                     href: href.to_owned(),
-                    key: key.to_owned(),
+                    key: found.shared(),
                     css,
                     deferred: true,
                     charged,
@@ -1049,7 +1053,7 @@ pub(crate) fn plan_imports(
         for link in &sheets.loaded {
             gate.check()?;
             let (id, href, css) = (link.id, link.href.as_str(), &*link.css);
-            let key = link.key.as_str();
+            let key: &str = &link.key;
             inliner.at(id);
             let mut text = None;
             if link.deferred {
@@ -1089,7 +1093,7 @@ pub(crate) fn plan_imports(
                 continue;
             };
             if link.deferred {
-                imports.links.push((id, key.to_owned(), text));
+                imports.links.push((id, Arc::clone(&link.key), text));
             } else if sheets.links.iter().any(|l| l.id == id && l.text != text) {
                 imports.link_styles.push((id, text));
             }
@@ -1392,7 +1396,7 @@ mod tests {
             loaded: vec![Loaded {
                 id: 1,
                 href: "a.css".into(),
-                key: "a.css".into(),
+                key: Arc::from("a.css"),
                 css: "@Import 'b.css';".into(),
                 deferred: false,
                 charged: false,
