@@ -1,0 +1,1 @@
+Tailwind CSS 4.1.11, MIT (LICENSE). npm package tailwindcss@4.1.11, preflight.css, unchanged. https://github.com/tailwindlabs/tailwindcss. Test data for crates/surimono/tests/links.rs; not shipped.

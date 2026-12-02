@@ -1,0 +1,1 @@
+Tailwind CSS 3.4.17, MIT (LICENSE, from the npm package tailwindcss@3.4.17). compiled.css is the output of tailwindcss 3.4.17 (its preflight and the utilities a small page uses), built for the review of #221, unchanged. https://github.com/tailwindlabs/tailwindcss. Test data for crates/surimono/tests/links.rs; not shipped.

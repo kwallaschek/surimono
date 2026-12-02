@@ -11,10 +11,11 @@ use std::time::{Duration, Instant};
 use html5ever::{LocalName, QualName};
 
 use crate::error::Error;
-use crate::print::{Data, Gate, Tree};
+use crate::print::{Data, Element, Gate, Tree};
 
 mod imports;
 
+use encoding_rs::Encoding;
 use imports::{Inliner, is_data};
 
 /// Most loads one render may start; the rest fail without calling the loader.
@@ -50,12 +51,21 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// `..`, must do so before it checks. A function that reads files should
 /// always check what it opens.
 ///
-/// A stylesheet comes out as a `<style>` holding what the function gave, so a
-/// printer needs no access to it, with its relative `url()`s rewritten to
-/// resolve against the page as they did against the sheet where that can be
-/// known. An allowed stylesheet that can't be had goes from the page, and into
-/// the report. A `<link>` off the list is left for the printer, as all are
-/// without a loader: what a printer may read is for its own configuration.
+/// A stylesheet comes out as a `<style>` with the link's attributes, holding
+/// what the function gave, so a printer needs no access to it, with its
+/// relative `url()`s rewritten to resolve against the page as they did
+/// against the sheet. An allowed stylesheet the function fails to give
+/// comes out as an empty `<style>`, and into the report. That happens only
+/// where a browser prints the page alike: where the page's CSS may tell a
+/// `<link>` from a `<style>` or show a `<style>`'s text, where it links a
+/// sheet surimono doesn't have (one off the list, or not UTF-8), keeps a
+/// script a browser runs, or where the link has a `title`, `integrity` or
+/// another attribute only a link means something by, a URL in its sheet
+/// can't be rewritten or a browser may decode it differently in the page,
+/// links stay as written, and the report says so with
+/// [`ResourceFailureReason::LeftAsWritten`]. A `<link>` off the list is left
+/// for the printer, as all are without a loader: what a printer may read is
+/// for its own configuration.
 ///
 /// The `@import`s of a page's `<style>` and of a stylesheet that loaded are
 /// followed through the same function, allowlist, caps and report, their
@@ -326,15 +336,27 @@ pub enum ResourceFailureReason {
     NotLoaded,
     /// The page's time limit came before the style sheet could be written
     /// into the page: an `@import` or a `data:` sheet left as written, or a
-    /// large linked sheet's relative URLs, the page finished as it would be
-    /// without them.
+    /// large linked sheet whose `<link>` stays as written, the page finished
+    /// as it would be without them.
     PageTimeLimit,
     /// The stylesheet loaded, but its relative URLs couldn't be rewritten to
     /// resolve as they did against it: more of them needed a checked rewrite
     /// than one page may ask for (4,096), or the sheet is past what one page
-    /// may have rewritten (8 MiB). It is written in with its URLs as written,
-    /// so they resolve against the page, not the sheet.
+    /// may have rewritten (8 MiB). Its `<link>` is left as written, for the
+    /// printer to load.
     UrlsNotRebased,
+    /// The stylesheet loaded, but its `<link>` is left as written, for the
+    /// printer to load: surimono couldn't show that a browser prints the
+    /// page alike with the sheet written in as a `<style>`. For example the
+    /// page's CSS tells a `<link>` from a `<style>` or may show a `<style>`'s
+    /// text, the page links a sheet surimono can't read or keeps a script,
+    /// the link has a `title` or `integrity`, a URL in the sheet can't be
+    /// rewritten (one in a custom property), or a browser may decode the
+    /// sheet differently in the page.
+    ///
+    /// The message says why, for people: its wording may change in any
+    /// release, and it is not to be matched on.
+    LeftAsWritten(String),
 }
 
 impl fmt::Display for ResourceFailureReason {
@@ -352,7 +374,11 @@ impl fmt::Display for ResourceFailureReason {
                 "the page's time limit came before its imports or rewritten URLs were written in",
             ),
             Self::UrlsNotRebased => f.write_str(
-                "its relative URLs were too many or the sheet too large to rewrite: they are as written, so they resolve against the page",
+                "its relative URLs were too many or the sheet too large to rewrite: the link is as written",
+            ),
+            Self::LeftAsWritten(why) => write!(
+                f,
+                "the link is as written, as writing it into the page could change how the page prints: {why}"
             ),
         }
     }
@@ -514,28 +540,46 @@ impl<'a> Fetcher<'a> {
 /// Most URLs of a page's linked sheets rebased by the checked path
 /// ([`imports`]'s `rebase_checked`, about 4 µs each with its check against
 /// the URL parser) before the page is finished: about 16 ms. Plain
-/// references take the cheap path and don't count. Past it a sheet's URLs
-/// stay as written, as before links' URLs were rebased, and the report says
-/// so: rebasing is never the reason a page that rendered fails.
+/// references take the cheap path and don't count. Past it a sheet stays a
+/// `<link>` as written, and the report says so: rebasing is never the
+/// reason a page that rendered fails.
 const MAX_CHECKED_URLS: usize = 4_096;
-/// Most bytes of linked sheets whose URLs the first pass rebases, and most
-/// URLs it rebases by the checked path (about 4 ms): a page's first pass
-/// stays within a few percent of what it took before links were rebased
-/// (reading 1 MiB of CSS takes about 8 ms). The rest are the second pass's.
+/// Most bytes of linked sheets the first pass writes in, and most URLs it
+/// rebases by the checked path (about 4 ms): a page's first pass stays
+/// within a few percent of what it took before links were rebased (reading
+/// 1 MiB of CSS takes about 8 ms). The rest are the second pass's, and
+/// stay `<link>`s until it is done.
 const MAX_EARLY_BYTES: usize = 1 << 20;
 const MAX_EARLY_CHECKED_URLS: usize = 1_024;
 
 /// What a page's style sheets become, worked out on the printer's tree before
 /// it changes: its `<link>`s as before imports were followed
 /// ([`plan_links`]), then its imports ([`plan_imports`]).
+///
+/// A `<link>` that is written in becomes a `<style>` with all of its
+/// attributes, so that a selector that reads them sees the same; what tells
+/// the two apart (the element's name, its text, `:empty`, the `*-of-type`
+/// counts) is for the guard in `print/safe/links.rs` to look at, page by
+/// page, before any of it is written.
 #[derive(Debug, Default)]
 pub(crate) struct Sheets {
-    /// Each `<link>` that becomes a `<style>` holding this text, or (`None`)
-    /// goes from the page.
-    links: Vec<(usize, Option<String>)>,
+    /// Each `<link>` that becomes a `<style>`, with its text.
+    links: Vec<Written>,
     /// Each loaded link's text as loaded, for the second pass: those that
-    /// may hold an import, and those whose URLs it rebases.
+    /// may hold an import, and those it writes in (deferred).
     loaded: Vec<Loaded>,
+}
+
+/// A `<link>` written in as a `<style>`.
+#[derive(Debug)]
+struct Written {
+    id: usize,
+    href: String,
+    /// What the `<style>` holds: empty for a sheet the loader failed,
+    /// which Chromium gets nothing of either.
+    text: String,
+    /// The loader failed: its report says so already.
+    failed: bool,
 }
 
 /// A link's sheet as loaded, kept for the second pass.
@@ -544,16 +588,21 @@ struct Loaded {
     id: usize,
     href: String,
     css: String,
-    /// Its URLs weren't rebased in the first pass: they are the second's.
+    /// It stays a `<link>` until the second pass writes it in.
     deferred: bool,
 }
 
 /// What a page's imports and `data:` sheets add to [`Sheets`].
 #[derive(Debug, Default)]
 pub(crate) struct Imports {
-    /// Each `<style>` (a page's, or one a link becomes) whose `@import`s are
-    /// written in: its whole new text.
+    /// Each page `<style>` whose `@import`s are written in: its whole new
+    /// text.
     styles: Vec<(usize, String)>,
+    /// Each `<style>` a link became in the first pass whose `@import`s are
+    /// written in: its whole new text.
+    link_styles: Vec<(usize, String)>,
+    /// Each deferred `<link>` written in now: its id, `href` and text.
+    links: Vec<(usize, String, String)>,
     /// Each `<link>` to a `data:` sheet that becomes a `<style>` holding
     /// this text.
     data: Vec<(usize, String)>,
@@ -562,106 +611,251 @@ pub(crate) struct Imports {
 impl Imports {
     /// Whether anything is written in.
     pub(crate) fn is_empty(&self) -> bool {
-        self.styles.is_empty() && self.data.is_empty()
+        self.styles.is_empty()
+            && self.link_styles.is_empty()
+            && self.links.is_empty()
+            && self.data.is_empty()
     }
 
-    /// The `<style>` elements whose text the imports change.
-    pub(crate) fn ids(&self) -> Vec<usize> {
-        self.styles
-            .iter()
-            .chain(&self.data)
-            .map(|(id, _)| *id)
-            .collect()
+    /// The page's own `<style>` elements whose text the imports change.
+    pub(crate) fn page_styles(&self) -> Vec<usize> {
+        self.styles.iter().map(|(id, _)| *id).collect()
     }
 }
 
 impl Sheets {
     /// Whether the page or a sheet a link loaded may hold an `@import` or a
-    /// `data:` sheet, by their bytes in any case: a page with neither is
-    /// done without another parse. (`@\69mport` isn't seen, and stays as
-    /// written.)
+    /// `data:` sheet, or a link waits for the second pass, by their bytes in
+    /// any case: a page with none is done without another parse.
+    /// (`@\69mport` isn't seen, and stays as written.)
     pub(crate) fn may_import(&self, html: &str) -> bool {
-        // At each `@` and `:`: one pass, a compare only there.
-        let has = |text: &str, data: bool| {
-            let b = text.as_bytes();
-            b.iter().enumerate().any(|(i, &c)| match c {
-                b'@' => b
-                    .get(i + 1..i + 7)
-                    .is_some_and(|w| w.eq_ignore_ascii_case(b"import")),
-                b':' if data => i >= 4 && b[i - 4..i].eq_ignore_ascii_case(b"data"),
-                _ => false,
-            })
-        };
-        has(html, true) || self.loaded.iter().any(|l| l.deferred || has(&l.css, false))
+        has_import(html, true)
+            || self
+                .loaded
+                .iter()
+                .any(|l| l.deferred || has_import(&l.css, false))
+    }
+
+    /// The URLs of the links that wait for the second pass, in tree order.
+    pub(crate) fn deferred_urls(&self) -> Vec<&str> {
+        self.loaded
+            .iter()
+            .filter(|l| l.deferred)
+            .map(|l| l.href.as_str())
+            .collect()
+    }
+
+    /// The `<link>`s [`Sheets::apply`] turns into `<style>`s, with `imports`
+    /// if given.
+    pub(crate) fn written(&self, imports: Option<&Imports>) -> Vec<usize> {
+        let mut ids: Vec<usize> = self.links.iter().map(|l| l.id).collect();
+        if let Some(imports) = imports {
+            ids.extend(imports.links.iter().map(|(id, _, _)| *id));
+            ids.extend(imports.data.iter().map(|(id, _)| *id));
+        }
+        ids
+    }
+
+    /// The URLs of the links written in that loaded, then of those that wait
+    /// for the second pass: each left as written gets a line in the report
+    /// when the guard keeps them all.
+    pub(crate) fn candidates(&self) -> Vec<&str> {
+        self.links
+            .iter()
+            .filter(|l| !l.failed)
+            .map(|l| l.href.as_str())
+            .chain(
+                self.loaded
+                    .iter()
+                    .filter(|l| l.deferred)
+                    .map(|l| l.href.as_str()),
+            )
+            .collect()
     }
 
     /// Writes the plan into `tree`, the same parse it was made on, with
-    /// `imports` if given.
+    /// `imports` if given. Every text was escaped where that means the same,
+    /// or not planned ([`imports`]).
     pub(crate) fn apply(&self, tree: &mut Tree, imports: Option<&Imports>) {
-        let to_style = |tree: &mut Tree, id: usize| {
+        let mut to_style = |id: usize, css: &str| {
             if let Some(element) = tree.element_mut(id) {
                 element.name =
                     QualName::new(None, element.name.ns.clone(), LocalName::from("style"));
-                element.attrs.retain(|a| a.name.local.as_ref() == "media");
+            }
+            if css.is_empty() {
+                for child in std::mem::take(&mut tree.nodes[id].children) {
+                    tree.nodes[child].parent = None;
+                }
+            } else {
+                tree.set_text(id, css.to_owned());
             }
         };
-        for (id, css) in &self.links {
-            let Some(css) = css else {
-                tree.detach(*id);
-                continue;
-            };
-            to_style(tree, *id);
-            // As before imports were followed: text can't end the element it
-            // goes into; `\/` is `/` in CSS.
-            tree.set_text(*id, css.replace("</", "<\\/"));
+        for link in &self.links {
+            to_style(link.id, &link.text);
         }
         let Some(imports) = imports else {
             return;
         };
         for (id, css) in &imports.data {
-            to_style(tree, *id);
-            // Its `</`s were escaped where that means the same, or it
-            // wasn't planned ([`imports`]).
-            tree.set_text(*id, css.clone());
+            to_style(*id, css);
         }
-        let links: Vec<usize> = self.loaded.iter().map(|l| l.id).collect();
-        for (id, css) in &imports.styles {
-            if links.contains(id) {
-                // A link's own text as above; what its imports brought has no
-                // `</` left to change.
-                tree.set_text(*id, css.replace("</", "<\\/"));
-            } else {
-                tree.set_text(*id, css.clone());
-            }
+        for (id, _, css) in &imports.links {
+            to_style(*id, css);
+        }
+        for (id, css) in imports.styles.iter().chain(&imports.link_styles) {
+            tree.set_text(*id, css.clone());
         }
     }
 }
 
+/// Whether `text` may hold an `@import` (or, with `data`, a `data:` URL),
+/// by its bytes in any case: one pass, a compare only at each `@` and `:`.
+fn has_import(text: &str, data: bool) -> bool {
+    let b = text.as_bytes();
+    b.iter().enumerate().any(|(i, &c)| match c {
+        b'@' => b
+            .get(i + 1..i + 7)
+            .is_some_and(|w| w.eq_ignore_ascii_case(b"import")),
+        b':' if data => i >= 4 && b[i - 4..i].eq_ignore_ascii_case(b"data"),
+        _ => false,
+    })
+}
+
+/// Whether the `<link>` `e` to `href` is one whose `<style>`, with the same
+/// attributes, Chromium applies exactly as it applies the link (Q-PKG-12):
+/// `rel` is `stylesheet` and nothing else (no alternate), and it has no
+/// attribute that means something only to a link or to a style sheet set:
+/// no `title`, `disabled`, `integrity` (a sheet the hash doesn't match isn't
+/// applied), `style` (its box, were it shown), event handler, a `type` other
+/// than none or `text/css`, or `crossorigin` on a URL that may be another
+/// origin's (a CORS load the server may refuse). Anything else a `<style>`
+/// keeps means the same on it; `charset` is read with the encoding.
+fn fits(e: &Element, href: &str) -> Option<&'static str> {
+    let rel = e.attr("rel").unwrap_or("");
+    let mut tokens = rel.split_ascii_whitespace();
+    if tokens.clone().next().is_none() || !tokens.all(|t| t.eq_ignore_ascii_case("stylesheet")) {
+        return Some("its rel isn't only stylesheet");
+    }
+    let absolute = imports::scheme_of(href).is_some()
+        || href
+            .trim_start_matches(|c: char| c <= ' ')
+            .get(..2)
+            .is_some_and(|s| s.chars().all(|c| c == '/' || c == '\\'));
+    for a in &e.attrs {
+        let name = a.name.local.as_ref();
+        let is = |n: &str| name.eq_ignore_ascii_case(n);
+        let why = if a.name.ns != html5ever::ns!() {
+            "it has an attribute in a namespace"
+        } else if is("title") {
+            "it has a title, which names a style sheet set"
+        } else if is("disabled") {
+            "it is disabled"
+        } else if is("integrity") {
+            "it has an integrity hash"
+        } else if is("style") {
+            "it has a style attribute"
+        } else if name
+            .get(..2)
+            .is_some_and(|on| on.eq_ignore_ascii_case("on"))
+        {
+            "it has an event handler"
+        } else if is("type") && !(a.value.is_empty() || a.value.eq_ignore_ascii_case("text/css")) {
+            "its type isn't text/css"
+        } else if is("crossorigin") && absolute {
+            "it is a CORS load from what may be another origin"
+        } else {
+            continue;
+        };
+        return Some(why);
+    }
+    None
+}
+
+/// Whether the sheet `css` that the link `e` loaded reads, once it is the
+/// text of a `<style>` in the page, as Chromium reads it at the link (CSS
+/// Syntax 3 §3.2: a BOM, which the loader's bytes lose, then what the
+/// server said, which a loader can't say, then its `@charset`, then the
+/// link's `charset`, then the page's encoding `doc`): ASCII in any encoding
+/// that keeps ASCII, anything else only as UTF-8 in a page declared UTF-8.
+/// And the sheets it imports are read in the encoding it is read in, which
+/// in a `<style>` is the page's: so one read in another may import nothing.
+fn decodes_alike(
+    inliner: &Inliner<'_, '_>,
+    e: &Element,
+    css: &str,
+    doc: Option<&'static Encoding>,
+) -> Option<&'static str> {
+    const WHY: &str = "a browser may decode its sheet differently in the page";
+    let declared = imports::declared_charset(css);
+    let attribute = e.attr("charset");
+    if attribute.is_some() && declared.is_none() && !css.is_ascii() {
+        return Some(WHY);
+    }
+    let env = declared
+        .or_else(|| attribute.and_then(|l| Encoding::for_label(l.trim().as_bytes())))
+        .or(doc);
+    if !inliner.readable(css, env) {
+        return Some(WHY);
+    }
+    (env != doc && (has_import(css, false) || css.contains('\\')))
+        .then_some("its sheet's imports would be decoded in the page's encoding, not its own")
+}
+
 /// What each `<link rel="stylesheet">` in `tree`, the page as a printer reads
-/// it, becomes, as before imports were followed: a `<style>` holding what
-/// `fetcher` gave for it, in tree order, or nothing when it can't be had.
-/// Links a page's scripts added count. Links off the allowlist and `data:`
-/// links stay. A sheet's relative URLs are rewritten to resolve against the
-/// page as they did against it, where that can be known.
+/// it, becomes in the first pass: a `<style>` holding what `fetcher` gave
+/// for it, with its relative URLs rewritten to resolve against the page as
+/// they did against it, in tree order, or an empty `<style>` when the
+/// loader failed. Links a page's scripts added count. Links off the
+/// allowlist and `data:` links stay. So does every link whose `<style>`
+/// Chromium may read differently ([`fits`], [`decodes_alike`], a URL that
+/// can't be rebased, a `</` outside a string, URL or comment), with
+/// [`ResourceFailureReason::LeftAsWritten`] in the report, and those past
+/// the first pass's budget, for the second. `doc` is the encoding the page
+/// declares.
 pub(crate) fn plan_links(
     tree: &Tree,
     fetcher: &mut Fetcher<'_>,
     gate: &Gate<'_>,
+    doc: Option<&'static Encoding>,
 ) -> Result<Sheets, Error> {
     let mut sheets = Sheets::default();
-    let mut inliner = Inliner::new(fetcher, gate, true, None).cap_checked(MAX_EARLY_CHECKED_URLS);
+    let mut inliner = Inliner::new(fetcher, gate, true, doc).cap_checked(MAX_EARLY_CHECKED_URLS);
     let mut walked = 0usize;
     for (id, href) in stylesheet_links(tree) {
         gate.check()?;
         if is_data(href) || !inliner.fetcher().allows(href) {
             continue;
         }
-        let Some(css) = inliner.fetcher().text(ResourceKind::Stylesheet, href) else {
-            sheets.links.push((id, None));
+        let Some(element) = tree.element(id) else {
             continue;
         };
-        // Within the first pass's budget, its URLs are rebased here; past it,
-        // in the second pass, which a time-out leaves out.
+        let unfit = fits(element, href);
+        let css = match inliner.fetcher().sheet(href) {
+            Ok(css) => css,
+            // Chromium gets nothing either; an empty `<style>` is as empty
+            // as the link, so `:empty` says what it said.
+            Err(ResourceFailureReason::Failed(_)) if unfit.is_none() => {
+                sheets.links.push(Written {
+                    id,
+                    href: href.to_owned(),
+                    text: String::new(),
+                    failed: true,
+                });
+                continue;
+            }
+            // Not ours to give: the printer loads it as a browser would.
+            Err(_) => continue,
+        };
+        if let Some(why) = unfit.or_else(|| decodes_alike(&inliner, element, &css, doc)) {
+            left(
+                inliner.fetcher(),
+                href,
+                ResourceFailureReason::LeftAsWritten(why.to_owned()),
+            );
+            continue;
+        }
+        // Within the first pass's budget, written in here; past it, in the
+        // second pass, which a time-out leaves out.
         let early = walked.saturating_add(css.len()) <= MAX_EARLY_BYTES;
         let rebased = if early {
             walked += css.len();
@@ -669,88 +863,128 @@ pub(crate) fn plan_links(
         } else {
             None
         };
-        let deferred = !early || inliner.too_many();
-        if deferred || css.contains('@') {
-            sheets.loaded.push(Loaded {
+        match rebased {
+            Some(text) => {
+                if css.contains('@') {
+                    sheets.loaded.push(Loaded {
+                        id,
+                        href: href.to_owned(),
+                        css,
+                        deferred: false,
+                    });
+                }
+                sheets.links.push(Written {
+                    id,
+                    href: href.to_owned(),
+                    text,
+                    failed: false,
+                });
+            }
+            None if !early || inliner.too_many() => sheets.loaded.push(Loaded {
                 id,
                 href: href.to_owned(),
-                css: css.clone(),
-                deferred,
-            });
+                css,
+                deferred: true,
+            }),
+            None => left(
+                inliner.fetcher(),
+                href,
+                ResourceFailureReason::LeftAsWritten(UNREBASED.to_owned()),
+            ),
         }
-        sheets.links.push((id, Some(rebased.unwrap_or(css))));
     }
     Ok(sheets)
 }
 
+/// Why a link whose URLs can't all be rebased stays.
+const UNREBASED: &str = "a URL in its sheet can't be rewritten to resolve as it did against the sheet, or it has a `</` outside a string, URL or comment";
+
+/// Records that the link to `href` stays as written, and why.
+fn left(fetcher: &mut Fetcher<'_>, href: &str, reason: ResourceFailureReason) {
+    fetcher.failures.add(ResourceKind::Stylesheet, href, reason);
+}
+
 /// The imports of the page's sheets written in where they can be
 /// ([`imports`]): each `<link>` to a `data:` sheet that can be written in,
-/// then each HTML `<style>` outside a `<template>`, a page's or one a link of
-/// `sheets` becomes, with its `@import`s written in. `doc` is the encoding
-/// the page declares. `first_url` gets the URL of the first import or
-/// `data:` sheet met, also when it fails.
+/// each deferred link, then each HTML `<style>` outside a `<template>`, a
+/// page's or one a link of `sheets` becomes, with its `@import`s written in.
+/// `doc` is the encoding the page declares. `first_url` gets the URL of the
+/// first import, `data:` sheet or deferred link met, also when it fails;
+/// `refused` the URL of each deferred link left as written with its report.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn plan_imports(
     tree: &Tree,
     sheets: &Sheets,
     fetcher: &mut Fetcher<'_>,
     gate: &Gate<'_>,
     loads: bool,
-    doc: Option<&'static encoding_rs::Encoding>,
+    doc: Option<&'static Encoding>,
     first_url: &mut Option<String>,
+    refused: &mut Vec<String>,
 ) -> Result<Imports, Error> {
     let mut imports = Imports::default();
     let mut inliner = Inliner::new(fetcher, gate, loads, doc).cap_checked(MAX_CHECKED_URLS);
     let result = (|| -> Result<(), Error> {
         for (id, href) in stylesheet_links(tree) {
             gate.check()?;
-            if !is_data(href) {
+            if !is_data(href) || tree.element(id).is_none_or(|e| fits(e, href).is_some()) {
                 continue;
             }
             if let Some(css) = inliner.data_link(href)? {
-                imports.data.push((id, not_empty(css)));
+                imports.data.push((id, css));
             }
         }
         for link in &sheets.loaded {
             gate.check()?;
             let (id, href, css) = (link.id, link.href.as_str(), link.css.as_str());
-            let rebased = if link.deferred {
+            let mut text = None;
+            if link.deferred {
                 inliner.met(href);
                 // Its text is rewritten here: it counts as written.
-                if inliner.write(css.len()) {
-                    inliner.rebased(css, href)?
-                } else {
-                    inliner.fetcher().failures.add(
-                        ResourceKind::Stylesheet,
+                if !inliner.write(css.len()) {
+                    left(
+                        inliner.fetcher(),
                         href,
                         ResourceFailureReason::UrlsNotRebased,
                     );
+                    refused.push(href.to_owned());
                     continue;
                 }
-            } else {
-                inliner.rebased(css, href)?
-            };
-            if inliner.too_many() {
-                inliner.fetcher().failures.add(
-                    ResourceKind::Stylesheet,
-                    href,
-                    ResourceFailureReason::UrlsNotRebased,
-                );
+                match inliner.rebased(css, href)? {
+                    Some(rebased) => text = Some(rebased),
+                    None => {
+                        let reason = if inliner.too_many() {
+                            ResourceFailureReason::UrlsNotRebased
+                        } else {
+                            ResourceFailureReason::LeftAsWritten(UNREBASED.to_owned())
+                        };
+                        left(inliner.fetcher(), href, reason);
+                        refused.push(href.to_owned());
+                        continue;
+                    }
+                }
             }
-            let full = match css.contains('@') {
-                true => inliner.sheet(css, Some(href))?,
-                false => None,
-            };
-            let Some(text) = full.or(rebased) else {
+            if css.contains('@')
+                && let Some(full) = inliner.sheet(css, Some(href))?
+            {
+                text = Some(full);
+            }
+            let Some(text) = text else {
                 continue;
             };
-            let first = sheets.links.iter().find(|(l, _)| *l == id);
-            if first.and_then(|(_, t)| t.as_deref()) != Some(text.as_str()) {
-                imports.styles.push((id, not_empty(text)));
+            if link.deferred {
+                imports.links.push((id, href.to_owned(), text));
+            } else if sheets.links.iter().any(|l| l.id == id && l.text != text) {
+                imports.link_styles.push((id, text));
             }
         }
+        let links: Vec<usize> = sheets.links.iter().map(|l| l.id).collect();
         for id in tree.elements_named("style") {
             gate.check()?;
-            if !tree.element(id).is_some_and(|e| e.is_html("style")) || in_template(tree, id) {
+            if links.contains(&id)
+                || !tree.element(id).is_some_and(|e| e.is_html("style"))
+                || in_template(tree, id)
+            {
                 continue;
             }
             let mut css = String::new();
@@ -774,12 +1008,39 @@ pub(crate) fn plan_imports(
     result.map(|()| imports)
 }
 
-/// Each `<link rel="stylesheet">` with an `href`, in tree order.
+/// The URL, as the page would write it, of the sheet an `@import` of `url`
+/// in a sheet at `base` (`None`: in the page) loads, as the second pass
+/// asks the loader for it, or `None` where that can't be known.
+pub(crate) fn import_target(base: Option<&str>, url: &str) -> Option<String> {
+    imports::rebase(base, url, true)
+}
+
+/// The text of the style sheet a `<link>` to `href` that stays as written
+/// applies, where surimono has it: what the loader gave for it in this
+/// render (nothing, where it failed), or a `data:` URL's `text/css`. For the
+/// guard over a page's links.
+pub(crate) fn known_sheet(fetcher: &Fetcher<'_>, href: &str) -> Option<Arc<str>> {
+    if is_data(href) {
+        return imports::decode_data_url(href).map(|(css, _)| Arc::from(css));
+    }
+    match fetcher.loaded.get(href)? {
+        Ok(css) => Some(Arc::clone(css)),
+        // The loader failed: Chromium gets nothing either (a server's 404).
+        Err(ResourceFailureReason::Failed(_)) => Some(Arc::from("")),
+        Err(_) => None,
+    }
+}
+/// Each HTML `<link rel="stylesheet">` with an `href` outside a
+/// `<template>` (where Chromium loads none), in tree order. One in another
+/// namespace loads nothing either.
 fn stylesheet_links(tree: &Tree) -> Vec<(usize, &str)> {
     tree.elements_named("link")
         .into_iter()
         .filter_map(|id| {
-            let link = tree.element(id)?;
+            let link = tree.element(id).filter(|l| l.is_html("link"))?;
+            if in_template(tree, id) {
+                return None;
+            }
             let is_sheet = link.attr("rel").is_some_and(|rel| {
                 rel.split_ascii_whitespace()
                     .any(|t| t.eq_ignore_ascii_case("stylesheet"))

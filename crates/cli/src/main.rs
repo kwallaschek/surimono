@@ -525,7 +525,9 @@ fn warn(report: &PageReport) {
         // A sheet the time limit kept out of the page may have loaded.
         let what = match failed.reason {
             ResourceFailureReason::PageTimeLimit => "not written into the page",
-            ResourceFailureReason::UrlsNotRebased => "written in with its URLs as written",
+            ResourceFailureReason::UrlsNotRebased | ResourceFailureReason::LeftAsWritten(_) => {
+                "left as a link"
+            }
             _ => "not loaded",
         };
         eprintln!(

@@ -1487,34 +1487,48 @@ fn style_attributes_print_as_the_page_left_them() {
 
 #[test]
 fn a_stylesheet_comes_out_as_a_style_element() {
-    let loader = ResourceLoader::new(["/css/"], |url: &str| match url {
-        "/css/a.css" => Ok(b"p{color:red}/*</style><b>*/".to_vec()),
-        _ => Err("no such file".to_owned()),
-    });
-    let r = renderer(options().resource_loader(loader));
-    let out = page(
-        &r,
-        r#"<!doctype html><link rel="stylesheet" href="/css/a.css" media="print">
-        <link rel="stylesheet" href="/css/none.css"><link rel="stylesheet" href="https://x.example/b.css">
+    let loader = || {
+        ResourceLoader::new(["/css/"], |url: &str| match url {
+            "/css/a.css" => Ok(b"p{color:red}/*</style><b>*/".to_vec()),
+            _ => Err("no such file".to_owned()),
+        })
+    };
+    let r = renderer(options().resource_loader(loader()));
+    let links = r#"<!doctype html><link rel="stylesheet" href="/css/a.css" media="print">
+        <link rel="stylesheet" href="/css/none.css">
         <link rel="icon" href="/i.png"><body><script>
           const l = document.createElement('link');
           l.rel = 'stylesheet'; l.href = '/css/gone.css';
           document.head.append(l);
-        </script>"#,
-    );
-    // `media` stays: the page keeps a link to a sheet surimono didn't read,
-    // so printer-safe output resolves nothing.
+        </script>"#;
+    let out = page(&r, links);
+    // Q-PKG-12: the `<style>` keeps the link's attributes, so a selector
+    // that reads them matches it as it matched the link; Chromium 153
+    // prints both alike (the PR's probe pages). The `</` in a comment is
+    // escaped, which means the same there. With no CSS left unread, the
+    // printer-safe output resolves its print media.
     assert!(
-        out.html
-            .contains(r#"<style media="print">p{color:red}/*<\/style><b>*/</style>"#),
+        out.html.contains(
+            r#"<style rel="stylesheet" href="/css/a.css" media="all">p{color:red}/*<\/style><b>*/</style>"#
+        ),
         "{}",
         out.html
     );
     assert!(out.html.contains("i.png"), "{}", out.html);
-    assert!(!out.html.contains("none.css"), "{}", out.html);
-    assert!(!out.html.contains("gone.css"), "{}", out.html);
-    // Off the list isn't surimono's to load or to take away.
-    assert!(out.html.contains("https://x.example/b.css"), "{}", out.html);
+    // A sheet the loader can't give is a sheet Chromium can't load either:
+    // an empty `<style>`, as empty as the link was.
+    assert!(
+        out.html
+            .contains(r#"<style rel="stylesheet" href="/css/none.css"></style>"#),
+        "{}",
+        out.html
+    );
+    assert!(
+        out.html
+            .contains(r#"<style rel="stylesheet" href="/css/gone.css"></style>"#),
+        "{}",
+        out.html
+    );
     let urls: Vec<_> = out.report.failed.iter().map(|f| f.url.as_str()).collect();
     assert_eq!(urls, ["/css/none.css", "/css/gone.css"]);
     assert!(
@@ -1522,6 +1536,41 @@ fn a_stylesheet_comes_out_as_a_style_element() {
             .failed
             .iter()
             .all(|f| f.kind == ResourceKind::Stylesheet)
+    );
+    // Off the list isn't surimono's to load or to take away; and its CSS,
+    // which a browser applies, may tell a link from a style: every link
+    // stays as written, and the report says which surimono had.
+    let off = links.replace(
+        "<link rel=\"icon\"",
+        "<link rel=\"stylesheet\" href=\"https://x.example/b.css\"><link rel=\"icon\"",
+    );
+    let out = page(&r, &off);
+    assert!(out.html.contains("https://x.example/b.css"), "{}", out.html);
+    assert!(!out.html.contains("<style"), "{}", out.html);
+    let failed: Vec<_> = out
+        .report
+        .failed
+        .iter()
+        .map(|f| (f.url.as_str(), f.reason.clone()))
+        .collect();
+    assert_eq!(
+        failed,
+        [
+            (
+                "/css/none.css",
+                ResourceFailureReason::Failed("no such file".into())
+            ),
+            (
+                "/css/gone.css",
+                ResourceFailureReason::Failed("no such file".into())
+            ),
+            (
+                "/css/a.css",
+                ResourceFailureReason::LeftAsWritten(
+                    "the page links a style sheet surimono can't read".into()
+                )
+            ),
+        ]
     );
     // Without a loader they stay for the printer.
     let out = page(&renderer(options()), "<link rel=stylesheet href=a.css>");
@@ -1555,7 +1604,8 @@ fn a_load_function_runs_on_the_calling_thread() {
         .unwrap_or_else(|e| panic!("{e}"));
     assert!(out.html.contains("<title>loaded</title>"), "{}", out.html);
     assert!(
-        out.html.contains("<style>p{color:red}</style>"),
+        out.html
+            .contains(r#"<style rel="stylesheet" href="/a.css">p{color:red}</style>"#),
         "{}",
         out.html
     );
@@ -1579,17 +1629,25 @@ fn a_stylesheet_is_found_in_any_case() {
          </script>",
     );
     assert!(
-        out.html.contains("<style>p{color:red}</style>"),
+        out.html
+            .contains(r#"<style rel="stylesheet" href="a.css">p{color:red}</style>"#),
         "{}",
         out.html
     );
 }
 
 #[test]
-fn links_to_one_big_file_are_charged_and_end_on_time() {
+fn links_to_one_big_file_are_charged_and_the_rest_stay_as_written() {
     let loader = ResourceLoader::from_map([("x/a.css", vec![b' '; 1 << 20])]);
+    // `options()`'s time, scaled for slow builds: `..Limits::default()`
+    // alone set the default 2 s, and under ASan (time scale 4) the second
+    // pass, which writes in the three sheets past the first pass's 1 MiB,
+    // ran out of it once on main (1fe58164): one more line in the report,
+    // `PageTimeLimit` for `x/a.css`. What this test is about is the room,
+    // not the speed.
     let r = renderer(options().resource_loader(loader).limits(Limits {
         memory_bytes: 4 << 20,
+        time: Duration::from_secs(20) * time_scale(),
         ..Limits::default()
     }));
     let html = format!(
@@ -1597,8 +1655,25 @@ fn links_to_one_big_file_are_charged_and_end_on_time() {
         "<link rel=stylesheet href=x/a.css>".repeat(2_000)
     );
     let out = page(&r, &html);
-    assert_eq!(out.html.matches("<style>").count(), 4, "room for four");
-    assert_eq!(out.report.failed_count, 1_996);
+    let mut reasons = std::collections::BTreeMap::new();
+    for f in &out.report.failed {
+        *reasons
+            .entry(format!("{:?} {}", f.reason, f.url))
+            .or_insert(0) += 1;
+    }
+    let why = format!(
+        "{} failed in all; the first 64: {reasons:?}",
+        out.report.failed_count
+    );
+    assert_eq!(
+        out.html.matches("<style ").count(),
+        4,
+        "room for four; {why}"
+    );
+    // Q-PKG-12: the rest stay as written, for the printer (the loader
+    // gave them, so their CSS is known and was looked through once).
+    assert_eq!(out.html.matches("<link ").count(), 1_996, "{why}");
+    assert_eq!(out.report.failed_count, 1_996, "{why}");
     let reason = &out.report.failed[0];
     assert_eq!(reason.kind, ResourceKind::Stylesheet);
     assert_eq!(reason.reason, ResourceFailureReason::TooLarge);
@@ -1646,7 +1721,7 @@ fn imports_are_written_in_with_their_conditions() {
     );
     assert!(
         out.html.contains(
-            "<style>@layer p{@media all{.q{color:green}\n} @media all{.p{color:green}}\n} .m{background:url(\"css/img/m.png\")}</style>"
+            "<style rel=\"stylesheet\" href=\"css/main.css\">@layer p{@media all{.q{color:green}\n} @media all{.p{color:green}}\n} .m{background:url(\"css/img/m.png\")}</style>"
         ),
         "{}",
         out.html
@@ -1671,8 +1746,7 @@ fn a_data_sheet_needs_no_loader_when_the_output_is_printer_safe() {
     let html = "<!doctype html><title>t</title><link rel=stylesheet href=\"data:text/css,@media%20print%7B.a%7Bcolor:green%7D%7D\"><style>@import url('data:text/css;base64,LmJ7fQ==') screen;</style>";
     let out = page(&renderer(options()), html);
     assert!(
-        out.html
-            .contains("<style>@media all{.a{color:green}}</style>"),
+        out.html.contains(">@media all{.a{color:green}}</style>"),
         "{}",
         out.html
     );
@@ -1754,18 +1828,36 @@ fn imports_out_of_time_leave_the_page_as_it_was() {
         &r,
         "<!doctype html><title>t</title><link rel=stylesheet href=x/fast.css><style>@import 'x/slow.css' print;</style><p class=a>x",
     );
+    // Q-PKG-12, review of #221 (B1): the import that didn't load in time may
+    // show `<style>`s (Chromium prints their text then, and none for a
+    // link), so the link stays as written too, and both are reported.
     assert!(
-        out.html
-            .contains("<style>.a{color:green}</style><style>@import 'x/slow.css' print;</style>"),
+        out.html.contains(
+            "<link rel=\"stylesheet\" href=\"x/fast.css\"><style>@import 'x/slow.css' print;</style>"
+        ),
         "{}",
         out.html
     );
-    assert_eq!(out.report.failed_count, 1, "{:?}", out.report.failed);
-    assert_eq!(out.report.failed[0].url, "x/slow.css");
-    assert_eq!(out.report.failed[0].kind, ResourceKind::Stylesheet);
+    let lines: Vec<_> = out
+        .report
+        .failed
+        .iter()
+        .map(|f| (f.url.as_str(), f.kind, f.reason.clone()))
+        .collect();
     assert_eq!(
-        out.report.failed[0].reason,
-        ResourceFailureReason::PageTimeLimit
+        lines,
+        [
+            (
+                "x/slow.css",
+                ResourceKind::Stylesheet,
+                ResourceFailureReason::PageTimeLimit
+            ),
+            (
+                "x/fast.css",
+                ResourceKind::Stylesheet,
+                ResourceFailureReason::PageTimeLimit
+            ),
+        ]
     );
 }
 
@@ -1866,7 +1958,15 @@ fn a_linked_sheet_with_too_many_checked_urls_stays_as_written() {
         out.html
             .contains(".p19999{background:url(\"css/img/p19999.png\")}")
     );
-    assert!(out.html.contains(&dotted), "the dotted sheet as written");
+    // Q-PKG-12: past the cap the sheet's link stays as written, for the
+    // printer to resolve its URLs against the sheet.
+    assert!(!out.html.contains(&dotted), "not written in");
+    assert!(
+        out.html
+            .contains(r#"<link rel="stylesheet" href="css/dotted.css">"#),
+        "{}",
+        out.html
+    );
     assert_eq!(out.report.failed_count, 1, "{:?}", out.report.failed);
     assert_eq!(out.report.failed[0].url, "css/dotted.css");
     assert_eq!(
@@ -1887,7 +1987,14 @@ fn a_large_linked_sheets_urls_are_rebased_in_the_time_left() {
     assert!(big.len() > 1 << 20);
     let loader = || ResourceLoader::from_map([("css/big.css", big.clone().into_bytes())]);
     let html = "<!doctype html><title>t</title><link rel=stylesheet href=css/big.css><p>x";
-    let out = page(&renderer(options().resource_loader(loader())), html);
+    // Review of #217: this half is about what the rebase writes, not its
+    // speed (a 2 MB rewrite took 1.4 to 1.9 s in a debug build under load),
+    // so it gets time to spare on any runner.
+    let generous = renderer(options().resource_loader(loader()).limits(Limits {
+        time: Duration::from_secs(30) * time_scale(),
+        ..Limits::default()
+    }));
+    let out = page(&generous, html);
     assert!(
         out.html
             .contains(".p59999{background:url(\"css/img/p59999.png\")}")
@@ -1895,13 +2002,22 @@ fn a_large_linked_sheets_urls_are_rebased_in_the_time_left() {
     assert_eq!(out.report.failed_count, 0, "{:?}", out.report.failed);
     // With a deadline the first pass may only just meet, the page is
     // either rebased or reported as out of time, never both or neither
-    // (and where even the first pass misses it, it fails as before).
+    // (and where even the first pass misses it, it fails as before). Out
+    // of time, the link stays as written (Q-PKG-12).
     let quick = renderer(options().resource_loader(loader()).limits(Limits {
         time: Duration::from_millis(150) * time_scale(),
         ..Limits::default()
     }));
     if let Ok(out) = quick.render_page(html) {
         let rebased = out.html.contains("url(\"css/img/p59999.png\")");
+        assert!(
+            rebased
+                || out
+                    .html
+                    .contains(r#"<link rel="stylesheet" href="css/big.css">"#),
+            "{}",
+            &out.html[..out.html.len().min(500)]
+        );
         let reported =
             out.report.failed.iter().any(|f| {
                 f.reason == ResourceFailureReason::PageTimeLimit && f.url == "css/big.css"

@@ -1,0 +1,1 @@
+Pico CSS 2.1.1, MIT (LICENSE.md). npm package @picocss/pico@2.1.1, css/pico.min.css and css/pico.classless.min.css, unchanged. https://github.com/picocss/pico. Test data for crates/surimono/tests/links.rs; not shipped.

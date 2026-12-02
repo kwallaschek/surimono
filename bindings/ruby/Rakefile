@@ -20,7 +20,8 @@ RbSys::ExtensionTask.new("surimono", GEMSPEC) do |ext|
     # vendored ones). Licence files of crates (and of the JS libraries and C
     # engine they bundle) stay in.
     spec.files.reject! do |f|
-      f.start_with?("crates/", "vendor/") && !File.basename(f).match?(/\A(LICEN[CS]E|NOTICE|COPYING)/i)
+      (f.start_with?("crates/", "vendor/") && !File.basename(f).match?(/\A(LICEN[CS]E|NOTICE|COPYING)/i)) ||
+        f.match?(%r{\Acrates/[^/]+/tests/data/libs/})
     end
   end
 end

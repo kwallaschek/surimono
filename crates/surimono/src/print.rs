@@ -84,12 +84,12 @@ use url::Url;
 use crate::error::Error;
 use crate::prepass::is_island_type;
 use crate::resources::{
-    Fetcher, ResourceFailureReason, ResourceKind, Sheets, plan_imports, plan_links,
+    Fetcher, ResourceFailureReason, ResourceKind, Sheets, known_sheet, plan_imports, plan_links,
 };
 use chains::References;
 use tree::TreeLimits;
 pub(crate) use tree::too_long;
-pub(crate) use tree::{Data, Tree};
+pub(crate) use tree::{Data, Element, Tree};
 
 /// Most times the output is parsed and screened again. Each level of markup
 /// that only a reparse uncovers takes one; real pages take two passes.
@@ -594,10 +594,29 @@ pub(crate) fn finish_page(
         tree.to_html(finish.max_bytes, gate)
     };
     let loads = fetcher.as_ref().is_some_and(|f| f.has_loader());
-    let sheets = match fetcher.as_deref_mut() {
-        Some(fetcher) if loads => plan_links(&Tree::parse(html, limits, gate)?, fetcher, gate)?,
-        _ => Sheets::default(),
+    let (sheets, mut tree) = match fetcher.as_deref_mut() {
+        Some(fetcher) if loads => {
+            let tree = Tree::parse(html, limits, gate)?;
+            let doc = safe::declared_encoding(&tree);
+            (plan_links(&tree, fetcher, gate, doc)?, tree)
+        }
+        _ => (Sheets::default(), Tree::parse(html, limits, gate)?),
     };
+    sheets.apply(&mut tree, None);
+    // Q-PKG-12: the links written in, only where the page prints alike
+    // ([`safe::links`]); otherwise every link stays as written. Imports
+    // aren't loaded yet, so a page with one is left to the second pass.
+    let mut first_why = None;
+    let written = sheets.written(None);
+    if let Some(fetcher) = fetcher.as_deref_mut()
+        && !written.is_empty()
+    {
+        let known = |href: &str| known_sheet(fetcher, href);
+        first_why = safe::links::not_neutral(&tree, &written, finish.keep_scripts, &known, gate)?;
+        if first_why.is_some() {
+            tree = Tree::parse(html, limits, gate)?;
+        }
+    }
     let settle = |mut out: String| -> Result<String, Error> {
         for _ in 0..MAX_PASSES {
             let again = pass(&mut Tree::parse(&out, limits, gate)?)?;
@@ -618,26 +637,63 @@ pub(crate) fn finish_page(
         }
         Ok(out)
     };
-    let mut tree = Tree::parse(html, limits, gate)?;
-    sheets.apply(&mut tree, None);
     let first = pass(&mut tree)?;
     drop(tree);
     let plain = finished(settle(first)?)?;
-    let Some(fetcher) = fetcher.filter(|_| sheets.may_import(html)) else {
+    let Some(fetcher) = fetcher else {
         return Ok(plain);
     };
-    // Then with the imports, in the time that is left.
+    // Links kept for any reason but an import not loaded yet stay kept: the
+    // same CSS would keep them in the second pass, and keep its imports out
+    // (`safe::may_show` with a link left).
+    let retry = first_why
+        .as_ref()
+        .is_none_or(|why| why.starts_with(safe::links::UNREAD_IMPORT));
+    if !retry || !sheets.may_import(html) {
+        if let Some(why) = first_why {
+            for url in sheets.candidates() {
+                fetcher
+                    .failures
+                    .add(ResourceKind::Stylesheet, url, kept_because(&why));
+            }
+        }
+        return Ok(plain);
+    }
+    // Then with the imports and the deferred links (and, if the first pass
+    // kept them, every link), in the time that is left.
     let mut first_url = None;
+    let mut refused = Vec::new();
+    let mut second_why = None;
     let mut with_imports = || -> Result<Option<String>, Error> {
         let mut tree = Tree::parse(html, limits, gate)?;
         let doc = safe::declared_encoding(&tree);
-        let imports = plan_imports(&tree, &sheets, fetcher, gate, loads, doc, &mut first_url)?;
-        if imports.is_empty() {
+        let imports = plan_imports(
+            &tree,
+            &sheets,
+            fetcher,
+            gate,
+            loads,
+            doc,
+            &mut first_url,
+            &mut refused,
+        )?;
+        if imports.is_empty() && first_why.is_none() {
             return Ok(None);
         }
         sheets.apply(&mut tree, Some(&imports));
+        let written = sheets.written(Some(&imports));
+        let known = |href: &str| known_sheet(fetcher, href);
+        if !written.is_empty() {
+            second_why =
+                safe::links::not_neutral(&tree, &written, finish.keep_scripts, &known, gate)?;
+            if second_why.is_some() {
+                return Ok(None);
+            }
+        }
         screen_tree(&mut tree, finish.keep_scripts, gate)?;
-        if safe::may_show(&tree, &imports.ids(), gate)? {
+        let styles = imports.page_styles();
+        if !styles.is_empty() && safe::may_show(&tree, &styles, gate)? {
+            second_why = Some("the page's CSS may show a <style> its imports would change".into());
             return Ok(None);
         }
         let first = tree.to_html(finish.max_bytes, gate)?;
@@ -649,21 +705,55 @@ pub(crate) fn finish_page(
         Ok(Some(page))
     };
     let result = with_imports();
-    match result {
-        Ok(Some(page)) => Ok(page),
-        Ok(None) => Ok(plain),
-        Err(Error::Cancelled) => Err(Error::Cancelled),
-        Err(Error::PageTimeLimit) => {
-            if let Some(url) = first_url {
-                fetcher.failures.add(
-                    ResourceKind::Stylesheet,
-                    &url,
-                    ResourceFailureReason::PageTimeLimit,
-                );
-            }
-            Ok(plain)
-        }
-        Err(_) => Ok(plain),
+    let timed_out = match result {
+        Ok(Some(page)) => return Ok(page),
+        Err(Error::Cancelled) => return Err(Error::Cancelled),
+        Err(Error::PageTimeLimit) => true,
+        Ok(None) => second_why.as_deref() == Some(safe::links::OUT_OF_TIME),
+        Err(_) => false,
+    };
+    // The first result goes out. The links it keeps (all of them if the
+    // first pass kept them, else those waiting for this pass) each get a
+    // line; out of time, so does the first import met.
+    let kept = if first_why.is_some() {
+        sheets.candidates()
+    } else {
+        sheets.deferred_urls()
+    };
+    if timed_out
+        && let Some(url) = &first_url
+        && !kept.contains(&url.as_str())
+    {
+        fetcher.failures.add(
+            ResourceKind::Stylesheet,
+            url,
+            ResourceFailureReason::PageTimeLimit,
+        );
+    }
+    let reason = if timed_out {
+        ResourceFailureReason::PageTimeLimit
+    } else {
+        kept_because(
+            second_why
+                .as_deref()
+                .or(first_why.as_deref())
+                .unwrap_or("the second pass couldn't write it in"),
+        )
+    };
+    for url in kept.iter().filter(|u| !refused.iter().any(|r| r == *u)) {
+        fetcher
+            .failures
+            .add(ResourceKind::Stylesheet, url, reason.clone());
+    }
+    Ok(plain)
+}
+
+/// The report's reason for a link the guard kept for `why`.
+fn kept_because(why: &str) -> ResourceFailureReason {
+    if why == safe::links::OUT_OF_TIME {
+        ResourceFailureReason::PageTimeLimit
+    } else {
+        ResourceFailureReason::LeftAsWritten(why.to_owned())
     }
 }
 

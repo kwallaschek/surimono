@@ -1,0 +1,1 @@
+github-markdown-css 5.8.1, MIT (license). npm package github-markdown-css@5.8.1, github-markdown.css, unchanged. https://github.com/sindresorhus/github-markdown-css. Test data for crates/surimono/tests/links.rs; not shipped.
