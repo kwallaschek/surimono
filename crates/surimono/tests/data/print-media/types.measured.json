@@ -91,7 +91,7 @@
     "upper-print"
    ]
   },
-  "sha256": "002a6c4d2038db5135f6b8e89e12e50909729611cac8534ca3e256a6d3df4382",
+  "sha256": "8ea752b4f27289e8b905b436d333bbff26c1a65ff785e3e75684b99c83ff84b7",
   "version": "fulgur 0.40.0"
  },
  "output_sha256": "fdac59924e8e945d155428ef5e13221e4cd3001cccc77f07efd5736296b5519f",
@@ -146,6 +146,6 @@
     "upper-print"
    ]
   },
-  "sha256": "90c463fa1601cb1fbb590fc0884eb76c0f4e9828f7cc01516c9c1e16ef399a52"
+  "sha256": "629dbbf3f4c78ce48955afc07ecb41ddc39ac6446727c971348b79e6ce96bf5e"
  }
 }

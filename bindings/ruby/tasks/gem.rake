@@ -111,6 +111,10 @@ module SurimonoGem
     FileUtils.cp(File.join(REPO_ROOT, src_rel), dest, preserve: true)
   end
 
+  # Third-party test data a crate excludes from its package (Cargo.toml
+  # `exclude`): third-party CSS for the facade's tests (Q-PKG-12), not shipped.
+  TEST_ONLY = %r{\Acrates/[^/]+/tests/data/libs/}
+
   def stage
     crates = crate_dirs
     FileUtils.rm_rf(STAGE_DIR)
@@ -120,7 +124,7 @@ module SurimonoGem
       rel = f.delete_prefix("#{GEM_REL}/")
       copy(f, rel) unless rel.match?(GEM_EXCLUDE)
     end
-    crates.each { |dir| repo_files(dir).each { |f| copy(f, f) } }
+    crates.each { |dir| repo_files(dir).each { |f| copy(f, f) unless f.match?(TEST_ONLY) } }
     patched = patch_dirs
     patched.each { |dir| repo_files(dir).each { |f| copy(f, f) } }
     ROOT_FILES.each { |f| copy(f, f) if File.file?(File.join(REPO_ROOT, f)) }

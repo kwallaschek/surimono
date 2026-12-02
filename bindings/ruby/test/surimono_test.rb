@@ -940,7 +940,8 @@ class SurimonoTest < Minitest::Test
            "<script src=/none.js></script><script src=https://elsewhere.example/x.js></script>"
     page = renderer.render_page(html, loader: loader, allow: ["/"])
     assert_includes page.html, "<title>loaded</title>"
-    assert_includes page.html, "<style>p{color:red}</style>"
+    # The <style> keeps the link's attributes (Q-PKG-12).
+    assert_includes page.html, %(<style rel="stylesheet" href="/b.css">p{color:red}</style>)
     assert_equal ["/a.js", "/none.js", "/b.css"], asked
     assert_includes Surimono.render_page("<script src=/a.js></script>", fonts: FONTS, loader: ->(_) { "1" }, allow: ["/"]).html, "<html>"
   end

@@ -13,18 +13,20 @@
  "chromium": "153.0.8010.12",
  "fulgur": {
   "differing_pixels": {
-   "main": 0.01833,
+   "main": 0.000691,
    "original": 0.01833,
    "output": 0.000691
   },
   "labels": {
-   "main": [],
+   "main": [
+    "import-print"
+   ],
    "original": [],
    "output": [
     "import-print"
    ]
   },
-  "sha256": "002a6c4d2038db5135f6b8e89e12e50909729611cac8534ca3e256a6d3df4382",
+  "sha256": "8ea752b4f27289e8b905b436d333bbff26c1a65ff785e3e75684b99c83ff84b7",
   "version": "fulgur 0.40.0"
  },
  "output_sha256": "ee90d036328bbfcb9be903e7358e1d3bdcc8c4e602b8086ff23bf5c2e7c07dac",
@@ -34,17 +36,19 @@
  },
  "raikiri": {
   "differing_pixels": {
-   "main": 0.01833,
+   "main": 0.000724,
    "original": 0.01833,
    "output": 0.000724
   },
   "labels": {
-   "main": [],
+   "main": [
+    "import-print"
+   ],
    "original": [],
    "output": [
     "import-print"
    ]
   },
-  "sha256": "90c463fa1601cb1fbb590fc0884eb76c0f4e9828f7cc01516c9c1e16ef399a52"
+  "sha256": "629dbbf3f4c78ce48955afc07ecb41ddc39ac6446727c971348b79e6ce96bf5e"
  }
 }

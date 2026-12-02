@@ -1,0 +1,1 @@
+sanitize.css 13.0.0, CC0-1.0 (LICENSE.md). npm package sanitize.css@13.0.0, sanitize.css, unchanged. https://github.com/csstools/sanitize.css. Test data for crates/surimono/tests/links.rs; not shipped.

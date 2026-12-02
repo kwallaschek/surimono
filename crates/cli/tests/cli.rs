@@ -582,3 +582,35 @@ fn output_to_a_fifo_is_written_in_place() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Q-PKG-12: a link left as written says so, and why, and the page renders.
+#[test]
+fn a_link_left_as_written_is_a_warning() {
+    let f = font();
+    let dir = temp_dir("left-link");
+    let css = dir.join("s.css");
+    std::fs::write(&css, "head, style { display: block }").unwrap_or_else(|e| panic!("{e}"));
+    let resource = format!("s.css={}", css.display());
+    let o = run(
+        &[
+            "render",
+            "-",
+            "--font",
+            &f,
+            "--scripts",
+            "--resource",
+            &resource,
+        ],
+        "<!doctype html><title>t</title><link rel=stylesheet href=s.css><p>x",
+    );
+    assert_eq!(code(&o), 0, "{}", text(&o.stderr));
+    let err = text(&o.stderr);
+    assert!(
+        err.contains(
+            "Stylesheet \"s.css\" left as a link: \"the link is as written, as writing it into the page could change how the page prints: the page's CSS may"
+        ),
+        "{err}"
+    );
+    assert!(text(&o.stdout).contains("<link rel=\"stylesheet\" href=\"s.css\">"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

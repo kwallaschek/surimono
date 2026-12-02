@@ -267,9 +267,10 @@ impl<'f, 'a> Inliner<'f, 'a> {
     /// `css`, a page `<style>`'s text (`base` `None`) or a sheet a `<link>`
     /// loaded from `base`, with its relative URLs rebased and its imports
     /// written in, or `None` if it can't be. The same text back means
-    /// nothing to do. Its own text is otherwise as it was: a `</` in it is
-    /// the caller's (a page's `<style>` holds none that ends it, and a
-    /// link's text is escaped as before imports were followed).
+    /// nothing to do. Its own text is otherwise as it was, but for a link's
+    /// `</`s, escaped as an imported sheet's are (in a string, URL or
+    /// comment; anywhere else the sheet can't be written in: Q-PKG-12). A
+    /// page's `<style>` holds none that ends it and is never changed.
     pub(crate) fn sheet(&mut self, css: &str, base: Option<&str>) -> Result<Option<String>, Error> {
         let mut chain: Vec<String> = base
             .map(|b| rebase(None, b, true))
@@ -283,7 +284,10 @@ impl<'f, 'a> Inliner<'f, 'a> {
             Some(_) => declared_charset(css).or(self.doc),
             None => self.doc,
         };
-        self.inline(css, base, 0, env, false, &mut chain)
+        let text = self.inline(css, base, 0, env, base.is_some(), &mut chain)?;
+        // Every `</` of a link's text was escaped or refused above; one left
+        // would end the `<style>` it goes into.
+        Ok(text.filter(|t| base.is_none() || !t.contains("</")))
     }
 
     /// The text a `<link>` to the `data:` URL `href` becomes, or `None` if it
@@ -334,7 +338,7 @@ impl<'f, 'a> Inliner<'f, 'a> {
     /// `encoding` (`None`: the page's, which isn't declared), reads as this
     /// text once it is in the page. ASCII reads alike in any encoding that
     /// keeps ASCII; anything else only as UTF-8 in a page declared UTF-8.
-    fn readable(&self, text: &str, encoding: Option<&'static Encoding>) -> bool {
+    pub(crate) fn readable(&self, text: &str, encoding: Option<&'static Encoding>) -> bool {
         if text.is_ascii() {
             encoding.is_none_or(|e| e.is_ascii_compatible())
         } else {
@@ -342,8 +346,14 @@ impl<'f, 'a> Inliner<'f, 'a> {
         }
     }
 
-    /// `css` with only its URLs rebased against `base`, its imports as they
-    /// are (their URLs rebased too), or `None` if a URL can't be.
+    /// `css`, a sheet a `<link>` loaded from `base`, as the text of the
+    /// `<style>` it becomes: its URLs rebased against `base`, its imports as
+    /// they are (their URLs rebased too), and its `</`s in strings, URLs and
+    /// comments escaped. `None` if a URL can't be rebased (one in a custom
+    /// property, which Chromium may resolve against the sheet that uses it,
+    /// included), if it has a `</` anywhere else (`\</` is an identifier `<`
+    /// then a `/`, `\<\/` one identifier), or if it can't be read to its
+    /// end ([`Read::stuck`]): then the link is left as written (Q-PKG-12).
     pub(crate) fn rebased(&mut self, css: &str, base: &str) -> Result<Option<String>, Error> {
         self.too_many = false;
         let read = self.read(css, Some(base))?;
@@ -351,10 +361,11 @@ impl<'f, 'a> Inliner<'f, 'a> {
             self.too_many = true;
             return Ok(None);
         }
-        if read.bad_url {
+        if read.bad_url || read.stuck {
             return Ok(None);
         }
         let mut edits = read.urls;
+        edits.extend(read.lt.iter().map(|&at| (at..at, "\\".to_owned())));
         for (_, prelude, _) in &read.imports {
             let Some(url) = import_url_token(&css[prelude.clone()]) else {
                 continue;
@@ -380,7 +391,9 @@ impl<'f, 'a> Inliner<'f, 'a> {
                 edits.push((at, quoted_url(&new)));
             }
         }
-        Ok(Some(apply(css, edits)))
+        let text = apply(css, edits);
+        // Every `</` was escaped or refused above.
+        Ok((!text.contains("</")).then_some(text))
     }
 
     /// `css`, a sheet at `base` that Chromium decodes as `env` (`None`: the
@@ -1204,7 +1217,7 @@ fn trimmed(url: &str) -> String {
         .collect()
 }
 
-fn scheme_of(url: &str) -> Option<&str> {
+pub(crate) fn scheme_of(url: &str) -> Option<&str> {
     let colon = url.find(':')?;
     let scheme = &url[..colon];
     let mut chars = scheme.chars();
