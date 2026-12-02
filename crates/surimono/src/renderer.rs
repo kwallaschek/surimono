@@ -532,7 +532,12 @@ impl Renderer {
         caller: Option<CallerLoad<'_>>,
     ) -> Result<PageOutput, Error> {
         let (html, report) = self.local()?.pages.run(html, cancel, caller)?;
-        let html = self.render(&html, cancel)?;
+        // A page with no island is already done: not copied (Q-PKG-13).
+        let html = if prepass::may_have_islands(&html) {
+            self.render(&html, cancel)?
+        } else {
+            html
+        };
         // Islands add their drawings to what the page's checks measured.
         let max_bytes = self.options.limits.output_bytes;
         if html.len() > max_bytes {

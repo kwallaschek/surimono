@@ -95,7 +95,7 @@ use std::sync::Arc;
 use cssparser::{Parser, ParserInput, Token};
 use encoding_rs::Encoding;
 
-use super::{Fetcher, ResourceFailureReason};
+use super::{Fetcher, ResourceFailureReason, ResourceKind};
 use crate::error::Error;
 use crate::print::{Gate, MAX_NESTING};
 
@@ -304,6 +304,14 @@ impl<'f, 'a> Inliner<'f, 'a> {
         if !self.fetcher.charge(css.len()) || !self.write(css.len()) {
             return Ok(None);
         }
+        if !self.fetcher.charge_finish(css.len()) {
+            self.fetcher.failures.add(
+                ResourceKind::Stylesheet,
+                href,
+                ResourceFailureReason::TooLarge,
+            );
+            return Ok(None);
+        }
         let env = protocol.or_else(|| declared_charset(&css)).or(self.doc);
         if !self.readable(&css, env) {
             return Ok(None);
@@ -470,6 +478,16 @@ impl<'f, 'a> Inliner<'f, 'a> {
                 None => String::new(),
                 Some((text, protocol)) => {
                     if !self.write(text.len()) {
+                        return Ok(None);
+                    }
+                    // Writing it in takes room as its load did: one that
+                    // doesn't fit leaves its sheet as written (Q-PKG-13).
+                    if !self.fetcher.charge_finish(text.len()) {
+                        self.fetcher.failures.add(
+                            ResourceKind::Stylesheet,
+                            &url,
+                            ResourceFailureReason::TooLarge,
+                        );
                         return Ok(None);
                     }
                     // CSS Syntax 3 §3.2: what the fetch says, then

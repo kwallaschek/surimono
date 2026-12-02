@@ -330,7 +330,10 @@ pub enum ResourceFailureReason {
     /// The render's loads had taken 10 seconds of real time.
     OutOfTime,
     /// The render's scripts and stylesheets would pass
-    /// [`Limits::memory_bytes`](crate::Limits::memory_bytes).
+    /// [`Limits::memory_bytes`](crate::Limits::memory_bytes): what they
+    /// hold once loaded, and for a stylesheet written into the page, what
+    /// finishing the page holds for it (4 bytes for each byte of CSS). A
+    /// sheet that doesn't fit is left as written, for the printer to load.
     TooLarge,
     /// surimono doesn't load images: a page's `load` and `error` events never
     /// fire for one, and `src` stays for the PDF engine to load.
@@ -479,6 +482,13 @@ impl<'a> Fetcher<'a> {
         self.take(ResourceKind::Stylesheet, url)
     }
 
+    /// Takes what finishing the page holds for `bytes` of CSS written in
+    /// ([`FINISH_BYTES_PER_BYTE`]) from what this render may hold, if it
+    /// fits.
+    pub(crate) fn charge_finish(&mut self, bytes: usize) -> bool {
+        self.charge(bytes.saturating_mul(FINISH_BYTES_PER_BYTE))
+    }
+
     /// Takes `bytes` from what this render's resources may hold, if they fit.
     pub(crate) fn charge(&mut self, bytes: usize) -> bool {
         match self.room.checked_sub(bytes) {
@@ -555,6 +565,16 @@ const MAX_CHECKED_URLS: usize = 4_096;
 /// 1 MiB of CSS takes about 8 ms). The rest are the second pass's, and
 /// stay `<link>`s until it is done.
 const MAX_EARLY_BYTES: usize = 1 << 20;
+
+/// What finishing a page holds for each byte of CSS it writes in, beyond the
+/// byte its load already took from the render's room (Q-PKG-13, measured
+/// with valgrind's heap profilers on pages of 4 and 8 MB of links and
+/// imports: the tree it is read into, the output, and the screens' reading
+/// of it at once, 2 to 3 bytes a byte at the peak, rounded up). Each sheet
+/// written in takes this from [`Limits::memory_bytes`](crate::Limits::memory_bytes)
+/// as its load did; one that doesn't fit stays as written, with
+/// [`ResourceFailureReason::TooLarge`] in the report.
+pub(crate) const FINISH_BYTES_PER_BYTE: usize = 4;
 const MAX_EARLY_CHECKED_URLS: usize = 1_024;
 
 /// What a page's style sheets become, worked out on the printer's tree before
@@ -870,6 +890,14 @@ pub(crate) fn plan_links(
         } else {
             None
         };
+        // Writing it in takes room too: a link that doesn't fit stays.
+        let rebased = match rebased {
+            Some(text) if !inliner.fetcher().charge_finish(text.len()) => {
+                left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
+                continue;
+            }
+            rebased => rebased,
+        };
         match rebased {
             Some(text) => {
                 if css.contains('@') {
@@ -947,6 +975,12 @@ pub(crate) fn plan_imports(
             let mut text = None;
             if link.deferred {
                 inliner.met(href);
+                // Writing it in takes room ([`FINISH_BYTES_PER_BYTE`]).
+                if !inliner.fetcher().charge_finish(css.len()) {
+                    left(inliner.fetcher(), href, ResourceFailureReason::TooLarge);
+                    refused.push(href.to_owned());
+                    continue;
+                }
                 // Its text is rewritten here: it counts as written.
                 if !inliner.write(css.len()) {
                     left(

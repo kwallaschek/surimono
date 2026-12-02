@@ -382,7 +382,9 @@ struct Item {
     count: usize,
     /// It starts with this at-keyword, in lower case; its prelude starts here.
     at: Option<(String, usize)>,
-    /// It starts with an identifier, as written (escapes decoded).
+    /// It starts with an identifier: as written (escapes decoded) where it
+    /// starts with `--`, which is all [`Scan::holds`] reads, else empty (no
+    /// allocation for every declaration: Q-PKG-13).
     ident: Option<String>,
     /// A colon came second: it may be a declaration.
     declaration: bool,
@@ -579,7 +581,11 @@ impl Scan<'_, '_, '_> {
                     item.at = Some((name.to_ascii_lowercase(), after));
                 }
                 Token::Ident(name) if item.count == 0 => {
-                    item.ident = Some(name.to_string());
+                    item.ident = Some(if name.starts_with("--") {
+                        name.to_string()
+                    } else {
+                        String::new()
+                    });
                 }
                 Token::Colon if item.count == 1 && item.ident.is_some() => {
                     item.declaration = true;

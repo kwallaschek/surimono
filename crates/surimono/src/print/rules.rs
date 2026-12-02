@@ -443,13 +443,13 @@ impl Rules {
             let top = match origin {
                 Origin::Sheet(_) => Context::default(),
                 Origin::Attribute(_) => Context {
-                    owner: Some(walk.found.open(0..0, Vec::new(), false)),
+                    owner: Some(walk.found.open_attribute()),
                     ..Context::default()
                 },
             };
             walk.block(&mut parser, top, 0);
             // What a stop left open, innermost first.
-            walk.found.close(0);
+            walk.close(0);
             walk.halted
         };
         self.copies = Some(copies);
@@ -474,7 +474,7 @@ impl Rules {
                 origin,
                 prelude,
                 plain: r.plain,
-                subjects: r.subjects,
+                subjects: r.subjects.unwrap_or_default(),
                 decls,
                 keyframe: r.keyframe,
                 starting: r.starting,
@@ -552,7 +552,14 @@ struct Open {
     order: usize,
     prelude: Range<usize>,
     plain: bool,
-    subjects: Vec<Subject>,
+    /// Its subjects, once worked out ([`Walk::subjects_of`]): only for a
+    /// rule that is kept or whose nested rules copy them for `&`, so a rule
+    /// dropped as it closes costs no allocation for its selector (Q-PKG-13).
+    subjects: Option<Vec<Subject>>,
+    /// The rule it is nested in, whose subjects a `&` copies.
+    parent: Option<usize>,
+    /// Its selector isn't read: it may match anything.
+    loose: bool,
     /// The [`Subject::bytes`] of its subjects together.
     bytes: usize,
     decls: Vec<Decl>,
@@ -573,14 +580,21 @@ struct Found {
 }
 
 impl Found {
-    fn open(&mut self, prelude: Range<usize>, subjects: Vec<Subject>, plain: bool) -> usize {
-        let bytes = subjects.iter().map(Subject::bytes).sum();
+    fn open(
+        &mut self,
+        prelude: Range<usize>,
+        parent: Option<usize>,
+        loose: bool,
+        plain: bool,
+    ) -> usize {
         self.rules.push(Open {
             order: self.opened,
             prelude,
             plain,
-            bytes,
-            subjects,
+            subjects: None,
+            parent,
+            loose,
+            bytes: 0,
             decls: Vec::new(),
             keyframe: false,
             starting: false,
@@ -589,24 +603,56 @@ impl Found {
         self.rules.len() - 1
     }
 
-    /// Closes the rule at `index` and every rule still open inside it: each
-    /// is kept if it declares what [`read_later`] names, with only those
-    /// declarations.
-    fn close(&mut self, index: usize) {
-        while self.rules.len() > index {
-            let Some(mut rule) = self.rules.pop() else {
-                return;
-            };
-            #[cfg(test)]
-            if self.every {
-                self.kept.push((rule.order, rule));
-                continue;
+    /// The rule a `style` attribute is, which has no selector.
+    fn open_attribute(&mut self) -> usize {
+        let index = self.open(0..0, None, false, false);
+        self.rules[index].subjects = Some(Vec::new());
+        index
+    }
+
+    /// Whether a closed rule is kept: it declares what [`read_later`]
+    /// names (only those declarations are pushed).
+    fn keeps(&self, rule: &Open) -> bool {
+        #[cfg(test)]
+        if self.every {
+            return true;
+        }
+        !rule.decls.is_empty()
+    }
+}
+
+/// A name in ASCII lower case, held in place when it is short: one is read
+/// for every declaration and at-rule, and isn't worth an allocation each
+/// (Q-PKG-13).
+struct Lower {
+    short: [u8; 32],
+    len: usize,
+    long: Option<String>,
+}
+
+impl Lower {
+    fn new(name: &str) -> Self {
+        let mut lower = Self {
+            short: [0; 32],
+            len: name.len(),
+            long: None,
+        };
+        match lower.short.get_mut(..name.len()) {
+            Some(short) => {
+                short.copy_from_slice(name.as_bytes());
+                short.make_ascii_lowercase();
             }
-            rule.decls.retain(|d| read_later(&d.name));
-            if !rule.decls.is_empty() {
-                rule.decls.shrink_to_fit();
-                self.kept.push((rule.order, rule));
-            }
+            None => lower.long = Some(name.to_ascii_lowercase()),
+        }
+        lower
+    }
+
+    fn as_str(&self) -> &str {
+        match &self.long {
+            Some(long) => long,
+            // A whole `str` with its ASCII lowered: still UTF-8, so the
+            // fallback is never taken.
+            None => std::str::from_utf8(&self.short[..self.len]).unwrap_or(""),
         }
     }
 }
@@ -634,9 +680,9 @@ struct Item {
     /// Where its first token starts.
     start: Option<usize>,
     /// Its first token, if that's a name: an identifier's, in lower case.
-    ident: Option<String>,
+    ident: Option<Lower>,
     /// Its first token, if that's an at-keyword, in lower case.
-    at: Option<String>,
+    at: Option<Lower>,
     /// A colon came second, and the value starts here.
     value: Option<usize>,
     count: usize,
@@ -665,6 +711,47 @@ struct Walk<'w, 'g> {
 }
 
 impl Walk<'_, '_> {
+    /// Closes the rule at `index` and every rule still open inside it,
+    /// innermost first: each is kept if it declares what [`read_later`]
+    /// names, its subjects worked out while the rules around it are still
+    /// open.
+    fn close(&mut self, index: usize) {
+        while self.found.rules.len() > index {
+            let last = self.found.rules.len() - 1;
+            let kept = self.found.keeps(&self.found.rules[last]);
+            if kept {
+                self.subjects_of(last);
+            }
+            let Some(mut rule) = self.found.rules.pop() else {
+                return;
+            };
+            if kept {
+                rule.decls.shrink_to_fit();
+                self.found.kept.push((rule.order, rule));
+            }
+        }
+    }
+
+    /// Works out the subjects of the open rule at `index`, if they aren't.
+    fn subjects_of(&mut self, index: usize) {
+        let rule = &self.found.rules[index];
+        if rule.subjects.is_some() {
+            return;
+        }
+        // A rule in a `style` attribute: Chromium applies none (measured,
+        // Q-PKG-08 probe1), and it is held against its own element only
+        // ([`Rule::may_match`]), so its selector isn't read.
+        let subjects = if rule.loose || self.attribute {
+            vec![Subject::anything()]
+        } else {
+            let (prelude, parent) = (rule.prelude.clone(), rule.parent);
+            self.subjects(prelude, parent)
+        };
+        let rule = &mut self.found.rules[index];
+        rule.bytes = subjects.iter().map(Subject::bytes).sum();
+        rule.subjects = Some(subjects);
+    }
+
     /// Counts a token, and says whether reading has to stop.
     fn stop(&mut self) -> bool {
         *self.tokens += 1;
@@ -679,9 +766,10 @@ impl Walk<'_, '_> {
     }
 
     fn at_keyword(&mut self, name: &str) {
-        let name = name.to_ascii_lowercase();
+        let name = Lower::new(name);
+        let name = name.as_str();
         self.flags.import |= name == "import";
-        self.flags.unknown_at_rule |= !KNOWN_AT_RULES.contains(&name.as_str());
+        self.flags.unknown_at_rule |= !KNOWN_AT_RULES.contains(&name);
     }
 
     /// Looks at the pseudo-classes of the selectors at `prelude`, at any depth.
@@ -706,9 +794,9 @@ impl Walk<'_, '_> {
                     continue;
                 }
                 Token::Ident(name) | Token::Function(name) if colons == 1 => {
-                    let name = name.to_ascii_lowercase();
-                    let known =
-                        KNOWN_PSEUDO_CLASSES.contains(&name.as_str()) || old_pseudo_element(&name);
+                    let name = Lower::new(name);
+                    let name = name.as_str();
+                    let known = KNOWN_PSEUDO_CLASSES.contains(&name) || old_pseudo_element(name);
                     self.flags.unknown_pseudo_class |= !known;
                 }
                 _ => {}
@@ -789,7 +877,7 @@ impl Walk<'_, '_> {
                 // applies (see the module docs).
                 Token::CurlyBracketBlock => {
                     let prelude = item.start.unwrap_or(before)..before;
-                    let inner = match &item.at {
+                    let inner = match item.at.as_ref().map(Lower::as_str) {
                         Some(name) => {
                             if name == "scope" {
                                 self.pseudo_classes(prelude);
@@ -806,7 +894,7 @@ impl Walk<'_, '_> {
                     if let Some(owner) = inner.owner
                         && inner.owner != context.owner
                     {
-                        self.found.close(owner);
+                        self.close(owner);
                     }
                     item = Item::default();
                     continue;
@@ -814,13 +902,13 @@ impl Walk<'_, '_> {
                 Token::Ident(name) => {
                     self.word(name);
                     if item.count == 0 {
-                        item.ident = Some(name.to_ascii_lowercase());
+                        item.ident = Some(Lower::new(name));
                     }
                 }
                 Token::AtKeyword(name) => {
                     self.at_keyword(name);
                     if item.count == 0 {
-                        item.at = Some(name.to_ascii_lowercase());
+                        item.at = Some(Lower::new(name));
                     }
                 }
                 Token::Colon if item.count == 1 && item.ident.is_some() => {
@@ -848,14 +936,23 @@ impl Walk<'_, '_> {
             // element's property.
             return;
         };
+        let name = name.as_str();
         self.flags.animation |= name.contains("animation");
         self.flags.transition |= name.contains("transition");
         *self.unmeasured |= !name.starts_with("--")
             && super::safe::NEWLINE_PROPERTIES
-                .binary_search(&name.as_str())
+                .binary_search(&name)
                 .is_err();
+        // Only what is read again is kept ([`read_later`]).
+        #[cfg(test)]
+        let every = self.found.every;
+        #[cfg(not(test))]
+        let every = false;
+        if !every && !read_later(name) {
+            return;
+        }
         self.found.rules[owner].decls.push(Decl {
-            name: name.clone(),
+            name: name.to_owned(),
             value: start..end.max(start),
             conditional: context.in_at,
         });
@@ -870,7 +967,7 @@ impl Walk<'_, '_> {
         if name == "scope" {
             // Declarations straight in `@scope` are its roots', whichever
             // elements those are.
-            let owner = self.found.open(0..0, vec![Subject::anything()], false);
+            let owner = self.found.open(0..0, None, true, false);
             self.found.rules[owner].keyframe = context.keyframes;
             self.found.rules[owner].starting = context.starting;
             return Context {
@@ -894,16 +991,12 @@ impl Walk<'_, '_> {
     /// inside its block.
     fn rule(&mut self, prelude: Range<usize>, context: Context) -> Context {
         let nested = context.owner.is_some();
-        // A rule in a `style` attribute: Chromium applies none (measured,
-        // Q-PKG-08 probe1), and it is held against its own element only
-        // ([`Rule::may_match`]), so its selector isn't read.
-        let subjects = if context.loose || self.attribute {
-            vec![Subject::anything()]
-        } else {
-            self.subjects(prelude.clone(), context.owner)
-        };
         let plain = !nested && !context.in_at;
-        let owner = self.found.open(prelude, subjects, plain);
+        // Its subjects are worked out only if it is kept or a nested rule
+        // copies them ([`Walk::subjects_of`]).
+        let owner = self
+            .found
+            .open(prelude, context.owner, context.loose, plain);
         self.found.rules[owner].keyframe = context.keyframes;
         self.found.rules[owner].starting = context.starting;
         Context {
@@ -951,6 +1044,7 @@ impl Walk<'_, '_> {
                             } else {
                                 subject(&compound)
                             };
+                            self.subjects_of(parent);
                             let from = &self.found.rules[parent];
                             if own.any
                                 || copied + from.bytes > MAX_COPIED
@@ -965,7 +1059,8 @@ impl Walk<'_, '_> {
                             } else {
                                 copied += from.bytes;
                                 *self.copies -= from.bytes;
-                                all.extend(from.subjects.iter().map(|s| Subject {
+                                let copy = from.subjects.iter().flatten();
+                                all.extend(copy.map(|s| Subject {
                                     pseudo_element: s.pseudo_element || own.pseudo_element,
                                     after: s.after || own.after,
                                     ..s.clone()

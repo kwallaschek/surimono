@@ -2188,7 +2188,7 @@ fn plan_media(
 /// Its `media` changes only where nothing reads the attribute (assumption 20).
 fn write_media(
     tree: &mut Tree,
-    plan: &Media,
+    plan: &mut Media,
     rules: &Rules,
     sheet: &Sheet,
     work: &mut Work<'_>,
@@ -2207,9 +2207,10 @@ fn write_media(
         }
         Ok(true)
     };
-    for (id, text) in &plan.texts {
+    // Each new text moves into the tree (Q-PKG-13: it was copied).
+    for (id, text) in &mut plan.texts {
         if !plan.never.contains(id) && hidden(tree, *id, work)? {
-            tree.set_text(*id, text.clone());
+            tree.set_text(*id, std::mem::take(text));
             changed = true;
         }
     }
@@ -2371,16 +2372,20 @@ fn rewrite_within(tree: &mut Tree, ascii: bool, work: &mut Work<'_>) -> Result<b
         let css = own_text(tree, id);
         work.step(1 + css.len() as u64 / 64)?;
         if !borders {
-            let lower = css.to_ascii_lowercase();
+            // In any case, without a lower-case copy of the sheet (Q-PKG-13).
             borders = ["border-bottom", "border-left", "border-right"]
                 .iter()
-                .any(|side| lower.contains(side));
+                .any(|side| {
+                    css.as_bytes()
+                        .windows(side.len())
+                        .any(|w| w.eq_ignore_ascii_case(side.as_bytes()))
+                });
         }
         texts.push((id, css));
     }
     let cjk = !ascii && ideographic(tree, work)?;
     let others = !facts.sizes.is_empty() || !facts.pres.is_empty() || borders || cjk;
-    let media = plan_media(tree, &facts, &texts, work)?;
+    let mut media = plan_media(tree, &facts, &texts, work)?;
     if !others && !media.pending() {
         return Ok(false);
     }
@@ -2412,7 +2417,7 @@ fn rewrite_within(tree: &mut Tree, ascii: bool, work: &mut Work<'_>) -> Result<b
         return Ok(false);
     }
     let sheet = sheet(&rules, work)?;
-    let mut changed = write_media(tree, &media, &rules, &sheet, work)?;
+    let mut changed = write_media(tree, &mut media, &rules, &sheet, work)?;
     if !others || flags.import || facts.links {
         return Ok(changed);
     }

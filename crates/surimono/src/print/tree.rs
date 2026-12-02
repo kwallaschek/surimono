@@ -85,6 +85,10 @@ pub(crate) struct Node {
     depth: u32,
 }
 
+/// A text this long that has to grow is grown to what is left of the page
+/// ([`Tree::append_text`]).
+const LONG_TEXT: usize = 64 * 1024;
+
 /// See the module docs. Node 0 is the document.
 #[derive(Debug)]
 pub(crate) struct Tree {
@@ -132,9 +136,16 @@ impl Tree {
         }
     }
 
-    fn append_text(&mut self, node: Option<usize>, text: &str) -> bool {
+    /// Appends `text` to the text node `node`, if it is one. `left` is how
+    /// much of the page the parser hasn't read: a long text (a sheet) that
+    /// has to grow grows once to what can still come, not by doubling again
+    /// and again (Q-PKG-13; the room left over goes when the parse ends).
+    fn append_text(&mut self, node: Option<usize>, text: &str, left: usize) -> bool {
         let last = node.map(|n| &mut self.nodes[n].data);
         if let Some(Data::Text(t)) = last {
+            if t.len() >= LONG_TEXT && t.capacity() - t.len() < text.len() {
+                t.reserve_exact(text.len().saturating_add(left).saturating_add(LONG_TEXT));
+            }
             t.push_str(text);
             return true;
         }
@@ -149,9 +160,14 @@ impl Tree {
     }
 
     /// `id`'s only child becomes a text node holding `text`.
+    /// The text it had is let go (Q-PKG-13: a sheet replaced stayed held).
     pub(crate) fn set_text(&mut self, id: usize, text: String) {
         for child in std::mem::take(&mut self.nodes[id].children) {
-            self.nodes[child].parent = None;
+            let old = &mut self.nodes[child];
+            old.parent = None;
+            if let Data::Text(t) = &mut old.data {
+                *t = String::new();
+            }
         }
         let new = self.add(Data::Text(text));
         self.link(id, new, |c| c.push(new));
@@ -229,6 +245,7 @@ impl Tree {
     /// Parses `html` as a printer does; see the module docs.
     pub(super) fn parse(html: &str, limits: TreeLimits, gate: &Gate<'_>) -> Result<Self, Error> {
         let watch = Watch::default();
+        watch.left.set(html.len());
         let sink = Sink {
             tree: RefCell::new(Self::new()),
             watch: &watch,
@@ -256,7 +273,7 @@ impl Tree {
         let mut tree = tree;
         for node in &mut tree.nodes {
             if let Data::Text(t) = &mut node.data
-                && t.capacity() - t.len() > 4096
+                && t.capacity() - t.len() > LONG_TEXT.max(t.len() / 8)
             {
                 t.shrink_to_fit();
             }
@@ -274,7 +291,25 @@ impl Tree {
     /// - `<plaintext>` ends the document: nothing can close it, so its text is
     ///   the last thing written.
     pub(super) fn to_html(&self, max_bytes: usize, gate: &Gate<'_>) -> Result<String, Error> {
-        let mut out = String::new();
+        // Sized for what it will about be, so a long page isn't grown into
+        // twice its size (Q-PKG-13): its texts, and each element's tags and
+        // attributes as written unescaped.
+        // Only what is in the tree: a text replaced or a node taken out
+        // stays in `nodes`.
+        let mut size: usize = 16;
+        let mut stack = vec![0];
+        while let Some(id) = stack.pop() {
+            let node = &self.nodes[id];
+            size = size.saturating_add(match &node.data {
+                Data::Text(t) => t.len(),
+                Data::Element(e) => e.attrs.iter().fold(5 + 2 * e.local().len(), |n, a| {
+                    n + 4 + a.name.local.len() + a.value.len()
+                }),
+                Data::Document | Data::Comment => 0,
+            });
+            stack.extend_from_slice(&node.children);
+        }
+        let mut out = String::with_capacity(size.min(max_bytes.saturating_add(1)));
         self.write(&mut out, max_bytes, gate)?;
         // Held while the page is settled and checked: not with the room
         // its growth left (Q-PKG-13).
@@ -544,6 +579,8 @@ fn escape_into(text: &str, attribute: bool, out: &mut impl Out) {
 /// How the parse is going, for the loop that feeds it.
 #[derive(Default)]
 struct Watch {
+    /// Bytes of the page not given to the parser yet.
+    left: Cell<usize>,
     created: Cell<usize>,
     deepest: Cell<u32>,
     attributes: Cell<usize>,
@@ -590,7 +627,9 @@ impl Read for Feed<'_> {
             self.stopped = Some(e);
             return Err(io::Error::other("stopped"));
         }
-        self.rest.read(buffer)
+        let read = self.rest.read(buffer);
+        self.watch.left.set(self.rest.len());
+        read
     }
 }
 
@@ -665,7 +704,7 @@ impl TreeSink for Sink<'_> {
             NodeOrText::AppendNode(id) => id,
             NodeOrText::AppendText(text) => {
                 let last = tree.nodes[*parent].children.last().copied();
-                if tree.append_text(last, &text) {
+                if tree.append_text(last, &text, self.watch.left.get()) {
                     return;
                 }
                 tree.add(Data::Text(text.to_string()))
@@ -689,7 +728,7 @@ impl TreeSink for Sink<'_> {
             NodeOrText::AppendNode(id) => id,
             NodeOrText::AppendText(text) => {
                 let before = at.checked_sub(1).map(|i| tree.nodes[parent].children[i]);
-                if tree.append_text(before, &text) {
+                if tree.append_text(before, &text, self.watch.left.get()) {
                     return;
                 }
                 tree.add(Data::Text(text.to_string()))

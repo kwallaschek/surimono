@@ -161,6 +161,12 @@ struct Scan {
 /// (malformed markers and whatever `render` returns) follow `doc.policy`; too
 /// many markers and cancellation, whether seen here or returned by `render`,
 /// fail the document whatever the policy.
+/// Whether `html` may have an island at all: one that can't is given back
+/// as it is by [`rewrite_islands`], so a caller holding it needn't copy it.
+pub(crate) fn may_have_islands(html: &str) -> bool {
+    contains_ascii_case_insensitive(html, ISLAND_TYPE_SUBTYPE)
+}
+
 pub(crate) fn rewrite_islands<F>(
     html: &str,
     doc: &Document<'_>,
@@ -172,7 +178,7 @@ where
     // No marker can be in a document that doesn't name the type; don't parse
     // it at all (it's cheaper, and markup lol_html finds ambiguous can't fail
     // a document without islands).
-    if !contains_ascii_case_insensitive(html, ISLAND_TYPE_SUBTYPE) {
+    if !may_have_islands(html) {
         return Ok(html.to_owned());
     }
     let sentinel = Sentinel::for_input(html);

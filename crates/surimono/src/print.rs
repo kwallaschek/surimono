@@ -647,8 +647,6 @@ pub(crate) fn finish_page(
         }
         Ok(out)
     };
-    let first = pass(&mut tree)?;
-    drop(tree);
     // Links kept for any reason but an import not loaded yet stay kept: the
     // same CSS would keep them in the second pass, and keep its imports out
     // (`safe::may_show` with a link left).
@@ -656,9 +654,11 @@ pub(crate) fn finish_page(
         .as_ref()
         .is_none_or(|why| why.starts_with(safe::links::UNREAD_IMPORT));
     // The page as it came is read again only by a second pass: otherwise it
-    // goes now, before the first result is settled (Q-PKG-13).
+    // goes now, before the first result is written (Q-PKG-13).
     let again = fetcher.is_some() && retry && sheets.may_import(&html);
     let html = again.then_some(html);
+    let first = pass(&mut tree)?;
+    drop(tree);
     let plain = finished(settle(first)?)?;
     let Some(fetcher) = fetcher else {
         return Ok(plain);
