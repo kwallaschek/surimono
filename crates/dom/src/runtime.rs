@@ -514,19 +514,31 @@ impl DomRuntime {
         Ok(report)
     }
 
-    /// Gives the loaded document's linked style sheets, before
-    /// [`DomRuntime::run_page`], so its scripts see them as Chromium's do
-    /// (HTML §4.2.4, the "script-blocking style sheet"): `link.sheet`,
-    /// `document.styleSheets` in tree order, `cssRules`. `sheet` is asked,
-    /// once per `<link rel="stylesheet">` in tree order, for the text of the
-    /// sheet its `href` (as written) names, or `None` if it didn't load,
-    /// which makes an empty sheet, as Chromium 153 makes of a failed load.
-    /// Only links whose sheet a browser loads are asked for: in the
-    /// document, not in a `<template>`, with an `href`, no `disabled` and a
-    /// CSS `type`. On a page that runs no script nothing is asked: nothing
-    /// could read them. A `<link>` a script inserts or changes later gets no
-    /// new sheet. The text is held, not copied, until the document goes.
-    /// The number of links asked for.
+    /// [`DomRuntime::run_page`], with the page's linked style sheets given
+    /// to it before its first script runs, so its scripts see them as
+    /// Chromium's do (HTML §4.2.4, the "script-blocking style sheet"):
+    /// `link.sheet`, `document.styleSheets` in tree order, `cssRules`.
+    /// `sheet` is asked, after `resolve` has been asked for the parser's
+    /// scripts and frames, once per `<link rel="stylesheet">` in tree order,
+    /// for the text of the sheet its `href` (as written) names, or `None` if
+    /// it didn't load, which makes an empty sheet, as Chromium 153 makes of
+    /// a failed load. Only links whose sheet a browser loads are asked for:
+    /// in the document, not in a `<template>`, with an `href`, no `disabled`
+    /// and a CSS `type`. On a page that runs no script nothing is asked:
+    /// nothing could read them. A `<link>` a script inserts or changes later
+    /// gets no new sheet. The text is held, not copied, until the document
+    /// goes.
+    pub fn run_page_with_sheets(
+        &mut self,
+        options: &SettleOptions,
+        resolve: impl FnMut(&str) -> Option<String>,
+        sheet: impl FnMut(&str) -> Option<Arc<str>>,
+    ) -> Result<PageReport, DomError> {
+        self.run_page_inner(options, resolve, Some(sheet))
+    }
+
+    /// Gives the loaded document's linked style sheets: see
+    /// [`DomRuntime::run_page_with_sheets`]. The number of links asked for.
     pub fn give_link_sheets(
         &mut self,
         mut sheet: impl FnMut(&str) -> Option<Arc<str>>,
@@ -594,7 +606,16 @@ impl DomRuntime {
     pub fn run_page(
         &mut self,
         options: &SettleOptions,
+        resolve: impl FnMut(&str) -> Option<String>,
+    ) -> Result<PageReport, DomError> {
+        self.run_page_inner(options, resolve, None::<fn(&str) -> Option<Arc<str>>>)
+    }
+
+    fn run_page_inner(
+        &mut self,
+        options: &SettleOptions,
         mut resolve: impl FnMut(&str) -> Option<String>,
+        sheet: Option<impl FnMut(&str) -> Option<Arc<str>>>,
     ) -> Result<PageReport, DomError> {
         let mut missing_scripts = Vec::new();
         {
@@ -634,6 +655,9 @@ impl DomRuntime {
         // before the window's, as they must: a page's `load` listener reads
         // them. A script sees a frame as loaded from the start.
         self.load_frames(&mut resolve)?;
+        if let Some(sheet) = sheet {
+            self.give_link_sheets(sheet)?;
+        }
         self.reset()?;
         self.begin_call();
         let loaded = load_glue(&mut self.sandbox);

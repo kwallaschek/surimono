@@ -1609,9 +1609,7 @@ fn a_load_function_runs_on_the_calling_thread() {
         "{}",
         out.html
     );
-    // The page runs scripts, so its linked sheet is loaded before them, for
-    // them to read (P2-DOM-26), and not again when the page is finished.
-    assert_eq!(asked, ["/a.css", "/a.js", "/b.js"]);
+    assert_eq!(asked, ["/a.js", "/b.js", "/a.css"]);
     assert_eq!(out.report.failed_count, 2);
 }
 

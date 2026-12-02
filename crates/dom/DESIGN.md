@@ -1624,7 +1624,8 @@ Chrome makes a new one from the text; a link's alike.
 sheets pending before it (HTML's "script-blocking style sheet"), so scripts see
 `link.sheet` and the sheet in `document.styleSheets`. Here the whole page is parsed
 before any script, so the caller gives every link's sheet before the first one runs:
-`DomRuntime::give_link_sheets` walks the document once, and on a page that runs a
+`DomRuntime::run_page_with_sheets`, once the parser's scripts and frames are asked
+for, walks the document once (`give_link_sheets`), and on a page that runs a
 script (a `<script>` or an `on…` attribute) asks for each link a browser loads a sheet
 for (HTML, in the document, `rel` has `stylesheet`, an `href` that isn't only spaces, no
 `disabled`, a CSS `type`), in tree order, with its `href` as written. The text is held

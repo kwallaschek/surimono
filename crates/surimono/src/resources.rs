@@ -138,8 +138,9 @@ const MAX_KEPT_BYTES: usize = 2 * 1024;
 /// while the page runs, under its time limit.
 /// Stylesheets load the same way once the scripts have settled, so a `<link>` a
 /// script added counts. On a page that runs a script, the stylesheets of the
-/// page's own `<link>`s load before its first script instead, one at a time
-/// in document order, so its scripts see them (`link.sheet`,
+/// page's own `<link>`s load before its first script runs instead (after its
+/// scripts and frames have loaded), one at a time in document order, so its
+/// scripts see them (`link.sheet`,
 /// `document.styleSheets`), as a browser makes a page's scripts wait for the
 /// style sheets before them; the page is finished with those same loads.
 /// A `<link>` whose URL depends on a `<base>` isn't loaded for the scripts
