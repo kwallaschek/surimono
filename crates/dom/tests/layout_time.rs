@@ -118,6 +118,19 @@ fn measure(rt: &mut DomRuntime, html: &str) -> (Result<String, DomError>, Took) 
     query(rt)
 }
 
+/// The ordinary page's answer in `rt`, a runtime with a short limit that met
+/// hostile pages: whether it lays the next page out. The query is a call
+/// under that limit; one that met it only because the caller waited for a CPU
+/// past it is tried again ([`common::again_if_starved`]). A runtime that
+/// can't lay out (a slot never given back, a runtime left broken) waits or
+/// works past the limit on its own time, and fails (P2-DOM-27 review: once
+/// in 11 runs at a load of 9).
+fn lays_out(rt: &mut DomRuntime) -> Result<String, DomError> {
+    load(rt, &ordinary_page());
+    let limit = rt.sandbox().limits().time;
+    common::again_if_starved(limit, || rt.eval(QUERY))
+}
+
 /// `html` loaded in `rt`, with the bindings installed: what [`query`] needs.
 fn load(rt: &mut DomRuntime, html: &str) {
     rt.reset().unwrap();
@@ -248,7 +261,7 @@ fn a_layout_past_the_time_limit_ends_the_call_at_the_limit() {
         // The same runtime runs the next page, and lays it out; the engine
         // does in a runtime whose limit no machine reaches, too.
         assert_eq!(page_runs(&mut rt), Ok("e".to_owned()));
-        let (got, _) = measure(&mut rt, &ordinary_page());
+        let got = lays_out(&mut rt);
         assert_eq!(
             got.as_deref(),
             Ok("0,0,5,5"),
@@ -292,7 +305,7 @@ fn hostile_pages_again_and_again_hold_a_bounded_number_of_layouts() {
         assert!(is_time_limit(&got), "{got:?}");
         drained(Duration::from_secs(120));
         // The runtime that met the limit lays the next page out.
-        let (got, _) = measure(&mut rt, &ordinary_page());
+        let got = lays_out(&mut rt);
         assert_eq!(got.as_deref(), Ok("0,0,5,5"), "after the warm-up's limit");
         let (got, _) = measure(&mut relaxed, &ordinary_page());
         assert_eq!(got.as_deref(), Ok("0,0,5,5"));
@@ -319,7 +332,7 @@ fn hostile_pages_again_and_again_hold_a_bounded_number_of_layouts() {
         }
         assert_eq!(threads(), threads_before);
         // The runtime that met the hostile pages lays an ordinary one out.
-        let (got, _) = measure(&mut rt, &ordinary_page());
+        let got = lays_out(&mut rt);
         assert_eq!(
             got.as_deref(),
             Ok("0,0,5,5"),
