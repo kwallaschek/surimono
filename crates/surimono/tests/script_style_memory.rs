@@ -3,149 +3,115 @@
 //! a byte of short rules (#228's review: a 10 MB `<style>` whose script reads
 //! `sheet.cssRules.length` peaked at 630 MB). Now the answer is written as
 //! the rules are found and refused past the script's heap or the document's
-//! room, with a typed error.
+//! room with a typed error, as a linked sheet's (`script_sheets_memory.rs`).
 //!
-//! The peak is counted by the allocator, not read from the process's
-//! resident memory, so it is checked on every platform (QuickJS allocates
-//! through Rust's global allocator) and means the same under a sanitizer.
+//! The bytes the render holds are counted by the allocator
+//! (`common/counting.rs`), so the figure is the same on Linux, on macOS and
+//! under ASan, and the typed error is checked everywhere. QuickJS allocates
+//! through Rust's global allocator, so the script's heap is counted too.
 //! Alone in its file, so the count is this test's.
 
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use surimono::{Limits, Options, Renderer};
+use counting::{close_window, mark_caller, mark_worker, measure_renderer, open_window, serial};
+use surimono::{Limits, Options, Renderer, ResourceLoader};
 
-#[global_allocator]
-static COUNTED: counting::Counted = counting::Counted;
-
-/// Held by each test for its whole run: the peak is the process's.
-static SERIAL: Mutex<()> = Mutex::new(());
-
-fn serial() -> MutexGuard<'static, ()> {
-    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// A global allocator that counts the bytes live and the most live at once.
 #[allow(unsafe_code)]
-mod counting {
-    use std::alloc::{GlobalAlloc, Layout, System};
-    use std::sync::atomic::{AtomicUsize, Ordering};
+#[path = "common/counting.rs"]
+mod counting;
 
-    static LIVE: AtomicUsize = AtomicUsize::new(0);
-    static PEAK: AtomicUsize = AtomicUsize::new(0);
+/// A sheet the warm-up page loads, so that its load marks the page worker.
+const MARK_URL: &str = "p2-dom-32-style-mark.css";
 
-    pub struct Counted;
+/// The last renderer whose page worker loaded [`MARK_URL`].
+static MARKED: AtomicU64 = AtomicU64::new(0);
 
-    fn grew(bytes: usize) {
-        let now = LIVE.fetch_add(bytes, Ordering::Relaxed) + bytes;
-        PEAK.fetch_max(now, Ordering::Relaxed);
-    }
+/// The script's heap, and so the most the rules' answer may take.
+const HEAP: usize = 16 << 20;
 
-    fn shrank(bytes: usize) {
-        LIVE.fetch_sub(bytes, Ordering::Relaxed);
-    }
-
-    /// Starts a new peak from what is live now; returns that.
-    pub fn reset() -> usize {
-        let now = LIVE.load(Ordering::Relaxed);
-        PEAK.store(now, Ordering::Relaxed);
-        now
-    }
-
-    /// The most live at once since [`reset`].
-    pub fn peak() -> usize {
-        PEAK.load(Ordering::Relaxed)
-    }
-
-    // SAFETY: every method hands its arguments unchanged to `System`, which
-    // upholds `GlobalAlloc`'s contract for them, and returns its result; the
-    // counts are only read, never used to allocate.
-    unsafe impl GlobalAlloc for Counted {
-        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-            // SAFETY: the caller's guarantees for `alloc` hold for `System`.
-            let p = unsafe { System.alloc(layout) };
-            if !p.is_null() {
-                grew(layout.size());
-            }
-            p
-        }
-
-        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-            // SAFETY: as for `alloc`.
-            let p = unsafe { System.alloc_zeroed(layout) };
-            if !p.is_null() {
-                grew(layout.size());
-            }
-            p
-        }
-
-        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-            // SAFETY: `ptr` came from this allocator, so from `System`, with
-            // `layout`, as the caller guarantees.
-            unsafe { System.dealloc(ptr, layout) };
-            shrank(layout.size());
-        }
-
-        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-            // SAFETY: as for `dealloc`, and the caller's guarantees on
-            // `new_size` hold for `System`.
-            let p = unsafe { System.realloc(ptr, layout, new_size) };
-            if !p.is_null() {
-                if new_size >= layout.size() {
-                    grew(new_size - layout.size());
-                } else {
-                    shrank(layout.size() - new_size);
-                }
-            }
-            p
-        }
-    }
-}
-
-/// The allocator counts what is allocated and freed through it.
-#[test]
-fn the_allocator_counts() {
-    let _turn = serial();
-    let before = counting::reset();
-    let block = vec![1u8; 8 << 20];
-    assert!(counting::peak() >= before + (8 << 20));
-    let mut grown = block;
-    grown.reserve_exact(24 << 20);
-    assert!(counting::peak() >= before + (32 << 20));
-    drop(grown);
-    assert!(counting::reset() < before + (1 << 20));
-}
+/// Most bytes the render may hold at once for each byte of the `<style>`,
+/// beyond the script's heap (the caller's limit, [`HEAP`]). The page's text
+/// is the caller's string and the document's copy of it, one byte a byte
+/// each. Counted at P2-DOM-32: FIGURE a byte on the branch; main f17d2878
+/// MAIN a byte (every rule's record and a second copy of the text).
+const HELD_PER_BYTE: usize = BOUND;
 
 #[test]
 fn reading_a_huge_styles_rules_stays_near_the_limit() {
     let _turn = serial();
+    mark_caller();
     let font = std::fs::read(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/fonts/NotoSans-Regular.ttf"),
     )
     .unwrap_or_else(|e| panic!("{e}"));
-    // 20 MB of `a{}` in a `<style>`, under the default 64 MiB of page text:
-    // its rules' answer (about 3.7 bytes a byte) would pass the room left.
+    // 12 MB of `a{}` in the page's `<style>`: its rules' answer (about 3.7
+    // bytes a byte) is past the heap.
+    let css = 12_000_000;
     let page = format!(
         "<!doctype html><style>{}</style><p id=o>?</p><script>o.textContent=document.querySelector('style').sheet.cssRules.length</script>",
-        "a{}".repeat(6_700_000)
+        "a{}".repeat(css / 3)
     );
+    let number = measure_renderer();
+    let loader = ResourceLoader::new([MARK_URL], move |url| {
+        if url == MARK_URL {
+            mark_worker(number);
+            MARKED.store(number, Ordering::SeqCst);
+        }
+        Ok(Vec::new())
+    });
     let limits = Limits {
+        memory_bytes: HEAP,
+        // The outcome is the memory limit at any build's speed.
         time: Duration::from_secs(600),
         ..Limits::default()
     };
-    let renderer = Renderer::new(Options::new().font(font).pool_size(1).limits(limits))
+    let renderer = Renderer::new(
+        Options::new()
+            .font(font)
+            .pool_size(1)
+            .limits(limits)
+            .resource_loader(loader),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    // The page worker and its runtime start on the first page, which marks
+    // the worker: not counted.
+    renderer
+        .render_page(&format!(
+            "<!doctype html><link rel=stylesheet href={MARK_URL}><script>1</script>"
+        ))
         .unwrap_or_else(|e| panic!("{e}"));
-    let before = counting::reset();
+    assert_eq!(
+        MARKED.load(Ordering::SeqCst),
+        number,
+        "the warm-up page didn't load {MARK_URL}, so its worker isn't counted"
+    );
+    open_window();
     let result = renderer.render_page(&page);
-    let grew = counting::peak().saturating_sub(before);
+    let counted = close_window();
+    // On every platform: a typed error the script couldn't catch.
     assert!(
         matches!(result, Err(surimono::Error::PageMemoryLimit)),
         "{:?}",
         result.map(|o| o.report)
     );
-    // The page's text and its copies, the heap (at most 64 MiB) and the
-    // answer refused at its room: a few times the limit, never the 56 times
-    // the sheet it was (main f17d2878: GROWS_ON_MAIN).
-    assert!(grew < PEAK_BOUND, "peak grew {} MiB", grew >> 20);
+    let held = counted.peak.saturating_sub(HEAP);
+    let line = format!(
+        "{css} bytes of CSS: held {} at the peak, {:.1} a byte beyond the {HEAP}-byte heap; \
+         allocated {}; other threads {}",
+        counted.peak,
+        held as f64 / css as f64,
+        counted.allocated,
+        counted.foreign
+    );
+    println!("{line}");
+    // The document's copy of the page's text alone is the sheet: less
+    // counted means the test lost the render; as much on other threads means
+    // work moved off the counted ones.
+    assert!(counted.allocated >= css && counted.foreign < css, "{line}");
+    assert!(
+        held <= HELD_PER_BYTE * css,
+        "over {HELD_PER_BYTE} a byte: {line}"
+    );
 }
