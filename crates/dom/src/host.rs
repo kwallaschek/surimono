@@ -799,9 +799,30 @@ impl Document {
             3 => ListKind::RowCells,
             4 => ListKind::Options,
             5 => ListKind::SelectedOptions,
+            7 => ListKind::SheetOwners,
             _ => ListKind::FormControls,
         };
         self.live_list(this, list)
+    }
+
+    /// `CSSStyleRule.style` for a rule of a sheet `this` owns, whose
+    /// declarations are `body` (P2-DOM-26): a `CSSStyleDeclaration` read and
+    /// written as an element's `style` is, on a new element that is in no
+    /// tree, so what a script does with it stays with the script (DESIGN.md,
+    /// "Linked sheets"). Charged as an element and its attribute.
+    pub(crate) fn rule_style(&mut self, this: ObjectId, body: String) -> BindingResult<ObjectId> {
+        self.node_of(this)?;
+        let name = QualName::new(None, ns!(html), blitz_dom::local_name!("div"));
+        let attrs = vec![blitz_dom::Attribute {
+            name: QualName::new(None, ns!(), blitz_dom::local_name!("style")),
+            value: body,
+        }];
+        let id = self
+            .create_element_with(name, attrs)
+            .map_err(|e| self.fail(e))?;
+        // A handle keeps it: it is no tree's, and the declaration reads it.
+        self.handle_for(id).map_err(|e| self.fail(e))?;
+        self.owned_object(id, Owned::Style, move || Object::Style(id))
     }
 
     /// What style element `this`'s sheet is read from.

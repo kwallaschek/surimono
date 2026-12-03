@@ -340,6 +340,8 @@ pub(crate) enum ListKind {
     SelectedOptions,
     /// A form's `elements`.
     FormControls,
+    /// `document.styleSheets`' owners: HTML `style` and `link` elements.
+    SheetOwners,
 }
 
 /// One script-visible object behind a handle. Everything but `Node` is
@@ -536,6 +538,14 @@ pub struct Document {
     /// Style elements a sheet was read from, and how many times their text changed.
     /// Only looked up.
     pub(crate) style_generations: HashMap<usize, u32>,
+    /// `<link>` elements' style sheets, given before the scripts ran
+    /// (`src/sheet.rs`). Only looked up.
+    pub(crate) link_sheets: HashMap<usize, crate::sheet::LinkSheet>,
+    /// New texts of style elements a sheet was read from (`src/sheet.rs`).
+    pub(crate) sheet_texts: u64,
+    /// The script heap's limit in the call under way: what a string a native
+    /// returns can be at most (`src/sheet.rs`).
+    pub(crate) script_memory: usize,
     /// Boundary points by node, counted, so a mutation of a node with none
     /// doesn't look at `ranges`. Only looked up.
     pub(crate) range_points: HashMap<usize, u32>,
@@ -728,6 +738,9 @@ impl Document {
             iterators: Vec::new(),
             sheets: HashMap::new(),
             style_generations: HashMap::new(),
+            link_sheets: HashMap::new(),
+            sheet_texts: 0,
+            script_memory: usize::MAX,
             range_points: HashMap::new(),
             ready_state: 2,
             focus: Default::default(),
@@ -2360,7 +2373,7 @@ impl Document {
 
     /// The attribute named `name`, lower-cased first on HTML elements (DOM
     /// "get an attribute by name").
-    fn find_attribute(&self, id: usize, name: &str) -> Option<&blitz_dom::Attribute> {
+    pub(crate) fn find_attribute(&self, id: usize, name: &str) -> Option<&blitz_dom::Attribute> {
         let e = self.node(id).element_data()?;
         let lower;
         let name = if e.name.ns == ns!(html) && self.in_html_document(id) {
@@ -2885,6 +2898,7 @@ impl Document {
             self.side_data.remove(&n);
             self.specials.remove(&n);
             self.drop_script_state(n);
+            self.forget_link_sheet(n);
             // No frame table entry to clear, though the id can be reused: an
             // entry is only made for an `<iframe>` with a handle
             // (`contentDocument`, `load_next_frame`), and a node with one is
@@ -3179,6 +3193,11 @@ impl Document {
                 }
             }
         }
+    }
+
+    /// What [`Document::charge_record`] and the text limit still have room for.
+    pub(crate) fn text_room(&self) -> usize {
+        self.limits.max_text_bytes.saturating_sub(self.held_bytes)
     }
 
     /// Charges `bytes` of a record's strings to the document, for its life.
