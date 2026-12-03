@@ -27,9 +27,29 @@ fn options(limits: Limits) -> Options {
     Options::new().font(bytes).pool_size(1).limits(limits)
 }
 
+/// `SURIMONO_TEST_TIME_SCALE`, which a slow build (ASan's job) sets: an
+/// integer of at least 1, default 1, so a typo can't run unscaled.
+fn time_scale() -> u32 {
+    match std::env::var("SURIMONO_TEST_TIME_SCALE") {
+        Err(std::env::VarError::NotPresent) => 1,
+        Err(e) => panic!("SURIMONO_TEST_TIME_SCALE: {e}"),
+        Ok(s) if s.is_empty() => 1,
+        Ok(s) => match s.parse::<u32>() {
+            Ok(n) if n >= 1 => n,
+            _ => panic!("SURIMONO_TEST_TIME_SCALE must be an integer of at least 1, not {s:?}"),
+        },
+    }
+}
+
+/// `d` times [`time_scale`]: a bound on how long the test's own machine
+/// takes, never one of the product's limits.
+fn scaled(d: Duration) -> Duration {
+    d * time_scale()
+}
+
 fn roomy() -> Limits {
     Limits {
-        time: Duration::from_secs(20),
+        time: scaled(Duration::from_secs(20)),
         ..Limits::default()
     }
 }
@@ -223,13 +243,46 @@ fn many_links_hold_to_the_load_caps() {
             .iter()
             .any(|f| f.reason == ResourceFailureReason::TooManyLoads)
     );
-    assert!(started.elapsed() < Duration::from_secs(60));
+    assert!(started.elapsed() < scaled(Duration::from_secs(60)));
+}
+
+/// When each ask of the loader started and ended, in order.
+type Timed = Arc<Mutex<Vec<(Instant, Instant)>>>;
+
+/// A loader serving `files` that waits `wait` before each answer; and when
+/// each ask started and ended, as the loader saw it.
+fn timed_loader(files: &[(&str, String)], wait: Duration) -> (ResourceLoader, Timed) {
+    let times: Timed = Arc::new(Mutex::new(Vec::new()));
+    let served: HashMap<String, String> = files
+        .iter()
+        .map(|(u, t)| ((*u).to_owned(), t.clone()))
+        .collect();
+    let log = Arc::clone(&times);
+    let allow: Vec<String> = served.keys().cloned().collect();
+    let loader = ResourceLoader::new(allow, move |url| {
+        let start = Instant::now();
+        std::thread::sleep(wait);
+        let answer = served
+            .get(url)
+            .map(|t| t.clone().into_bytes())
+            .ok_or_else(|| "404".to_owned());
+        log.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((start, Instant::now()));
+        answer
+    });
+    (loader, times)
 }
 
 #[test]
 fn a_slow_loader_holds_to_the_load_time() {
-    // Each answer takes 400 ms: past the render's 10 s of loading the rest
-    // fail without the loader, and the page renders.
+    // Each answer takes at least 400 ms, so 30 take at least 12 s: past the
+    // render's 10 s of loading (`MAX_LOAD_TIME`) the rest fail without the
+    // loader, and the page renders. Checked against the times the loader saw,
+    // not a count: a runner's sleep is never shorter than asked but can be
+    // much longer (main f17d2878 on GitHub's macOS: 21 asks, about 476 ms
+    // each, where the count was taken to be 25 to 29).
+    const LOAD_TIME: Duration = Duration::from_secs(10);
     let mut links = String::new();
     let mut files = Vec::new();
     for i in 0..30 {
@@ -237,15 +290,36 @@ fn a_slow_loader_holds_to_the_load_time() {
         files.push((format!("s{i}.css"), format!(".s{i}{{top:0}}")));
     }
     let files: Vec<(&str, String)> = files.iter().map(|(u, t)| (u.as_str(), t.clone())).collect();
-    let (loader, asked) = loader(&files, Duration::from_millis(400));
+    let (loader, times) = timed_loader(&files, Duration::from_millis(400));
     let renderer = Renderer::new(options(roomy()).resource_loader(loader)).unwrap();
     let page = format!(
         "{HEAD}{links}</head><body><p id=o>?</p><script>var n=0;for(var i=0;i<document.styleSheets.length;i++)n+=document.styleSheets[i].cssRules.length;document.getElementById('o').textContent=n</script></body></html>"
     );
     let started = Instant::now();
     let out = renderer.render_page(&page).unwrap();
-    let asked = asked.lock().unwrap().len();
-    assert!((25..30).contains(&asked), "{asked}");
+    let took = started.elapsed();
+    let times = times.lock().unwrap().clone();
+    let asked = times.len();
+    // Not all 30: they can't fit in the load time on any machine.
+    assert!((1..30).contains(&asked), "{asked}");
+    // None was made past the load time. The loads' clock runs while the
+    // loader answers and is held between sheets (the DOM's time between asks
+    // doesn't count), so it is compared with the answers' own times: each
+    // lies inside time the clock counted, so their sum before the last ask
+    // is at most the clock's reading when it was made, under the load time.
+    // (Real time from the first ask to the last can pass it by the DOM's
+    // milliseconds between asks: #231's review saw 10.0007 s at 476 ms.)
+    let before_last: Duration = times[..asked - 1].iter().map(|t| t.1 - t.0).sum();
+    assert!(
+        before_last < LOAD_TIME,
+        "{asked} asks; the {} before the last took {before_last:?}",
+        asked - 1
+    );
+    let last = times[asked - 1];
+    // And it held to it: the next ask was refused only once the load time had
+    // run out, after the last answer, so the render took at least the load
+    // time (the clock starts after `started`).
+    assert!(took >= LOAD_TIME, "{asked} asks, stopped after {took:?}");
     assert_eq!(shown(&out), asked.to_string());
     // Those past the time fail; one sheet surimono can't read keeps every
     // link as written (#221), as it did when the finish pass loaded them.
@@ -268,10 +342,13 @@ fn a_slow_loader_holds_to_the_load_time() {
         "{:?}",
         out.report.failed
     );
+    // Nothing waits for the loads that were refused: the render ends soon
+    // after the last answer (the work left is a page of 30 links, a few
+    // milliseconds, given seconds here).
+    let after = (started + took).saturating_duration_since(last.1);
     assert!(
-        started.elapsed() < Duration::from_secs(14),
-        "{:?}",
-        started.elapsed()
+        after < scaled(Duration::from_secs(3)),
+        "the render ended {after:?} after the last answer"
     );
 }
 
@@ -299,7 +376,7 @@ fn a_large_sheet_is_read_or_ends_at_a_limit() {
         ),
     }
     assert!(
-        started.elapsed() < Duration::from_secs(30),
+        started.elapsed() < scaled(Duration::from_secs(30)),
         "{:?}",
         started.elapsed()
     );
@@ -428,6 +505,8 @@ fn many_links_cost_the_scripts_little() {
     let page = format!(
         "{HEAD}{links}</head><body><p id=o>?</p><script>document.getElementById('o').textContent=document.styleSheets.length+','+document.styleSheets[9999].href</script></body></html>"
     );
+    // The default time limit is the bound here, unscaled: a product limit,
+    // which ASan's job met at 9da0aa42 too.
     let renderer = Renderer::new(options(Limits::default())).unwrap();
     let out = renderer
         .render_page(&page)
@@ -446,7 +525,7 @@ fn a_sheet_too_large_to_read_ends_in_a_typed_error() {
     );
     let (loader, _) = loader(&[("a.css", "a{}".repeat(15_000_000))], Duration::ZERO);
     let limits = Limits {
-        time: Duration::from_secs(60),
+        time: scaled(Duration::from_secs(60)),
         ..Limits::default()
     };
     let renderer = Renderer::new(options(limits).resource_loader(loader)).unwrap();
@@ -458,7 +537,7 @@ fn a_sheet_too_large_to_read_ends_in_a_typed_error() {
         result.map(|o| o.report)
     );
     assert!(
-        started.elapsed() < Duration::from_secs(30),
+        started.elapsed() < scaled(Duration::from_secs(30)),
         "{:?}",
         started.elapsed()
     );
@@ -468,17 +547,21 @@ fn a_sheet_too_large_to_read_ends_in_a_typed_error() {
 fn sheets_loaded_for_the_scripts_are_not_under_the_page_time_limit() {
     // `ResourceLoader`'s doc (#228's review): the links of a page that runs a
     // script load before it, as its parser scripts do, under the loads' caps
-    // and not the page's time limit. 30 links at 100 ms, a 1 s limit.
+    // and not the page's time limit. 12 links at no less than 100 ms each,
+    // 1.2 s, against a 1 s limit: room under the 10 s of loading for a runner
+    // whose sleeps take 8 times what they are asked (GitHub's macOS took 1.2
+    // times). A slow build stretches the limit and the loads alike.
+    let n = 12 * time_scale() as usize;
     let mut links = String::new();
     let mut files = Vec::new();
-    for i in 0..30 {
+    for i in 0..n {
         links.push_str(&format!("<link rel=stylesheet href=s{i}.css>"));
         files.push((format!("s{i}.css"), format!(".s{i}{{top:0}}")));
     }
     let files: Vec<(&str, String)> = files.iter().map(|(u, t)| (u.as_str(), t.clone())).collect();
     let (loader, asked) = loader(&files, Duration::from_millis(100));
     let limits = Limits {
-        time: Duration::from_secs(1),
+        time: scaled(Duration::from_secs(1)),
         ..Limits::default()
     };
     let renderer = Renderer::new(options(limits).resource_loader(loader)).unwrap();
@@ -488,6 +571,6 @@ fn sheets_loaded_for_the_scripts_are_not_under_the_page_time_limit() {
     let out = renderer
         .render_page(&page)
         .unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(shown(&out), "30");
-    assert_eq!(asked.lock().unwrap().len(), 30);
+    assert_eq!(shown(&out), n.to_string());
+    assert_eq!(asked.lock().unwrap().len(), n);
 }
