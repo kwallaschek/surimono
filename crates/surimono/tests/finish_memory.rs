@@ -296,6 +296,10 @@ mod counting {
     #[test]
     fn the_counting_allocator_keeps_blocks_and_counts_them() {
         let _turn = super::serial();
+        // Run after the page test, its last renderer's page worker may still
+        // be exiting with that renderer's mark: measuring a new renderer, one
+        // with no worker, leaves only this thread counted in the windows here.
+        measure_renderer();
         mark_caller();
         let fill = |p: *mut u8, n: usize, v: u8| {
             // SAFETY: each call passes a live block of at least `n` bytes.
@@ -625,6 +629,17 @@ fn finishing_a_page_allocates_a_bounded_multiple_of_its_css() {
         ..Limits::default()
     };
     let _turn = serial();
+    // The process's one-time setup, done by its first renderer's island
+    // worker (1,436,428 bytes against 393,460 for each later renderer's,
+    // Q-PKG-17's review): done here by a renderer of its own, rendering one
+    // page, and dropping it joins that worker, so the setup can never land
+    // in a case's window as other threads' bytes, whatever the scheduling.
+    // Before `mark_caller`, so nothing of it is this thread's either.
+    let first = renderer(Vec::new(), limits);
+    first
+        .render_page(&page(""))
+        .unwrap_or_else(|e| panic!("{e}"));
+    drop(first);
     // libtest's thread for this test: what it allocates while a window is
     // open is the render's (the job it hands the worker, the output).
     mark_caller();
