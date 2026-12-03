@@ -305,6 +305,10 @@ pub(crate) fn mark_worker(number: u64) {
 #[test]
 fn the_counting_allocator_keeps_blocks_and_counts_them() {
     let _turn = serial();
+    // Run after the page test, its last renderer's page worker may still
+    // be exiting with that renderer's mark: measuring a new renderer, one
+    // with no worker, leaves only this thread counted in the windows here.
+    measure_renderer();
     mark_caller();
     let fill = |p: *mut u8, n: usize, v: u8| {
         // SAFETY: each call passes a live block of at least `n` bytes.
