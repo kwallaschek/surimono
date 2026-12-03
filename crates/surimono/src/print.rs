@@ -153,6 +153,10 @@ impl<'a> Gate<'a> {
         if self.stop.load(Ordering::Acquire) {
             return Err(Error::Cancelled);
         }
+        #[cfg(test)]
+        if tests::deadline_by_count() {
+            return Err(Error::PageTimeLimit);
+        }
         if Instant::now() >= self.deadline {
             return Err(Error::PageTimeLimit);
         }
@@ -597,12 +601,16 @@ pub(crate) struct Finish {
 /// printer-safe form. That is the result unless the imports and `data:`
 /// sheets ([`plan_imports`]) can all be written in, in the time that is
 /// left: planned, screened, settled and made printer-safe again. Anything
-/// that keeps them out leaves that first result: a limit, the deadline (then
-/// the report says so, under the first import's URL), markup that doesn't
-/// settle, or CSS that may show a `<style>` whose text they change
-/// ([`safe::may_show`]: Chrome would print the new text). An import is an
-/// improvement, never the reason a page fails or prints differently, and
-/// costs a page no time before that first result.
+/// that keeps them out leaves that first result: a limit, markup that
+/// doesn't settle, CSS that may show a `<style>` whose text they change
+/// ([`safe::may_show`]: Chrome would print the new text), or the deadline,
+/// and then the report says so with a `PageTimeLimit` line, under the first
+/// import's URL and each link that waited for this pass. A deadline that
+/// comes before the pass has met any of them leaves nothing true to name:
+/// that is the page's time-limit error, as at every other step (Q-PKG-17
+/// (e)), so a render with no such line is always the page's one output.
+/// An import is otherwise an improvement, never the reason a page fails,
+/// and costs a page no time before that first result.
 pub(crate) fn finish_page(
     html: Cow<'_, str>,
     finish: Finish,
@@ -747,8 +755,9 @@ pub(crate) fn finish_page(
         let first = tree.to_html(finish.max_bytes, gate)?;
         drop(tree);
         let page = finished(settle(first)?)?;
-        // The printer-safe pass drops a rewrite it can't finish in time:
-        // what it gave may be the page without it.
+        // The printer-safe pass ends at the deadline with an error, which
+        // leaves the first result; checked here too, so nothing finished
+        // after the deadline goes out in its place.
         gate.check()?;
         Ok(Some(page))
     };
@@ -762,7 +771,9 @@ pub(crate) fn finish_page(
     };
     // The first result goes out. The links it keeps (all of them if the
     // first pass kept them, else those waiting for this pass) each get a
-    // line; out of time, so does the first import met.
+    // line; out of time, so does the first import met, and if that leaves
+    // no line saying so, the render ends with the time-limit error.
+    let mut reported = false;
     let kept = if first_why.is_some() {
         sheets.candidates()
     } else {
@@ -777,6 +788,7 @@ pub(crate) fn finish_page(
             url,
             ResourceFailureReason::PageTimeLimit,
         );
+        reported = true;
     }
     let reason = if timed_out {
         ResourceFailureReason::PageTimeLimit
@@ -792,6 +804,13 @@ pub(crate) fn finish_page(
         fetcher
             .failures
             .add(ResourceKind::Stylesheet, url, reason.clone());
+        reported = true;
+    }
+    // Out of time before this pass met an import or a link (its first parse
+    // of the page, say): the first result lacks what the page's one output
+    // has, and no line could say which. Q-PKG-17 (e), the reviewer's B1.
+    if timed_out && !reported {
+        return Err(Error::PageTimeLimit);
     }
     Ok(plain)
 }
@@ -802,9 +821,11 @@ pub(crate) fn finish_page(
 /// and keeps every other page as it was; otherwise whether the page may run
 /// a script ([`safe::may_run_script`] on a printer's parse of `source`),
 /// and whether it has a `<base>` element; a `<base` only in a script's or a
-/// comment's text is none. A parse that fails (a limit) counts as a page
-/// that runs one and has one: its links then stay as written. Only a cancel
-/// is an error.
+/// comment's text is none. A parse that fails on a limit counts as a page
+/// that runs one and has one: its links then stay as written. A cancel and
+/// the deadline are errors: an answer the clock picked would make the
+/// render's output depend on the machine's speed (Q-PKG-17 (e)); before the
+/// scripts, `page.rs` asks this too, with a gate of its own.
 pub(crate) fn base_hint(source: &str, out: &str, gate: &Gate<'_>) -> Result<BaseHint, Error> {
     if !has_base_tag(source) && !has_base_tag(out) {
         return Ok(BaseHint::None);
@@ -828,7 +849,7 @@ pub(crate) fn base_hint(source: &str, out: &str, gate: &Gate<'_>) -> Result<Base
                 BaseHint::None
             })
         }
-        Err(Error::Cancelled) => Err(Error::Cancelled),
+        Err(e @ (Error::Cancelled | Error::PageTimeLimit)) => Err(e),
         Err(_) => Ok(BaseHint::Scripted(true)),
     }
 }
@@ -862,12 +883,15 @@ fn kept_because(why: &str) -> ResourceFailureReason {
 /// The rewrite works on the printer's parse of the settled page, and what it
 /// writes has to be settled too: parsed and screened once more, it must come
 /// out the same, so the printer still gets a tree that passed every screen. A
-/// rewrite that doesn't, that takes the page over a limit, or that isn't
-/// done by the deadline everything after the scripts shares, is dropped, and
-/// the page goes out as it was: the pass is an improvement, and never the
-/// reason a page that rendered fails. A cancel ends the render here as it
-/// does anywhere. So is one a browser could decode differently from the page
-/// when nothing outside it says the encoding (assumption 7 of [`safe`]).
+/// rewrite that doesn't, or that takes the page over a limit, is dropped, and
+/// the page goes out as it was: those are counted, the same on every machine.
+/// So is one a browser could decode differently from the page when nothing
+/// outside it says the encoding (assumption 7 of [`safe`]). The deadline
+/// everything after the scripts shares, and a cancel, end the render here as
+/// they do anywhere: a rewrite dropped for time would make the output depend
+/// on how fast the machine was, the page printing one way on a quiet machine
+/// and another on a loaded one, with nothing in the report to say so
+/// (Q-PKG-17 (e)).
 fn printer_safe(
     out: &str,
     limits: TreeLimits,
@@ -916,8 +940,8 @@ fn printer_safe(
     };
     match rewritten() {
         Ok(safe) => Ok(safe),
-        Err(Error::Cancelled) => Err(Error::Cancelled),
-        // Out of time, or over a limit with what the pass added: the page
+        Err(e @ (Error::Cancelled | Error::PageTimeLimit)) => Err(e),
+        // Over a limit with what the pass added, which is counted: the page
         // rendered, and an improvement that didn't fit isn't a failure.
         Err(_) => Ok(None),
     }
@@ -926,6 +950,8 @@ fn printer_safe(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod deadline;
 
     /// The plain path of [`resolves`] answers as the URL parser does, over
     /// every string of up to three characters of its alphabet and a few
@@ -1542,6 +1568,84 @@ mod tests {
         // A small input that a parse would write out as much longer.
         let cap = html.len() + 8;
         assert!(finish(&html, false, cap).is_ok());
+    }
+
+    thread_local! {
+        /// For [`Gate::check`] in this thread: how many more checks pass
+        /// before the deadline counts as come, and stays come; `None` for
+        /// the clock alone. A deadline at a chosen step, the same on every
+        /// run and every machine (Q-PKG-17 (e)).
+        static CHECKS_LEFT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// Whether a deadline set by [`CHECKS_LEFT`] has come; counts a check.
+    pub(super) fn deadline_by_count() -> bool {
+        CHECKS_LEFT.with(|c| match c.get() {
+            Some(0) => true,
+            Some(n) => {
+                c.set(Some(n - 1));
+                false
+            }
+            None => false,
+        })
+    }
+
+    /// Q-PKG-17 (e): wherever the deadline falls, finishing a page gives its
+    /// one output or the time-limit error. The printer-safe pass used to drop
+    /// its rewrite at the deadline and the page went out without it, with
+    /// nothing in the report: under load, one render in a hundred or so of
+    /// a library's page went out with `@media print` where the others had
+    /// `@media all`. The deadline is put at every one of the gate's checks
+    /// in turn, the printer-safe pass's included, so nothing here depends on
+    /// time.
+    #[test]
+    fn no_deadline_changes_the_output() {
+        let rules: String = (0..40)
+            .map(|i| {
+                format!(
+                    "@media print{{.p{i}{{display:block}}}}.s{i}{{margin:{}px}}",
+                    i % 9
+                )
+            })
+            .collect();
+        let body: String = (0..40)
+            .map(|i| format!("<pre class=\"p{i}\">a\n b</pre><p class=\"s{i}\">t</p>"))
+            .collect();
+        let html = format!(
+            "<!doctype html><html><head><style>{rules}</style></head><body>{body}</body></html>"
+        );
+        let finishing = Finish {
+            keep_scripts: false,
+            max_bytes: WIDE,
+            printer_safe: true,
+            base: BaseHint::None,
+        };
+        let stop = AtomicBool::new(false);
+        let wide = Gate::new(&stop, Duration::from_secs(600));
+        let run = |checks: Option<u64>| {
+            CHECKS_LEFT.with(|c| c.set(checks));
+            let out = finish_page(Cow::from(&*html), finishing, None, &wide);
+            let left = CHECKS_LEFT.with(|c| c.replace(None));
+            (out, left)
+        };
+        let (full, left) = run(Some(u64::MAX));
+        let full = full.unwrap_or_else(|e| panic!("{e}"));
+        assert!(full.contains("@media all{.p0{"), "not rewritten");
+        let checks = u64::MAX - left.unwrap_or(u64::MAX);
+        // Every node of every parse and write is a check: a few hundred.
+        assert!(checks > 100, "{checks} checks");
+        for n in 0..=checks {
+            match run(Some(n)).0 {
+                Ok(out) => assert!(
+                    out == full,
+                    "a deadline at check {n} of {checks} gave another output"
+                ),
+                Err(Error::PageTimeLimit) => {}
+                Err(e) => panic!("a deadline at check {n}: {e}"),
+            }
+        }
+        // Past the last check, the page as always.
+        assert_eq!(run(Some(checks)).0.ok().as_ref(), Some(&full));
     }
 
     #[test]
