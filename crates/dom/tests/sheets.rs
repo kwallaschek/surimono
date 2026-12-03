@@ -625,9 +625,9 @@ fn a_rules_style_is_no_node() {
 /// (and nothing a script can catch leaves it uncharged).
 #[test]
 fn a_rules_style_is_charged() {
-    // 20,000 rules of 9 bytes: the rules' answer (about 19 bytes a rule) fits
-    // the room, their styles (64 bytes and the declarations each) don't.
-    let rules = "a{top:0}\n".repeat(20_000);
+    // 20,000 rules of 11 bytes: the rules' answer (about 21 bytes a rule)
+    // fits the room, their styles (64 bytes and the declarations each) don't.
+    let rules = "a{top:1px}\n".repeat(20_000);
     let page = format!("<!doctype html><style id=s>{rules}</style>");
     let tight = DomLimits {
         max_text_bytes: 800_000,
@@ -639,7 +639,7 @@ fn a_rules_style_is_charged() {
             "const r = document.getElementById('s').sheet.cssRules; r.length + '|' + r[0].style.top"
         )
         .unwrap(),
-        "20000|0px"
+        "20000|1px"
     );
     let e = rt
         .eval::<()>("try { for (const x of r) x.style.top; } catch (e) {}")
@@ -652,7 +652,7 @@ fn a_rules_style_is_charged() {
 #[test]
 fn a_rules_style_holds_to_the_style_limits() {
     let mut rt = runtime(PAGE);
-    let huge = "const v = 'x:' + 'a'.repeat(2 << 20);";
+    let huge = "const v = 'margin: ' + '1px '.repeat(70000);";
     let e = rt
         .eval::<()>(&format!(
             "{huge} document.getElementById('s').sheet.cssRules[0].style.cssText = v;"
