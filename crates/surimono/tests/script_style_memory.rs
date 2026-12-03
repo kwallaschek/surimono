@@ -32,11 +32,14 @@ static MARKED: AtomicU64 = AtomicU64::new(0);
 const HEAP: usize = 16 << 20;
 
 /// Most bytes the render may hold at once for each byte of the `<style>`,
-/// beyond the script's heap (the caller's limit, [`HEAP`]). The page's text
-/// is the caller's string and the document's copy of it, one byte a byte
-/// each. Counted at P2-DOM-32: FIGURE a byte on the branch; main f17d2878
-/// MAIN a byte (every rule's record and a second copy of the text).
-const HELD_PER_BYTE: usize = BOUND;
+/// beyond the script's heap (the caller's limit, [`HEAP`]). Counted at
+/// P2-DOM-32: 2.6 a byte (48,267,857 bytes at the peak for 12,000,000 of
+/// CSS), the same on every run: the page's text as the caller gave it and
+/// the document's copy, a byte a byte each, and the rules' answer, which
+/// stops at the heap's room. Main at bbeac03f, which built every rule's
+/// record and a second copy of the text first: 27.5 a byte (346,217,579
+/// bytes). 3 leaves 0.4 a byte: one more copy of the text held fails it.
+const HELD_PER_BYTE: usize = 3;
 
 #[test]
 fn reading_a_huge_styles_rules_stays_near_the_limit() {
