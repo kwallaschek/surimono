@@ -1590,10 +1590,16 @@ that stayed in the CSSOM would never be printed. `src/sheet.rs` divides text int
 top-level rules on cssparser's tokens, the way the printer's parser does, without
 stylo: a stylo parse can't be stopped, and nothing here needs a rule's meaning. Blocks
 are skipped by the tokenizer, iteratively, and the cost is linear in the text.
-`glue_sheet.js` has what scripts see: a sheet is read when first asked for and is a
-list of records in the heap, and a new text makes a new sheet, as in a browser. An
-edit also goes to Rust, which keeps the rules of that element, charged against
-`max_text_bytes`. `to_html` writes those in place of the element's text, until the text
+`glue_sheet.js` has what scripts see: a sheet is read when first asked for, and a new
+text makes a new sheet, as in a browser. Its rules are read at once, from the text
+where it is, into one string written as they are found and bounded as a linked
+sheet's are (below; P2-DOM-32: until then a `<style>`'s rules were built as a list
+of every rule and a second copy of the text, about 56 bytes a byte of short rules
+outside every limit, and a record in the heap per rule); a rule's record is made
+when it is asked for. An element with more than one Text child, or a NUL in its
+text, is read from a copy, charged while it lives. An edit also goes to Rust, which
+keeps the rules of that element, charged against `max_text_bytes` as they are read
+(stopped past the room and at the time limit, not after a list of them all). `to_html` writes those in place of the element's text, until the text
 next changes; `innerHTML` and `textContent` still give the text, as a browser's do.
 A generation per style element tells that, and not a compare of the text, because a
 browser's new sheet comes with any change, even back to the same text. It counts from
@@ -1659,10 +1665,15 @@ on a linked sheet don't reach the print (a gap). Every sheet the caller gave is
 readable, whatever its URL: with no page address (P2-MOD-05) a sheet linked by an
 absolute URL may be the page's own, and Chromium reads that one (CSSOM §6.1.1 keeps
 another origin's rules from a script, which Chromium does: a gap, COMPAT).
-`CSSStyleRule.style` is a `CSSStyleDeclaration` on an HTML element in no tree whose
-`style` is the rule's declarations (`host.rs`, `rule_style`), made when first asked
-for: it reads as an element's `style` does, and a write changes it for the script
-only (`parentRule` is null). A link a script inserts, or whose `href` it changes,
+`CSSStyleRule.style` is a `CSSStyleDeclaration` backed by a record of the rule's
+declarations, `Object::RuleStyle` (its sheet owner's node and the text), made when
+first asked for (`host.rs`, `rule_style`). No node: #228 made an element in no tree
+per rule, about 3 KB and 27 µs each and counted against `max_nodes`, so a page near
+the node limit ended in it when a script read its rules' styles (P2-DOM-32). The
+record is charged its text and 64 bytes, for the document's life (handles are never
+released), and reads as an element's `style` does, parsed from the text at each
+read; a write is checked as a `style` attribute's and changes it for the script
+only (`parentRule` is null, and `rule.cssText` keeps the rule's text). A link a script inserts, or whose `href` it changes,
 loads nothing here: it has no sheet, or keeps the old one, and fires no `load`.
 
 `media` is a `MediaList` (`mediaText`, `length`, `item`; `appendMedium` and
