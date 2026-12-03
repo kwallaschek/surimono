@@ -475,3 +475,193 @@ fn a_selector_with_brackets_can_be_written() {
         .unwrap();
     assert_eq!(got, ".c:not(.d) ; true ; a[href=\"x\"]");
 }
+
+/// A runtime over `page`, parsed with `dom`, under `limits`.
+fn runtime_with(page: &str, limits: surimono_core::Limits, dom: DomLimits) -> DomRuntime {
+    let mut rt = DomRuntime::new(limits).unwrap();
+    rt.load(Document::parse_with_limits(page, dom).unwrap());
+    rt
+}
+
+/// P2-DOM-32: a `<style>`'s rules were read into a list of every rule and a
+/// second copy of the text, about 56 bytes a byte of short rules outside every
+/// limit (#228's review: a 10 MB `<style>` read for `cssRules.length` peaked
+/// at 630 MB), and made a record in the heap per rule. Now as a linked sheet's
+/// (#228): one string written as the rules are found, refused past the
+/// script's heap with a memory-limit error, stopped at the time limit, and a
+/// record made per rule asked for.
+#[test]
+fn a_style_elements_rules_are_read_within_the_limits() {
+    let length = "String(document.querySelector('style').sheet.cssRules.length)";
+    // A million rules (3 MB of `a{}`) read within the default 64 MiB heap;
+    // before, a record each passed it.
+    let page = format!("<!doctype html><style>{}</style>", "a{}".repeat(1_000_000));
+    let roomy = common::scaled_limits(limits().with_time(std::time::Duration::from_secs(60)));
+    let mut rt = runtime_with(&page, roomy, DomLimits::default());
+    assert_eq!(rt.eval::<String>(length).unwrap(), "1000000");
+    // Rules as they were: the first, the last, and one in the middle.
+    assert_eq!(
+        rt.eval::<String>(
+            "const r = document.querySelector('style').sheet.cssRules;
+             [r[0].cssText, r[499999].selectorText, r[999999].type, r[1000000]].join('|')"
+        )
+        .unwrap(),
+        "a { }|a|1|"
+    );
+    // Past the heap: a typed memory limit, not an answer built outside it.
+    let page = format!("<!doctype html><style>{}</style>", "a{}".repeat(4_000_000));
+    let mut small = roomy;
+    small.memory_bytes = 8 << 20;
+    let mut rt = runtime_with(&page, small, DomLimits::default());
+    let e = rt.eval::<String>(length).unwrap_err();
+    assert!(
+        matches!(e, DomError::Sandbox(SandboxError::MemoryLimit)),
+        "{e:?}"
+    );
+    // A script can't catch it.
+    let mut rt = runtime_with(&page, small, DomLimits::default());
+    let e = rt
+        .eval::<String>(&format!("try {{ {length} }} catch (e) {{ 'caught' }}"))
+        .unwrap_err();
+    assert!(
+        matches!(e, DomError::Sandbox(SandboxError::MemoryLimit)),
+        "{e:?}"
+    );
+    // And past the document's room for text, which bounds the answer too.
+    let page = format!("<!doctype html><style>{}</style>", "a{}".repeat(300_000));
+    let tight = DomLimits {
+        max_text_bytes: 2 << 20,
+        ..DomLimits::default()
+    };
+    let mut rt = runtime_with(&page, roomy, tight);
+    let e = rt.eval::<String>(length).unwrap_err();
+    assert!(
+        matches!(e, DomError::Sandbox(SandboxError::MemoryLimit)),
+        "{e:?}"
+    );
+    // The parse stops at the time limit.
+    let rules: String = (0..400_000)
+        .map(|i| format!(".c{i} {{ color: red; }}\n"))
+        .collect();
+    let page = format!("<!doctype html><style>{rules}</style>");
+    let mut short = limits();
+    short.time = std::time::Duration::from_millis(100);
+    let mut rt = runtime_with(&page, short, DomLimits::default());
+    let e = rt.eval::<String>(length).unwrap_err();
+    assert!(
+        matches!(e, DomError::Sandbox(SandboxError::TimeLimit)),
+        "{e:?}"
+    );
+}
+
+/// A `<style>` with more than one Text child, or a NUL, is read from a copy
+/// of its text, which the room has to hold while it lives.
+#[test]
+fn a_style_elements_rules_from_several_texts_or_a_nul() {
+    let mut rt = runtime("<!doctype html><style id=s>a { top: 0 }</style>");
+    assert_eq!(
+        rt.eval::<String>(
+            "const s = document.getElementById('s');
+             s.appendChild(document.createTextNode(' b { left: 0 } c\\0d { x: y }'));
+             const r = s.sheet.cssRules;
+             [r.length, r[0].cssText, r[1].cssText, r[2].selectorText === 'c\\ufffdd'].join('|')"
+        )
+        .unwrap(),
+        "3|a { top: 0; }|b { left: 0; }|true"
+    );
+}
+
+/// P2-DOM-32: `rule.style` was a `CSSStyleDeclaration` on an element in no
+/// tree, a node a rule (about 3 KB and 27 µs, #228's review), counted against
+/// the node limit: a page near it ended in the DOM limit when a script read
+/// its rules' styles. It is a record of the declarations' text now, charged
+/// as text, and reads and writes as it did (Chromium 153's answers are in
+/// `link_sheets.rs`, `a_rules_style_reads_as_chromiums`).
+#[test]
+fn a_rules_style_is_no_node() {
+    let rules: String = (0..2_000)
+        .map(|i| format!(".c{i} {{ color: red; margin-top: {i}px }}\n"))
+        .collect();
+    let page = format!("<!doctype html><style id=s>{rules}</style><p>x</p>");
+    let few = DomLimits {
+        max_nodes: 64,
+        ..DomLimits::default()
+    };
+    let mut rt = runtime_with(&page, limits(), few);
+    assert_eq!(
+        rt.eval::<String>(
+            "const r = document.getElementById('s').sheet.cssRules;
+             let n = 0;
+             for (const x of r) n += parseInt(x.style.marginTop, 10);
+             const a = r[5].style;
+             [n, a === r[5].style, a instanceof CSSStyleDeclaration, a.length, a.item(0), a.item(1),
+              a.cssText, a.color, a.getPropertyValue('margin-top'), a.parentRule].join('|')"
+        )
+        .unwrap(),
+        "1999000|true|true|2|color|margin-top|color: red; margin-top: 5px;|red|5px|"
+    );
+    // A write is the script's: it reads back; the rule's text and the page
+    // stay as they were.
+    assert_eq!(
+        rt.eval::<String>(
+            "const b = r[7].style;
+             b.color = 'blue';
+             b.setProperty('top', '1px', 'important');
+             const removed = b.removeProperty('margin-top');
+             const once = [b.cssText, removed, b.getPropertyPriority('top'), r[7].cssText].join('|');
+             b.cssText = 'left: 2px';
+             b.width = 'nonsense';
+             [once, b.cssText, b.length].join('|')"
+        )
+        .unwrap(),
+        "color: blue; top: 1px !important;|7px|important|.c7 { color: red; margin-top: 7px; }|left: 2px;|1"
+    );
+    let html = rt.take().unwrap().to_html();
+    assert!(html.contains(".c7 { color: red; margin-top: 7px }"), "{html}");
+}
+
+/// A rule's style is charged to the document's text room, its declarations
+/// and its entry: reading many ends in the text limit, as a node a rule did
+/// (and nothing a script can catch leaves it uncharged).
+#[test]
+fn a_rules_style_is_charged() {
+    // 20,000 rules of 9 bytes: the rules' answer (about 19 bytes a rule) fits
+    // the room, their styles (64 bytes and the declarations each) don't.
+    let rules = "a{top:0}\n".repeat(20_000);
+    let page = format!("<!doctype html><style id=s>{rules}</style>");
+    let tight = DomLimits {
+        max_text_bytes: 800_000,
+        ..DomLimits::default()
+    };
+    let mut rt = runtime_with(&page, limits(), tight);
+    assert_eq!(
+        rt.eval::<String>(
+            "const r = document.getElementById('s').sheet.cssRules; r.length + '|' + r[0].style.top"
+        )
+        .unwrap(),
+        "20000|0px"
+    );
+    let e = rt
+        .eval::<()>("try { for (const x of r) x.style.top; } catch (e) {}")
+        .unwrap_err();
+    assert!(matches!(e, DomError::TextLimit { .. }), "{e:?}");
+}
+
+/// A write past what a `style` attribute may hold is refused as it is on an
+/// element.
+#[test]
+fn a_rules_style_holds_to_the_style_limits() {
+    let mut rt = runtime(PAGE);
+    let huge = "const v = 'x:' + 'a'.repeat(2 << 20);";
+    let e = rt
+        .eval::<()>(&format!(
+            "{huge} document.getElementById('s').sheet.cssRules[0].style.cssText = v;"
+        ))
+        .unwrap_err();
+    let mut rt = runtime(PAGE);
+    let on_element = rt
+        .eval::<()>(&format!("{huge} document.body.style.cssText = v;"))
+        .unwrap_err();
+    assert_eq!(format!("{e:?}"), format!("{on_element:?}"));
+    assert!(matches!(e, DomError::StyleLimit { .. }), "{e:?}");
+}

@@ -1059,5 +1059,34 @@ mod tests {
         assert!(one_rule("a {} b {}").is_none());
         assert!(one_rule("").is_none());
         assert!(one_rule("a").is_none());
+        // What a parser drops doesn't count (as `parse_rules` filtered it).
+        assert_eq!(
+            one_rule("a {} @import 'u';").as_deref(),
+            Some("\x001\x00a\x00a { }")
+        );
+        assert_eq!(
+            one_rule("a\0b {}").as_deref(),
+            Some("\x001\x00a\u{fffd}b\x00a\u{fffd}b { }")
+        );
+    }
+
+    /// P2-DOM-32: `insertRule` of a long text stops at its second rule
+    /// instead of making every rule's record first.
+    #[test]
+    fn one_rule_stops_at_the_second() {
+        let text = format!("a {{}}{}", "b{}".repeat(1 << 20));
+        let mut seen = 0usize;
+        let mut order = Order::default();
+        let _ = top_level_rules(&text, &mut |_| Ok(()), &mut |r| {
+            if order.keeps(&r) {
+                seen += 1;
+            }
+            if seen == 2 {
+                return Err(BindingError::TypeError(String::new()));
+            }
+            Ok(())
+        });
+        assert_eq!(seen, 2);
+        assert!(one_rule(&text).is_none());
     }
 }
