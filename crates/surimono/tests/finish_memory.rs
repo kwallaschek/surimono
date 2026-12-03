@@ -67,6 +67,26 @@ mod counting {
     /// The mark of a thread whose allocations count in every window.
     const CALLER: u64 = u64::MAX;
 
+    /// AddressSanitizer's defaults for this test binary, read once at start
+    /// when it is built with `-Zsanitizer=address` (`scripts/ci/asan.sh`);
+    /// in any other build nothing calls it. The allocator test hands
+    /// `System` a valid layout too large to allocate, and checks it answers
+    /// null with the block left as it was, as `GlobalAlloc` says. ASan's own
+    /// allocator aborts the process there instead unless
+    /// `allocator_may_return_null` is set (Q-PKG-17: main's ASan job, from
+    /// 35b02af4). Set only here, so the rest of the ASan run keeps aborting
+    /// on such a request; in this binary a null from an allocation Rust's
+    /// collections make still ends the process, through `handle_alloc_error`.
+    /// `ASAN_OPTIONS` from the environment is read after these and wins.
+    // SAFETY: the name and signature are the sanitizer runtime's hook
+    // (`const char *__asan_default_options(void)`, sanitizer/asan_interface.h);
+    // no other symbol of the binary has the name; the string is a static,
+    // NUL-terminated C string that lives as long as the process.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn __asan_default_options() -> *const std::ffi::c_char {
+        c"allocator_may_return_null=1".as_ptr()
+    }
+
     thread_local! {
         /// This thread's mark: [`CALLER`], a renderer's number, or 0. A const
         /// `Cell` needs no allocation to reach.
