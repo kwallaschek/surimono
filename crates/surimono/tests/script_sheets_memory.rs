@@ -39,7 +39,7 @@ const HEAP: usize = 16 << 20;
 /// on main 9da0aa42: 1.2 a byte (31,539,531 bytes at the peak for 12,000,000
 /// of CSS), the same on every run: the loader's copy of the sheet, and the
 /// rules' answer, which stops at the heap's room. With #228's first head's
-/// list of every rule's record put back (5c9d3b66), MUTANT a byte. 2 leaves
+/// list of every rule's record put back (5c9d3b66), 21.1 a byte. 2 leaves
 /// 0.8 a byte: one more copy of the sheet held fails it.
 const HELD_PER_BYTE: usize = 2;
 
