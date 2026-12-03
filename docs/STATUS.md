@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Thu 3 Dec 2026, 07:56)
+## Now (Thu 3 Dec 2026, 09:41)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -181,9 +181,8 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   DECISIONS lines of 3 Dec. Evidence: `/home/claude/evidence/review-224/`.
 - **Main's full run on the #224 merge (01298c2a): 17 of 18 jobs green; `test (macos-15)` was
   cancelled by GitHub again** for lack of a runner (the second time in three merges). #224's
-  test helper has a macOS fallback that has only been read, not run; the full run on the #227
-  merge must be read for macOS, and for the memory test's figures on macOS and arm64
-  (Q-PKG-17 g).
+  test helper has a macOS fallback that had only been read, not run, until the #227 merge's
+  full run (below).
 - **Merged 3 Dec 07:56:** #227 Q-PKG-17 (a), the memory test that failed under load.
   The fault was the test's 1 ms sampling, never the product. The test now counts its peak
   exactly in its own allocator. Approved at the delta review at 19c02eb2 after one block: the
@@ -193,24 +192,43 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   reviewer's mutations fail at one extra copy; 370 runs under load passed with byte-identical
   figures. GitHub started no run for one push of this branch (3 Dec 02:16); an empty
   commit started one. One DECISIONS line of 3 Dec. Evidence: `/home/claude/evidence/review-227/`.
-- **#228 P2-DOM-26 (scripts see linked sheets) is in its delta review** at a5bc295b. Reviewed
-  at 5c9d3b66 (3 Dec 06:10): changes asked, one block: reading a large linked sheet's rules
-  took about 56 bytes a byte of CSS outside every limit (45 MB sheet: 1.46 GB peak, a process
-  abort under a 2 GB cap). The engineer bounded it and, by my decision, also made sheets the
-  loader served readable whatever their URL (no `SecurityError` until the page has an
-  address), bound `CSSStyleRule.style`, charged `data:` sheets, took the base from the parsed
-  page and made sheet records lazy. Ordinary pages were not slower at the first review (0.82 to
-  1.03 of main); the second round's numbers (0.93 to 1.13 on a loaded machine) are for the
-  reviewer to settle. Lines to write on merge: `/home/claude/evidence/p2-dom-26/orc-decisions-compat-a5bc295b.md`.
-  Evidence: `/home/claude/evidence/review-228/`.
+- **Main is red in one job since the #227 merge (35b02af4): `linux-extra (asan)`.** The other
+  17 jobs are green, `test (macos-15)` among them this time, so #224's macOS fallback and the
+  merges since #225 have run on macOS. The cause is #227's new allocator test, not the
+  product: it asks the system for a block near `isize::MAX` and expects a refusal, and
+  AddressSanitizer's allocator aborts instead. Pull requests run only `linux`, so it could not
+  show before the merge. The packaging engineer has the fix on branch `q-pkg-17-asan`
+  (verified under ASan locally, since that job runs only on main). The ASan job stops at that
+  test, so #228's new tests have not run under ASan: read ASan for `script_sheets*` and
+  `link_sheets` on the first full run after the fix. Log: `/home/claude/evidence/ci/asan-35b02af4.log`.
+- **The machine restarted on 3 Dec about 09:34.** Files survived; every agent and background
+  job stopped and was started again. `/dev/null` is a device.
+- **Merged 3 Dec 09:41:** #228 P2-DOM-26, a page's scripts see its linked style sheets
+  (`link.sheet`, `document.styleSheets`, rules, `rule.style`), loaded before the scripts run
+  from the same loads the output uses. Approved at the delta review at a5bc295b and at the
+  merged head d6b8fd10, after one block: reading a large sheet's rules took about 56 bytes a
+  byte of CSS outside every limit (45 MB: 1.46 GB, a process abort under a 2 GB cap); now
+  bounded with a typed error (3 MB: 55 MB peak; 45 MB: `PageMemoryLimit` at 314 MB). Against
+  Chromium 153, 49 of 70 and 19 of 35 probe pages match (main: 16 and 0); 617 of 619 pages are
+  byte-identical to main and the other 2 now match Chromium; ordinary pages cost +0.3% to
+  +1.0% instructions; the release soak is flat. By my decision at the review: sheets the
+  loader served are readable whatever their URL (no `SecurityError` until the page has an
+  address), and `rule.style` is bound. Six DECISIONS lines of 3 Dec, with the costs Kay can
+  overturn. Left: the second half of the task (P2-DOM-34), `rule.style` costing a node a rule
+  and a `<style>`'s rules still unbounded (P2-DOM-32), P2-DOM-35, Q-PKG-18, P2-RT-16.
+  Evidence: `/home/claude/evidence/review-228/`, `/home/claude/evidence/p2-dom-26/`.
 - **Load-sensitive tests on the fleet machine** are listed in P2-DOM-28 and P2-RT-14;
   GitHub's runs are green on them.
-- **Running:** since 3 Dec 07:50 the delta review of #228. One slot is free at 07:56; the DOM
-  engineer's next task is P2-DOM-32, which waits for #228 (same code).
-- **Next engineering, in this order:** #228 to its merge, P2-DOM-32 (a `<style>`'s rules read
-  outside every limit, on main), P2-PKG-16 (`viewport:`), Q-PKG-16 (what #225 left of CSS
-  memory and time), P2-DOM-30 (the base URL in the DOM), P2-DOM-28 and P2-RT-14 (the timing
-  sweeps), P2-DOM-29, P2-DOM-31, P2-RT-15, then the older list below.
+- **Running:** since 3 Dec 08:05 a packaging engineer: first the ASan fix (branch
+  `q-pkg-17-asan`), then Q-PKG-17 (e), (f), (d) on branch `q-pkg-17-e`, where (e) asks whether
+  the one-off output differences under load are a determinism fault. Since 3 Dec 09:41 the
+  DOM engineer on P2-DOM-32 (branch `p2-dom-32`).
+- **Next engineering, in this order:** the ASan fix to its merge (main is red on it),
+  Q-PKG-17 (e), P2-DOM-32 (a `<style>`'s rules read outside every limit, and `rule.style`
+  without a node), Q-PKG-18, Q-PKG-16 (what #225 left of CSS memory and time), P2-DOM-30 (the
+  base URL in the DOM), P2-DOM-34, P2-DOM-28 and P2-RT-14 (the timing sweeps), P2-DOM-29,
+  P2-DOM-31, P2-RT-15, P2-RT-16, P2-DOM-35, then the older list below. P2-PKG-16
+  (`viewport:`) is public API and waits for Kay's checkpoint-3 sign-off.
 - **Asked Kay on 1 and 2 Dec:** his checkpoint-3 results; turn the scheduled resume task back
   on (it is his to enable); the window size default (642 by 971 or Chromium's 800 by 600; the
   evidence table is in `crates/dom/DESIGN.md`); P2-MOD-01 as before. (The `/dev/null` ask is
@@ -479,15 +497,17 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
 
 Next session, first: `ls -la /dev/null` (it must be a character device; a regular file means
 local builds are unreliable); `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and
-read the full run on the #227 merge: macOS must have run this time (GitHub cancelled it on
-the #225 and #224 merges for lack of a runner), and the `finish_memory` figure lines in the
-macOS and arm64 logs must equal Linux's (Q-PKG-17 g); a `linux` failure in `layout_time.rs`
-"after the warm-up's limit" is the known 150 ms recovery check, P2-DOM-28; anything else red
-is new. #228 (P2-DOM-26): read the last PR comment; on `REVIEW: APPROVE` at the branch's
-head with `linux`/`publish` green there, merge it and write the lines in
-`/home/claude/evidence/p2-dom-26/orc-decisions-compat-a5bc295b.md`, else send the findings to
-a DOM engineer. Check whether Kay answered (checkpoint-3 results, the scheduled task, the
-window size, P2-MOD-01). Then P2-DOM-32, P2-PKG-16, Q-PKG-16, P2-DOM-30, P2-DOM-28, P2-RT-14, P2-DOM-29, P2-DOM-31, P2-RT-15, then
+read the full run on the #228 merge: `linux-extra (asan)` is red on `finish_memory`'s
+allocator test until the fix on branch `q-pkg-17-asan` merges (if no pull request for it is
+open, take the branch from the worktree `/home/claude/wt/q-pkg-17-asan`, get it reviewed and
+merged first); a `linux` failure in `layout_time.rs` "after the warm-up's limit" is the
+known 150 ms recovery check, P2-DOM-28; anything else red is new, and macOS must be read
+(GitHub cancelled it on two of the last four merges). After the ASan fix merges, read ASan
+for #228's tests (`script_sheets*`, `link_sheets`). Q-PKG-17 (e) on branch `q-pkg-17-e`: its
+worktree may hold uncommitted product changes; the answer wanted is whether any output
+difference under load is not a time-limit error. P2-DOM-32 on branch `p2-dom-32`. Check
+whether Kay answered (checkpoint-3 results, the scheduled task, the window size, P2-MOD-01).
+Then Q-PKG-18, Q-PKG-16, P2-DOM-30, P2-DOM-34, P2-DOM-28, P2-RT-14, P2-DOM-29, P2-DOM-31, P2-RT-15, P2-RT-16, P2-DOM-35, then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:
 Q-PKG-07, P2-MOD-06, P2-MOD-05 (`page_url`), P2-DOM-20, Q-CF-05, Q-PKG-09, E3-R7, P2-PKG-13, P2-DOM-18, P2-CF-09, P2-PKG-05, P2-DOM-15 (the 757 URL hosts), P2-DOM-14, P2-DOM-11,
 P2-DOM-10, Q-PKG-05, Q-CF-03 part 2, Q-GFX-04, P2-CF-08, P2-CF-11 to 13, P2-RT-11, P2-PKG-06,

@@ -320,7 +320,7 @@ impl<'f, 'a> Inliner<'f, 'a> {
         let Some((css, protocol)) = decode_data_url(href) else {
             return Ok(None);
         };
-        if !self.fetcher.charge(css.len()) || !self.write(css.len()) {
+        if !self.fetcher.charge_for(href, css.len()) || !self.write(css.len()) {
             return Ok(None);
         }
         if !self.fetcher.charge_finish(css.len()) {
