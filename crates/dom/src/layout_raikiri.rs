@@ -1732,18 +1732,24 @@ mod tests {
     /// back at the end of the work, and the kernel once listed five).
     #[test]
     fn a_slot_comes_back_only_once_its_thread_has_exited() {
+        use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::mpsc;
         use std::time::Duration;
+        /// Set when the thread's own code has ended: the last thing its
+        /// thread-local destructor does.
+        static EXITED: AtomicBool = AtomicBool::new(false);
         struct SlowExit;
         impl Drop for SlowExit {
             fn drop(&mut self) {
                 std::thread::sleep(Duration::from_millis(300));
+                EXITED.store(true, Ordering::SeqCst);
             }
         }
         thread_local! {
             static SLOW_EXIT: SlowExit = const { SlowExit };
         }
         let _alone = SLOTS.lock().unwrap_or_else(|e| e.into_inner());
+        EXITED.store(false, Ordering::SeqCst);
         let (done_tx, done_rx) = mpsc::channel();
         let caller = std::thread::spawn(move || {
             bounded::run(None, move || {
@@ -1763,8 +1769,16 @@ mod tests {
         assert_eq!(bounded::live(), 1, "a thread still exiting holds its slot");
         assert!(matches!(caller.join().unwrap(), Ok(1)));
         assert_eq!(bounded::live(), 0);
+        // The slot came back only once the thread's own code had ended, its
+        // destructor included (#231's review: a slot given back in the
+        // destructor's last 100 ms passed the reads of `/proc` alone).
+        assert!(
+            EXITED.load(Ordering::SeqCst),
+            "the slot came back before the thread's code ended"
+        );
+        // And the kernel has let it go.
         #[cfg(target_os = "linux")]
-        assert_eq!(named_layout_threads(), 0);
+        assert_eq!(named_layout_threads_after_join(), 0);
     }
 
     /// The reaper's path: a layout the call gave up on keeps its slot while
@@ -1774,18 +1788,24 @@ mod tests {
     /// review: a reaper that detached the thread passed every other test).
     #[test]
     fn a_layout_given_up_on_keeps_its_slot_until_its_thread_has_exited() {
+        use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::mpsc;
         use std::time::{Duration, Instant};
+        /// Set when the thread's own code has ended: the last thing its
+        /// thread-local destructor does.
+        static EXITED: AtomicBool = AtomicBool::new(false);
         struct SlowExit;
         impl Drop for SlowExit {
             fn drop(&mut self) {
                 std::thread::sleep(Duration::from_millis(300));
+                EXITED.store(true, Ordering::SeqCst);
             }
         }
         thread_local! {
             static SLOW_EXIT: SlowExit = const { SlowExit };
         }
         let _alone = SLOTS.lock().unwrap_or_else(|e| e.into_inner());
+        EXITED.store(false, Ordering::SeqCst);
         // A deadline already passed: one from a sandbox that is gone.
         let sandbox = surimono_core::Sandbox::new(surimono_core::Limits::default()).unwrap();
         let deadline = sandbox.deadline();
@@ -1824,12 +1844,44 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(5));
         }
+        assert!(
+            EXITED.load(Ordering::SeqCst),
+            "the slot came back before the thread's code ended"
+        );
         #[cfg(target_os = "linux")]
         assert_eq!(
-            named_layout_threads(),
+            named_layout_threads_after_join(),
             0,
             "the slot came back before the exit"
         );
+    }
+
+    /// How long the kernel may take to list a joined thread no more. A join
+    /// returns when the thread's exit wakes it (the kernel clears the
+    /// thread's id word, `CLONE_CHILD_CLEARTID`, in `mm_release`), and the
+    /// kernel takes the task out of `/proc/self/task` later in the same exit
+    /// (`exit_notify`, `release_task`). A probe of 20,000 joins on the
+    /// fleet's machine saw the joined thread still listed 1 to 15 times, for
+    /// up to 1.6 ms (`/home/claude/evidence/p2-dom-26-macos/kernel-lag.txt`);
+    /// #231's `linux` check read 1 there once. This allowance covers only
+    /// the kernel: that the thread's own code ended before its slot came back
+    /// is what `EXITED` in the tests shows, not this read.
+    #[cfg(target_os = "linux")]
+    const KERNEL_EXIT: std::time::Duration = std::time::Duration::from_millis(100);
+
+    /// [`named_layout_threads`] once every thread joined has left the
+    /// kernel's list: read until none is listed, for at most
+    /// [`KERNEL_EXIT`]; the last count.
+    #[cfg(target_os = "linux")]
+    fn named_layout_threads_after_join() -> usize {
+        let start = std::time::Instant::now();
+        loop {
+            let n = named_layout_threads();
+            if n == 0 || start.elapsed() >= KERNEL_EXIT {
+                return n;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
     }
 
     /// Threads of this process named as the layout threads are.
