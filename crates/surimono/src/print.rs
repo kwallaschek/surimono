@@ -747,8 +747,9 @@ pub(crate) fn finish_page(
         let first = tree.to_html(finish.max_bytes, gate)?;
         drop(tree);
         let page = finished(settle(first)?)?;
-        // The printer-safe pass drops a rewrite it can't finish in time:
-        // what it gave may be the page without it.
+        // The printer-safe pass ends at the deadline with an error, which
+        // leaves the first result; checked here too, so nothing finished
+        // after the deadline goes out in its place.
         gate.check()?;
         Ok(Some(page))
     };
@@ -862,12 +863,15 @@ fn kept_because(why: &str) -> ResourceFailureReason {
 /// The rewrite works on the printer's parse of the settled page, and what it
 /// writes has to be settled too: parsed and screened once more, it must come
 /// out the same, so the printer still gets a tree that passed every screen. A
-/// rewrite that doesn't, that takes the page over a limit, or that isn't
-/// done by the deadline everything after the scripts shares, is dropped, and
-/// the page goes out as it was: the pass is an improvement, and never the
-/// reason a page that rendered fails. A cancel ends the render here as it
-/// does anywhere. So is one a browser could decode differently from the page
-/// when nothing outside it says the encoding (assumption 7 of [`safe`]).
+/// rewrite that doesn't, or that takes the page over a limit, is dropped, and
+/// the page goes out as it was: those are counted, the same on every machine.
+/// So is one a browser could decode differently from the page when nothing
+/// outside it says the encoding (assumption 7 of [`safe`]). The deadline
+/// everything after the scripts shares, and a cancel, end the render here as
+/// they do anywhere: a rewrite dropped for time would make the output depend
+/// on how fast the machine was, the page printing one way on a quiet machine
+/// and another on a loaded one, with nothing in the report to say so
+/// (Q-PKG-17 (e)).
 fn printer_safe(
     out: &str,
     limits: TreeLimits,
@@ -916,8 +920,8 @@ fn printer_safe(
     };
     match rewritten() {
         Ok(safe) => Ok(safe),
-        Err(Error::Cancelled) => Err(Error::Cancelled),
-        // Out of time, or over a limit with what the pass added: the page
+        Err(e @ (Error::Cancelled | Error::PageTimeLimit)) => Err(e),
+        // Over a limit with what the pass added, which is counted: the page
         // rendered, and an improvement that didn't fit isn't a failure.
         Err(_) => Ok(None),
     }
@@ -1542,6 +1546,58 @@ mod tests {
         // A small input that a parse would write out as much longer.
         let cap = html.len() + 8;
         assert!(finish(&html, false, cap).is_ok());
+    }
+
+    /// Q-PKG-17 (e): whatever the deadline, finishing a page gives its one
+    /// output or the time-limit error. The printer-safe pass used to drop
+    /// its rewrite at the deadline and the page went out without it, with
+    /// nothing in the report: under load, one render in a few hundred of the
+    /// same page differed (`@media print` where the others had `@media all`).
+    /// Deadlines from none to past the page's whole finish, so some land in
+    /// every step, the rewrite's too.
+    #[test]
+    fn no_deadline_changes_the_output() {
+        let rules: String = (0..3000)
+            .map(|i| {
+                format!(
+                    "@media print{{.p{i}{{display:block;color:#{i:06x}}}}}.s{i}{{margin:{}px}}",
+                    i % 9
+                )
+            })
+            .collect();
+        let body: String = (0..300)
+            .map(|i| format!("<pre class=\"p{i}\">a\n b</pre><p class=\"s{i}\">t</p>"))
+            .collect();
+        let html = format!(
+            "<!doctype html><html><head><style>{rules}</style></head><body>{body}</body></html>"
+        );
+        let finishing = Finish {
+            keep_scripts: false,
+            max_bytes: WIDE,
+            printer_safe: true,
+            base: BaseHint::None,
+        };
+        let stop = AtomicBool::new(false);
+        let started = Instant::now();
+        let wide = Gate::new(&stop, Duration::from_secs(600));
+        let full = finish_page(Cow::from(&*html), finishing, None, &wide)
+            .unwrap_or_else(|e| panic!("{e}"));
+        let took = started.elapsed();
+        assert!(full.contains("@media all{.p0{"), "not rewritten");
+        let (mut errors, mut done) = (0, 0);
+        for i in 0..=150u32 {
+            let gate = Gate::new(&stop, took * i / 100);
+            match finish_page(Cow::from(&*html), finishing, None, &gate) {
+                Ok(out) => {
+                    assert!(out == full, "a deadline of {i}% gave another output");
+                    done += 1;
+                }
+                Err(Error::PageTimeLimit) => errors += 1,
+                Err(e) => panic!("a deadline of {i}%: {e}"),
+            }
+        }
+        // Printed, not asserted: how many land where depends on the machine.
+        println!("{errors} time-limit errors, {done} outputs");
     }
 
     #[test]
