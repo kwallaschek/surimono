@@ -10,7 +10,7 @@ Updated after every task. Times are JST.
 > time-limit fixes (#125, #126) merge into main as normal work. Kay copied the docs/ci workflows
 > (9c4124bd); macOS now runs on macos-15. See DECISIONS 2026-11-05.
 
-## Now (Thu 3 Dec 2026, 09:41)
+## Now (Thu 3 Dec 2026, 13:25)
 
 **The fleet stood still from Tue 17 Nov about 06:10 to Tue 1 Dec 18:07.** The usage limit
 stopped both running agents (the #214 reviewer and the Q-PKG-07 engineer) minutes after the
@@ -192,17 +192,40 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   reviewer's mutations fail at one extra copy; 370 runs under load passed with byte-identical
   figures. GitHub started no run for one push of this branch (3 Dec 02:16); an empty
   commit started one. One DECISIONS line of 3 Dec. Evidence: `/home/claude/evidence/review-227/`.
-- **Main is red in one job since the #227 merge (35b02af4): `linux-extra (asan)`.** The other
-  17 jobs are green, `test (macos-15)` among them this time, so #224's macOS fallback and the
-  merges since #225 have run on macOS. The cause is #227's new allocator test, not the
-  product: it asks the system for a block near `isize::MAX` and expects a refusal, and
-  AddressSanitizer's allocator aborts instead. Pull requests run only `linux`, so it could not
-  show before the merge. The packaging engineer has the fix on branch `q-pkg-17-asan`
-  (verified under ASan locally, since that job runs only on main). The ASan job stops at that
-  test, so #228's new tests have not run under ASan: read ASan for `script_sheets*` and
-  `link_sheets` on the first full run after the fix. Log: `/home/claude/evidence/ci/asan-35b02af4.log`.
-- **The machine restarted on 3 Dec about 09:34.** Files survived; every agent and background
-  job stopped and was started again. `/dev/null` is a device.
+- **`test (macos-15)` was red from the #228 merge (f17d2878); fixed by #231, merged 3 Dec
+  13:25.** #228's test `a_slow_loader_holds_to_the_load_time` counted how many of 30 sheets
+  at 400 ms each a loader was asked for before the 10 s of loading ran out, and GitHub's macOS
+  runner sleeps longer than asked (21 where 25 to 29 were expected). The product held its
+  load time. The test now checks the loader's own recorded times, which hold on any runner,
+  and catches caps of 10.1 s and more that the count missed. Approved at the third review at
+  9ff725bf after two blocks (a new assertion that failed on its own at the macOS pace; then a
+  wait that hid a real fault in #224's layout-slot unit test, which had failed `linux` on this
+  pull request and is fixed here too). **Read `test (macos-15)` on this merge's full run.**
+- **Main is still red in `linux-extra (asan)`, on one test of #228's:**
+  `script_sheets_memory` bounds the process's resident peak at 500 MiB, and under ASan the
+  peak grew 934 MB (the sanitizer keeps freed memory). The product is not at fault. PR #233
+  (branch `p2-dom-32-memtest`) replaces the bound with a count of the bytes the render holds
+  and is in review. #229's fix itself is confirmed on main's ASan job (`finish_memory` passes
+  there), and #228's other tests passed under ASan (`script_sheets` 15, `link_sheets` 13).
+  Log: `/home/claude/evidence/ci/asan-9da0aa42.log`.
+- **`linux-extra (asan)` was red from the #227 merge (35b02af4); fixed by #229, merged 3 Dec
+  10:39.** #227's allocator test asks the system for a block near `isize::MAX` and expects a
+  refusal; AddressSanitizer aborts instead. The test binary now tells the sanitizer to
+  return null (`__asan_default_options`), for that binary only. Approved at 6101697c and at
+  the merged head 670d3cfe; confirmed by main's ASan job at 9da0aa42.
+  Pull requests run only `linux`; these faults could only show on main.
+- **The machine restarted twice on 3 Dec, about 09:34 and 10:02.** Files survived; every agent
+  and background job stopped and was started again. Both restarts came minutes into the
+  packaging engineer's stall runs (`/home/claude/evidence/q-pkg-17-e/det-load.py --stall`,
+  which stops a render with SIGSTOP for a moment); the machine had been up about 23 hours
+  before. The cause is not known; no agent uses that technique until it is. `/dev/null` is a
+  device.
+- **A fault on main, found by Q-PKG-17 (e): a render could succeed without being
+  printer-safe.** When the page's deadline passed inside the printer-safe pass, the pass
+  swallowed the time-limit error and the page went out as it was before the rewrite, with
+  exit status 0 and nothing in the report. Any page the pass rewrites; caught on Bootstrap
+  5.3.8 and Bulma 1.0.4. The fix (a deadline inside the pass is the typed time-limit error) is
+  PR #230, branch `q-pkg-17-e`, with a deterministic test; it needs a fresh review.
 - **Merged 3 Dec 09:41:** #228 P2-DOM-26, a page's scripts see its linked style sheets
   (`link.sheet`, `document.styleSheets`, rules, `rule.style`), loaded before the scripts run
   from the same loads the output uses. Approved at the delta review at a5bc295b and at the
@@ -219,12 +242,16 @@ message went to Kay on 1 Dec. Kay said "continue" on 1 Dec 18:07.
   Evidence: `/home/claude/evidence/review-228/`, `/home/claude/evidence/p2-dom-26/`.
 - **Load-sensitive tests on the fleet machine** are listed in P2-DOM-28 and P2-RT-14;
   GitHub's runs are green on them.
-- **Running:** since 3 Dec 08:05 a packaging engineer: first the ASan fix (branch
-  `q-pkg-17-asan`), then Q-PKG-17 (e), (f), (d) on branch `q-pkg-17-e`, where (e) asks whether
-  the one-off output differences under load are a determinism fault. Since 3 Dec 09:41 the
-  DOM engineer on P2-DOM-32 (branch `p2-dom-32`).
-- **Next engineering, in this order:** the ASan fix to its merge (main is red on it),
-  Q-PKG-17 (e), P2-DOM-32 (a `<style>`'s rules read outside every limit, and `rule.style`
+- **In review at 13:25:** #230 (the printer-safe deadline fault, Q-PKG-17 e) and #232
+  (Q-PKG-17 f, hardening of the memory test) with one reviewer; #233 (the ASan memory test)
+  with another. #232 and #233 both change `crates/surimono/tests/finish_memory.rs`: after
+  #232 merges, the DOM engineer merges main into `p2-dom-32-memtest` and #233's reviewer
+  confirms at that head.
+- **Running:** the DOM engineer on P2-DOM-32 parts 1 and 2 (branch `p2-dom-32`). The
+  packaging engineer finished Q-PKG-17 (d), (e), (f) at 11:45 and is free; its next task is
+  Q-PKG-18.
+- **Next engineering, in this order:** #233 to its merge (main is red on it), #230 and #232
+  to their merges, P2-DOM-32 (a `<style>`'s rules read outside every limit, and `rule.style`
   without a node), Q-PKG-18, Q-PKG-16 (what #225 left of CSS memory and time), P2-DOM-30 (the
   base URL in the DOM), P2-DOM-34, P2-DOM-28 and P2-RT-14 (the timing sweeps), P2-DOM-29,
   P2-DOM-31, P2-RT-15, P2-RT-16, P2-DOM-35, then the older list below. P2-PKG-16
@@ -497,15 +524,15 @@ works, prints on par with Chrome-based tools, faster, less memory). Agents run o
 
 Next session, first: `ls -la /dev/null` (it must be a character device; a regular file means
 local builds are unreliable); `scripts/fleet/ci-status.sh $(git rev-parse origin/main)` and
-read the full run on the #228 merge: `linux-extra (asan)` is red on `finish_memory`'s
-allocator test until the fix on branch `q-pkg-17-asan` merges (if no pull request for it is
-open, take the branch from the worktree `/home/claude/wt/q-pkg-17-asan`, get it reviewed and
-merged first); a `linux` failure in `layout_time.rs` "after the warm-up's limit" is the
-known 150 ms recovery check, P2-DOM-28; anything else red is new, and macOS must be read
-(GitHub cancelled it on two of the last four merges). After the ASan fix merges, read ASan
-for #228's tests (`script_sheets*`, `link_sheets`). Q-PKG-17 (e) on branch `q-pkg-17-e`: its
-worktree may hold uncommitted product changes; the answer wanted is whether any output
-difference under load is not a time-limit error. P2-DOM-32 on branch `p2-dom-32`. Check
+read the full run on the #231 merge: `test (macos-15)` must be green now; `linux-extra
+(asan)` is red on `script_sheets_memory` until PR #233 merges; a `linux` failure in
+`layout_time.rs` "after the warm-up's limit" is the known 150 ms recovery check, P2-DOM-28;
+anything else red is new. Then the open pull requests, each merged on `REVIEW: APPROVE` at
+a green head that contains main: #233 (the ASan memory test), #232 (it and #233 change the
+same test file: whichever merges second needs main merged in and its reviewer's word at
+that head), #230 (the printer-safe deadline fault; its DECISIONS line is in
+`/home/claude/evidence/orc-pending-docs.md`). P2-DOM-32 on branch `p2-dom-32`. Don't
+run tests that stop processes (SIGSTOP) until the restarts of 3 Dec are understood. Check
 whether Kay answered (checkpoint-3 results, the scheduled task, the window size, P2-MOD-01).
 Then Q-PKG-18, Q-PKG-16, P2-DOM-30, P2-DOM-34, P2-DOM-28, P2-RT-14, P2-DOM-29, P2-DOM-31, P2-RT-15, P2-RT-16, P2-DOM-35, then
 Q-ORC-03 (history rewrite) in the first moment with no task branch in flight; then by value:

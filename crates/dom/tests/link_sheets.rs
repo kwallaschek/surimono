@@ -488,7 +488,9 @@ fn reading_a_sheet_past_the_scripts_room_is_a_memory_limit() {
     let big: Arc<str> = Arc::from("a{}".repeat(4_000_000));
     let mut small = limits();
     small.memory_bytes = 8 << 20;
-    small.time = std::time::Duration::from_secs(60);
+    // Room to reach the heap at any build's speed: the outcome is a memory
+    // limit, not the time.
+    small.time = common::scaled(std::time::Duration::from_secs(60));
     let html = page(
         "<link rel=stylesheet href=big.css>",
         "",
