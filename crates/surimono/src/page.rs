@@ -7,6 +7,7 @@
 //! a thread here. Each render parses a new `Document` and drops it. Pages run
 //! under the same [`Limits`](crate::Limits), one deadline for the page.
 
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,7 +24,7 @@ use crate::backend;
 use crate::error::Error;
 use crate::options::{LayoutQueries, Options};
 use crate::print::{self, Finish, Gate};
-use crate::resources::BaseHint;
+use crate::resources::{self, BaseHint};
 use crate::resources::{
     Failures, Fetcher, ResourceFailure, ResourceFailureReason, ResourceKind, ResourceLoader, Source,
 };
@@ -469,10 +470,44 @@ fn run_loaded(setup: &Setup, rt: &mut DomRuntime, job: &Job) -> PageResult {
         Some(allow) => Some(Source::Caller { allow, ask: &ask }),
         None => setup.loader.as_ref().map(Source::Shared),
     };
-    let mut fetcher = Fetcher::new(source, setup.memory_bytes);
-    let page = rt
-        .run_page(&SettleOptions::default(), |url| fetcher.script(url))
-        .map_err(page_error)?;
+    let fetcher = RefCell::new(Fetcher::new(source, setup.memory_bytes));
+    let script = |url: &str| fetcher.borrow_mut().script(url);
+    let page = if may_link(&job.html) {
+        // The linked sheets, for the scripts to read (P2-DOM-26), loaded
+        // after the parser's scripts and frames and before any script runs;
+        // the DOM asks only on a page that runs one. They are the finish
+        // pass's loads, made earlier. If they are the render's first, their
+        // clock is held after each, so the scripts' run doesn't count
+        // against the loads' 10 seconds, as it didn't when they came last.
+        // Whether a link's URL may depend on a `<base>`: the finish pass's
+        // own answer for a page that runs a script (`BaseHint::Scripted`),
+        // from its parse of the page, so a `<base` in a comment is none.
+        let base = print::has_base_tag(&job.html) && {
+            let gate = Gate::new(&job.stop.raised, setup.finish_time);
+            !matches!(
+                print::base_hint(&job.html, &job.html, &gate),
+                Ok(BaseHint::None | BaseHint::Scripted(false))
+            )
+        };
+        let mut hold = None;
+        let sheet = |href: &str| {
+            if job.stop.raised.load(Ordering::Acquire) {
+                return None;
+            }
+            let mut fetcher = fetcher.borrow_mut();
+            let hold = *hold.get_or_insert_with(|| !fetcher.clock_started());
+            let text = resources::sheet_for_scripts(&mut fetcher, href, base);
+            if hold {
+                fetcher.hold_clock();
+            }
+            text
+        };
+        rt.run_page_with_sheets(&SettleOptions::default(), script, sheet)
+    } else {
+        rt.run_page(&SettleOptions::default(), script)
+    }
+    .map_err(page_error)?;
+    let mut fetcher = fetcher.into_inner();
     // One deadline from here to the end, and a cancel reaches all of it.
     let gate = Gate::new(&job.stop.raised, setup.finish_time);
     gate.check()?;
@@ -539,6 +574,19 @@ fn run_loaded(setup: &Setup, rt: &mut DomRuntime, job: &Job) -> PageResult {
             failed: failures.kept,
         },
     ))
+}
+
+/// Whether `html` has `<link` in any case followed by what ends a tag name:
+/// every `<link>` element the parser makes has one. A page without (most
+/// pages a template engine writes with inline CSS) is not walked.
+fn may_link(html: &str) -> bool {
+    let b = html.as_bytes();
+    html.match_indices('<').any(|(i, _)| {
+        b.get(i + 1..i + 5)
+            .is_some_and(|w| w.eq_ignore_ascii_case(b"link"))
+            && b.get(i + 5)
+                .is_none_or(|&c| matches!(c, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ' | b'/' | b'>'))
+    })
 }
 
 /// What `cleanup.js` returns.

@@ -547,7 +547,8 @@
     const later = (f) => {
       step(() => { if (held !== null) add(held, f); else f(); });
     };
-    later(setState(2));
+    // The sheets that didn't block the scripts have loaded by now (glue_sheet.js).
+    later(() => { lateSheets = true; setState(2)(); });
     // The frames the parser found: `load` waits for them (HTML §4.8.5).
     later(frameLoads);
     later(() => { svgLoads(g); });

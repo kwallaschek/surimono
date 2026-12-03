@@ -835,7 +835,7 @@ pub(crate) fn base_hint(source: &str, out: &str, gate: &Gate<'_>) -> Result<Base
 
 /// Whether `html` has `<base` in any case followed by what ends a tag name
 /// (so not `<basefont`): every `<base>` element a parser makes has one.
-fn has_base_tag(html: &str) -> bool {
+pub(crate) fn has_base_tag(html: &str) -> bool {
     let b = html.as_bytes();
     // `match_indices` on a `char` finds each `<` with `memchr`: a scan of a
     // page costs well under a millisecond per MiB.

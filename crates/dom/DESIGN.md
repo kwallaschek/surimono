@@ -798,11 +798,11 @@ selectors, so it can refuse a prelude the printer screen would pass (an
 at-rule's with more than 64 spaces in it).
 
 Not there yet, for E3-01 and E3-02: the `media` attribute of `<style>` (blitz-dom
-gives every sheet `MediaList::empty()`), `disabled`, and **linked sheets**.
-`link.sheet` is null and linked sheets "arrive after settle" today, so a page
-whose CSS is in a `<link>` would be measured without it. With real layout the
-facade has to give linked sheets to the document before the page's scripts
-run, as a browser blocks scripts on them (request to PKG below).
+gives every sheet `MediaList::empty()`), `disabled`, and **linked sheets**. Since
+P2-DOM-26 the document holds the text of each `<link>`'s sheet from before the
+scripts run (see "Stylesheets"), but layout doesn't read it yet: a page whose CSS
+is in a `<link>` is measured without it. Feeding those texts to the engines here
+is E3-01f.
 
 ### Which queries, and from what
 
@@ -1615,12 +1615,67 @@ Chrome would refuse for its selector or declarations stays. So `insertRule('!!! 
 and `selectorText = '!!!'` succeed where Chrome gives a `SyntaxError` and changes
 nothing; a selector can't be judged without taking the printer's view of what is
 known. Grouping rules have no `cssRules`; a `@media` rule is one
-`CSSRule` of type 4 and `CSSMediaRule` isn't bound. `link.sheet` is null and
-`document.styleSheets` has only `<style>`s, because linked sheets arrive after settle.
-`media`, `disabled`, `replace`, `replaceSync`, `adoptedStyleSheets` and `new
-CSSStyleSheet()` aren't bound. An `svg` `<style>` has no `sheet`. Removing and
-re-inserting a style element keeps its sheet and its edits, where Chrome makes a new
-one from the text.
+`CSSRule` of type 4 and `CSSMediaRule` isn't bound. `replace`, `replaceSync`,
+`adoptedStyleSheets` and `new CSSStyleSheet()` aren't bound. An `svg` `<style>` has no
+`sheet`. Removing and re-inserting a style element keeps its sheet and its edits, where
+Chrome makes a new one from the text; a link's alike.
+
+**Linked sheets** (P2-DOM-26). Chromium makes a parser's script wait for the style
+sheets pending before it (HTML's "script-blocking style sheet"), so scripts see
+`link.sheet` and the sheet in `document.styleSheets`. Here the whole page is parsed
+before any script, so the caller gives every link's sheet before the first one runs:
+`DomRuntime::run_page_with_sheets`, once the parser's scripts and frames are asked
+for, walks the document once (`give_link_sheets`), and on a page that runs a
+script (a `<script>` or an `on…` attribute) asks for each link a browser loads a sheet
+for (HTML, in the document, `rel` has `stylesheet`, an `href` that isn't only spaces, no
+`disabled`, a CSS `type`), in tree order, with its `href` as written. The text is held
+as the caller's `Arc<str>`, not copied, in `Document::link_sheets` by node id; a node
+that goes takes its entry with it, so a reused id starts with none. A link the caller
+had nothing for gets an empty, readable sheet, as Chromium 153 makes of a 404 or a
+`text/plain` answer. Giving the sheets reads nothing of a link but its node and its
+`href`: whether the sheet blocked the scripts is read in Rust when a script first asks
+(an `alternate` link, or one whose `media` the window doesn't match, is null until the
+document is complete; Chromium: null at the parser's scripts and at `DOMContentLoaded`,
+a sheet at `load`), under the script's time limit. Rust also says, at each ask,
+whether the link still is a style sheet link (`rel`, `disabled`, `type`, `href`, read
+where they are, so a long `href` isn't copied into the heap). A sheet's record has
+its rule list, media list and `href` (`link.href`, whose base lookup is O(n)) made
+when first asked for, so `document.styleSheets.length` over 50,000 links costs a
+record each. Its rules are parsed in Rust from the held text, stoppably, the first
+time a script reads them, and written out as they are found, one short record a
+rule (`\0kind\0n\0text`, the selector being the text's first `n` units), refused
+with a memory-limit error once the answer would pass the script's heap or the
+document's room: #228's review measured 56 bytes a byte of CSS held outside every
+limit before this, and a process abort under an address cap. In the heap they stay
+that one string with 4 bytes a rule for where it starts; a rule's record is made when
+it is asked for, and an edit makes them all records. Measured in a release build:
+3 MB of `a{}` (a million rules) read in 1.0 s at a 55 MB peak; about 7 MB of them
+read within the default 2 s, and past 18 MB the answer passes the default 64 MiB
+heap, a typed error (45 MB: 314 MB peak, the loader's and the fetcher's copies
+included). Real rules cost about 2 bytes a byte. A loop over every rule's `cssText`
+fits about 100,000 rules. An edit to a linked sheet stays in the heap: the printer
+reads the link's sheet from the caller, so `insertRule`, `deleteRule` and `disabled`
+on a linked sheet don't reach the print (a gap). Every sheet the caller gave is
+readable, whatever its URL: with no page address (P2-MOD-05) a sheet linked by an
+absolute URL may be the page's own, and Chromium reads that one (CSSOM §6.1.1 keeps
+another origin's rules from a script, which Chromium does: a gap, COMPAT).
+`CSSStyleRule.style` is a `CSSStyleDeclaration` on an HTML element in no tree whose
+`style` is the rule's declarations (`host.rs`, `rule_style`), made when first asked
+for: it reads as an element's `style` does, and a write changes it for the script
+only (`parentRule` is null). A link a script inserts, or whose `href` it changes,
+loads nothing here: it has no sheet, or keeps the old one, and fires no `load`.
+
+`media` is a `MediaList` (`mediaText`, `length`, `item`; `appendMedium` and
+`deleteMedium` aren't bound) from the element's `media` when the sheet is made,
+serialized as `matchMedia`'s (`media.rs`); setting it changes the sheet's list, not
+the attribute, as in Chromium. `disabled` starts set for an alternate link with a
+title, as CSSOM §6.1 "add a CSS style sheet" has it (Chromium 153 says `false`; the
+spec wins), and not for a second style sheet set's sheet, which the spec would also
+disable (as Chromium; the preferred set isn't tracked, to keep the glue small: every
+page's heap holds it). Setting `disabled` changes the flag only: the print keeps
+the sheet (a gap, as for an edit). `document.styleSheets` is cached until the
+document's live-list version or a read style element's text changes, so a loop over
+it isn't quadratic.
 
 ## MutationObserver
 
@@ -1904,8 +1959,8 @@ churn: create, append, `textContent = ''` in a loop) is bounded by
   print it: the hand-off (E2-08) has to drop `<noscript>`. E2-02 adds
   `<template>` contents.
 - **Attributes a write doesn't reach (P2-DOM-09's audit).** Unbound, so a write is
-  an expando: `style.disabled` and `document.adoptedStyleSheets` (a sheet a script
-  turns off still prints), `input.valueAsNumber` and `valueAsDate`, the
+  an expando: `document.adoptedStyleSheets`, and `sheet.disabled`, bound since
+  P2-DOM-26 but not printed (a sheet a script turns off still prints), `input.valueAsNumber` and `valueAsDate`, the
   `DOMTokenList`s other than `classList` (`relList`, `iframe.sandbox`, `link.sizes`,
   `blocking`, `output.htmlFor`), the enumerated ones limited to known values that
   don't print (`crossOrigin`, `referrerPolicy`, `loading`, `decoding`,
