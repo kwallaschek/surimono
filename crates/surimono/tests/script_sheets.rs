@@ -31,7 +31,8 @@ fn options(limits: Limits) -> Options {
 /// integer of at least 1, default 1, so a typo can't run unscaled.
 fn time_scale() -> u32 {
     match std::env::var("SURIMONO_TEST_TIME_SCALE") {
-        Err(_) => 1,
+        Err(std::env::VarError::NotPresent) => 1,
+        Err(e) => panic!("SURIMONO_TEST_TIME_SCALE: {e}"),
         Ok(s) if s.is_empty() => 1,
         Ok(s) => match s.parse::<u32>() {
             Ok(n) if n >= 1 => n,
@@ -301,15 +302,20 @@ fn a_slow_loader_holds_to_the_load_time() {
     let asked = times.len();
     // Not all 30: they can't fit in the load time on any machine.
     assert!((1..30).contains(&asked), "{asked}");
-    // The loads' clock starts at the first ask, so every ask started within
-    // the load time of the first: none was made past it.
-    let first = times[0].0;
-    let last = times[asked - 1];
+    // None was made past the load time. The loads' clock runs while the
+    // loader answers and is held between sheets (the DOM's time between asks
+    // doesn't count), so it is compared with the answers' own times: each
+    // lies inside time the clock counted, so their sum before the last ask
+    // is at most the clock's reading when it was made, under the load time.
+    // (Real time from the first ask to the last can pass it by the DOM's
+    // milliseconds between asks: #231's review saw 10.0007 s at 476 ms.)
+    let before_last: Duration = times[..asked - 1].iter().map(|t| t.1 - t.0).sum();
     assert!(
-        last.0 - first < LOAD_TIME,
-        "ask {asked} started {:?} after the first",
-        last.0 - first
+        before_last < LOAD_TIME,
+        "{asked} asks; the {} before the last took {before_last:?}",
+        asked - 1
     );
+    let last = times[asked - 1];
     // And it held to it: the next ask was refused only once the load time had
     // run out, after the last answer, so the render took at least the load
     // time (the clock starts after `started`).
@@ -499,12 +505,9 @@ fn many_links_cost_the_scripts_little() {
     let page = format!(
         "{HEAD}{links}</head><body><p id=o>?</p><script>document.getElementById('o').textContent=document.styleSheets.length+','+document.styleSheets[9999].href</script></body></html>"
     );
-    // The default time limit is the bound here; a slow build stretches it.
-    let limits = Limits {
-        time: scaled(Limits::default().time),
-        ..Limits::default()
-    };
-    let renderer = Renderer::new(options(limits)).unwrap();
+    // The default time limit is the bound here, unscaled: a product limit,
+    // which ASan's job met at 9da0aa42 too.
+    let renderer = Renderer::new(options(Limits::default())).unwrap();
     let out = renderer
         .render_page(&page)
         .unwrap_or_else(|e| panic!("{e}"));

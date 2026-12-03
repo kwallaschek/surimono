@@ -1764,7 +1764,7 @@ mod tests {
         assert!(matches!(caller.join().unwrap(), Ok(1)));
         assert_eq!(bounded::live(), 0);
         #[cfg(target_os = "linux")]
-        assert_eq!(named_layout_threads(), 0);
+        assert_eq!(named_layout_threads_after_join(), 0);
     }
 
     /// The reaper's path: a layout the call gave up on keeps its slot while
@@ -1826,10 +1826,36 @@ mod tests {
         }
         #[cfg(target_os = "linux")]
         assert_eq!(
-            named_layout_threads(),
+            named_layout_threads_after_join(),
             0,
             "the slot came back before the exit"
         );
+    }
+
+    /// How long the kernel may take to list a joined thread no more. A join
+    /// returns when the thread's exit wakes it (the kernel clears the
+    /// thread's id word, `CLONE_CHILD_CLEARTID`), and the kernel takes the
+    /// task out of `/proc/self/task` a little later, in the same exit: #231's
+    /// `linux` check read 1 there once, straight after the join, with the slot
+    /// already back. Microseconds; far below the 300 ms a thread here spends
+    /// in its thread-local destructor, so a slot given back while the thread
+    /// still runs its own code (#224's review) still shows.
+    #[cfg(target_os = "linux")]
+    const KERNEL_EXIT: std::time::Duration = std::time::Duration::from_millis(100);
+
+    /// [`named_layout_threads`] once every thread joined has left the
+    /// kernel's list: read until none is listed, for at most
+    /// [`KERNEL_EXIT`]; the last count.
+    #[cfg(target_os = "linux")]
+    fn named_layout_threads_after_join() -> usize {
+        let start = std::time::Instant::now();
+        loop {
+            let n = named_layout_threads();
+            if n == 0 || start.elapsed() >= KERNEL_EXIT {
+                return n;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
     }
 
     /// Threads of this process named as the layout threads are.
