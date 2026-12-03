@@ -2563,7 +2563,11 @@ impl Document {
     /// whose declarations are `text`: a handle and the text, charged for the
     /// document's life as a removed `Attr`'s value is (handles are never
     /// released), and no node (P2-DOM-32).
-    pub(crate) fn rule_style_handle(&mut self, owner: usize, text: &str) -> Result<Handle, DomError> {
+    pub(crate) fn rule_style_handle(
+        &mut self,
+        owner: usize,
+        text: &str,
+    ) -> Result<Handle, DomError> {
         let bytes = text.len() + RULE_STYLE_COST;
         self.recharge(0, bytes)?;
         match self.new_handle(Object::RuleStyle(owner, Arc::from(text))) {

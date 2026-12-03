@@ -617,7 +617,10 @@ fn a_rules_style_is_no_node() {
         "color: blue; top: 1px !important;|7px|important|.c7 { color: red; margin-top: 7px; }|left: 2px;|1"
     );
     let html = rt.take().unwrap().to_html();
-    assert!(html.contains(".c7 { color: red; margin-top: 7px }"), "{html}");
+    assert!(
+        html.contains(".c7 { color: red; margin-top: 7px }"),
+        "{html}"
+    );
 }
 
 /// A rule's style is charged to the document's text room, its declarations

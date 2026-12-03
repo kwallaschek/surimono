@@ -135,7 +135,6 @@ pub(crate) fn custom_element_name(name: &str) -> bool {
         )
 }
 
-
 /// Where a `CSSStyleDeclaration` that can be written keeps its text.
 #[derive(Clone, Copy)]
 enum StyleHome {
