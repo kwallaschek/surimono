@@ -3231,14 +3231,15 @@ mod tests {
         max_attributes: 4_096,
     };
 
-    /// The reviewer's blocker 5. The pass is an improvement: out of steps,
-    /// the page goes out as it was. Out of time it is the page's time-limit
-    /// error, as everywhere else after the scripts, never the page without
-    /// the rewrite (Q-PKG-17 (e): under load that went out with no word in
-    /// the report, a different output for the same page); a cancel ends the
-    /// render too.
+    /// The pass with all the time it needs rewrites the page; at the
+    /// deadline it is the page's time-limit error, as everywhere else after
+    /// the scripts, never the page without the rewrite (Q-PKG-17 (e): under
+    /// load that went out with no word in the report, a different output
+    /// for the same page); a cancel is the cancel. (Out of steps the page
+    /// goes out as it was, which `many_classes_against_many_rules_keep_the_deadline`
+    /// and the counted-limit tests cover.)
     #[test]
-    fn a_pass_that_doesnt_fit_gives_the_page_as_it_was() {
+    fn the_deadline_or_a_cancel_ends_the_pass_with_its_error() {
         let html = page("svg { display: block }", SVG);
         let settled = plain(&html);
         let stop = AtomicBool::new(false);
@@ -4339,12 +4340,18 @@ mod tests {
             let gate = Gate::new(&stop, Duration::from_millis(500));
             let result = super::super::printer_safe(&settled, LIMITS, WIDE, &gate, screen);
             let took = started.elapsed();
-            // The deadline, or, on a machine fast enough, the steps: never a
-            // rewrite.
-            assert!(
-                matches!(result, Err(Error::PageTimeLimit) | Ok(None)),
-                "the time-limit error"
-            );
+            // The deadline, or the steps on a machine fast enough to use them
+            // all within it: never a rewrite, and never the page as it was
+            // once the deadline has passed (main's behaviour before Q-PKG-17
+            // (e), which this would let through if it took any `Ok(None)`).
+            match result {
+                Err(Error::PageTimeLimit) => {}
+                Ok(None) => assert!(
+                    took < Duration::from_millis(500),
+                    "the page as it was after the deadline, at {took:?}"
+                ),
+                other => panic!("{other:?}"),
+            }
             assert!(took < Duration::from_secs(3), "{took:?}");
             // With all the time it needs, the steps run out. (Started near the
             // end of the budget, so as not to spend all of it here.)

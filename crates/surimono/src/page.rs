@@ -456,6 +456,23 @@ fn run_page(setup: &Setup, runtime: &mut Option<DomRuntime>, job: &Job) -> PageR
     result
 }
 
+/// Whether a relative `<link>`'s URL in `html` may depend on a `<base>`, for
+/// the sheets the scripts read (P2-DOM-26): the finish pass's own answer for
+/// a page that runs a script ([`print::base_hint`]'s `Scripted`), from its
+/// parse of the page, so a `<base` in a comment is none. A cancel or the
+/// deadline in that parse is the render's error: answering "may" then would
+/// hand the scripts no relative sheets on a slow machine only, with nothing
+/// in the report (Q-PKG-17 (e)).
+fn scripts_see_base(html: &str, gate: &Gate<'_>) -> Result<bool, Error> {
+    if !print::has_base_tag(html) {
+        return Ok(false);
+    }
+    Ok(!matches!(
+        print::base_hint(html, html, gate)?,
+        BaseHint::None | BaseHint::Scripted(false)
+    ))
+}
+
 fn run_loaded(setup: &Setup, rt: &mut DomRuntime, job: &Job) -> PageResult {
     let ask = |url: &str| {
         let (answer, bytes) = mpsc::channel();
@@ -479,16 +496,7 @@ fn run_loaded(setup: &Setup, rt: &mut DomRuntime, job: &Job) -> PageResult {
         // pass's loads, made earlier. If they are the render's first, their
         // clock is held after each, so the scripts' run doesn't count
         // against the loads' 10 seconds, as it didn't when they came last.
-        // Whether a link's URL may depend on a `<base>`: the finish pass's
-        // own answer for a page that runs a script (`BaseHint::Scripted`),
-        // from its parse of the page, so a `<base` in a comment is none.
-        let base = print::has_base_tag(&job.html) && {
-            let gate = Gate::new(&job.stop.raised, setup.finish_time);
-            !matches!(
-                print::base_hint(&job.html, &job.html, &gate),
-                Ok(BaseHint::None | BaseHint::Scripted(false))
-            )
-        };
+        let base = scripts_see_base(&job.html, &Gate::new(&job.stop.raised, setup.finish_time))?;
         let mut hold = None;
         let sheet = |href: &str| {
             if job.stop.raised.load(Ordering::Acquire) {
@@ -649,6 +657,39 @@ mod tests {
 
     fn pool() -> PagePool {
         PagePool::new(&Options::new().pool_size(1))
+    }
+
+    /// Q-PKG-17 (e): the answer before the scripts to "may a relative link
+    /// depend on a `<base>`" is the page's or its error, never one the clock
+    /// picked. Past the deadline it used to be "may", which handed the
+    /// scripts no relative sheets on a slow machine only, with nothing in
+    /// the report; now it is the time-limit error, and a cancel stays one.
+    #[test]
+    fn the_base_answer_for_scripts_never_comes_from_the_clock() {
+        let html = "<!doctype html><link rel=stylesheet href=a.css><script>1</script><p>x";
+        let based =
+            "<!doctype html><base href=sub/><link rel=stylesheet href=a.css><script>1</script>";
+        let commented = "<!doctype html><!-- <base href=sub/> --><link rel=stylesheet href=a.css><script>1</script>";
+        let stop = AtomicBool::new(false);
+        let wide = Gate::new(&stop, Duration::from_secs(600));
+        assert!(matches!(scripts_see_base(html, &wide), Ok(false)));
+        assert!(matches!(scripts_see_base(based, &wide), Ok(true)));
+        assert!(matches!(scripts_see_base(commented, &wide), Ok(false)));
+        let late = Gate::new(&stop, Duration::ZERO);
+        // No `<base` at all needs no parse, so no clock either.
+        assert!(matches!(scripts_see_base(html, &late), Ok(false)));
+        for page in [based, commented] {
+            assert!(
+                matches!(scripts_see_base(page, &late), Err(Error::PageTimeLimit)),
+                "{page}"
+            );
+        }
+        let stopped = AtomicBool::new(true);
+        let cancelled = Gate::new(&stopped, Duration::from_secs(600));
+        assert!(matches!(
+            scripts_see_base(commented, &cancelled),
+            Err(Error::Cancelled)
+        ));
     }
 
     #[test]

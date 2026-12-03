@@ -601,12 +601,16 @@ pub(crate) struct Finish {
 /// printer-safe form. That is the result unless the imports and `data:`
 /// sheets ([`plan_imports`]) can all be written in, in the time that is
 /// left: planned, screened, settled and made printer-safe again. Anything
-/// that keeps them out leaves that first result: a limit, the deadline (then
-/// the report says so, under the first import's URL), markup that doesn't
-/// settle, or CSS that may show a `<style>` whose text they change
-/// ([`safe::may_show`]: Chrome would print the new text). An import is an
-/// improvement, never the reason a page fails or prints differently, and
-/// costs a page no time before that first result.
+/// that keeps them out leaves that first result: a limit, markup that
+/// doesn't settle, CSS that may show a `<style>` whose text they change
+/// ([`safe::may_show`]: Chrome would print the new text), or the deadline,
+/// and then the report says so with a `PageTimeLimit` line, under the first
+/// import's URL and each link that waited for this pass. A deadline that
+/// comes before the pass has met any of them leaves nothing true to name:
+/// that is the page's time-limit error, as at every other step (Q-PKG-17
+/// (e)), so a render with no such line is always the page's one output.
+/// An import is otherwise an improvement, never the reason a page fails,
+/// and costs a page no time before that first result.
 pub(crate) fn finish_page(
     html: Cow<'_, str>,
     finish: Finish,
@@ -767,7 +771,9 @@ pub(crate) fn finish_page(
     };
     // The first result goes out. The links it keeps (all of them if the
     // first pass kept them, else those waiting for this pass) each get a
-    // line; out of time, so does the first import met.
+    // line; out of time, so does the first import met, and if that leaves
+    // no line saying so, the render ends with the time-limit error.
+    let mut reported = false;
     let kept = if first_why.is_some() {
         sheets.candidates()
     } else {
@@ -782,6 +788,7 @@ pub(crate) fn finish_page(
             url,
             ResourceFailureReason::PageTimeLimit,
         );
+        reported = true;
     }
     let reason = if timed_out {
         ResourceFailureReason::PageTimeLimit
@@ -797,6 +804,13 @@ pub(crate) fn finish_page(
         fetcher
             .failures
             .add(ResourceKind::Stylesheet, url, reason.clone());
+        reported = true;
+    }
+    // Out of time before this pass met an import or a link (its first parse
+    // of the page, say): the first result lacks what the page's one output
+    // has, and no line could say which. Q-PKG-17 (e), the reviewer's B1.
+    if timed_out && !reported {
+        return Err(Error::PageTimeLimit);
     }
     Ok(plain)
 }
@@ -807,9 +821,11 @@ pub(crate) fn finish_page(
 /// and keeps every other page as it was; otherwise whether the page may run
 /// a script ([`safe::may_run_script`] on a printer's parse of `source`),
 /// and whether it has a `<base>` element; a `<base` only in a script's or a
-/// comment's text is none. A parse that fails (a limit) counts as a page
-/// that runs one and has one: its links then stay as written. Only a cancel
-/// is an error.
+/// comment's text is none. A parse that fails on a limit counts as a page
+/// that runs one and has one: its links then stay as written. A cancel and
+/// the deadline are errors: an answer the clock picked would make the
+/// render's output depend on the machine's speed (Q-PKG-17 (e)); before the
+/// scripts, `page.rs` asks this too, with a gate of its own.
 pub(crate) fn base_hint(source: &str, out: &str, gate: &Gate<'_>) -> Result<BaseHint, Error> {
     if !has_base_tag(source) && !has_base_tag(out) {
         return Ok(BaseHint::None);
@@ -833,7 +849,7 @@ pub(crate) fn base_hint(source: &str, out: &str, gate: &Gate<'_>) -> Result<Base
                 BaseHint::None
             })
         }
-        Err(Error::Cancelled) => Err(Error::Cancelled),
+        Err(e @ (Error::Cancelled | Error::PageTimeLimit)) => Err(e),
         Err(_) => Ok(BaseHint::Scripted(true)),
     }
 }
@@ -934,6 +950,8 @@ fn printer_safe(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod deadline;
 
     /// The plain path of [`resolves`] answers as the URL parser does, over
     /// every string of up to three characters of its alphabet and a few
