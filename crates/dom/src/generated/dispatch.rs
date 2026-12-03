@@ -216,7 +216,7 @@ pub(crate) fn dispatch(
         29 => h.sheet_insert(this, a.uint(0)?, a.string(1)?).map(Ret::from),
         30 => h.sheet_delete(this, a.uint(0)?).map(Ret::from),
         31 => h.style_generation(this).map(Ret::from),
-        32 => h.style_text_of(this).map(Ret::from),
+        32 => h.style_sheet_rules(this).map(Ret::from),
         33 => h.link_sheet_state(this).map(Ret::from),
         34 => h.link_sheet_rules(this).map(Ret::from),
         35 => h.sheets_version().map(Ret::from),
