@@ -4325,7 +4325,9 @@ mod tests {
     /// N8's timing: ten thousand classes against ten thousand rules was
     /// 600 MB of reading at each place with nothing counted, so neither the
     /// steps nor the deadline stopped it. Now the deadline is seen within a
-    /// few thousand steps of passing, and the page goes out as it was.
+    /// few thousand steps of passing, and the render ends with the page's
+    /// time-limit error (Q-PKG-17 (e); before, the page went out as it was,
+    /// which made the output depend on the machine's speed).
     #[test]
     fn many_classes_against_many_rules_keep_the_deadline() {
         for html in class_pages(10_000, 10_000) {
@@ -4337,7 +4339,12 @@ mod tests {
             let gate = Gate::new(&stop, Duration::from_millis(500));
             let result = super::super::printer_safe(&settled, LIMITS, WIDE, &gate, screen);
             let took = started.elapsed();
-            assert!(matches!(result, Ok(None)), "the plain page");
+            // The deadline, or, on a machine fast enough, the steps: never a
+            // rewrite.
+            assert!(
+                matches!(result, Err(Error::PageTimeLimit) | Ok(None)),
+                "the time-limit error"
+            );
             assert!(took < Duration::from_secs(3), "{took:?}");
             // With all the time it needs, the steps run out. (Started near the
             // end of the budget, so as not to spend all of it here.)

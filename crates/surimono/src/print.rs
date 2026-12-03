@@ -153,6 +153,10 @@ impl<'a> Gate<'a> {
         if self.stop.load(Ordering::Acquire) {
             return Err(Error::Cancelled);
         }
+        #[cfg(test)]
+        if tests::deadline_by_count() {
+            return Err(Error::PageTimeLimit);
+        }
         if Instant::now() >= self.deadline {
             return Err(Error::PageTimeLimit);
         }
@@ -1548,24 +1552,45 @@ mod tests {
         assert!(finish(&html, false, cap).is_ok());
     }
 
-    /// Q-PKG-17 (e): whatever the deadline, finishing a page gives its one
-    /// output or the time-limit error. The printer-safe pass used to drop
+    thread_local! {
+        /// For [`Gate::check`] in this thread: how many more checks pass
+        /// before the deadline counts as come, and stays come; `None` for
+        /// the clock alone. A deadline at a chosen step, the same on every
+        /// run and every machine (Q-PKG-17 (e)).
+        static CHECKS_LEFT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// Whether a deadline set by [`CHECKS_LEFT`] has come; counts a check.
+    pub(super) fn deadline_by_count() -> bool {
+        CHECKS_LEFT.with(|c| match c.get() {
+            Some(0) => true,
+            Some(n) => {
+                c.set(Some(n - 1));
+                false
+            }
+            None => false,
+        })
+    }
+
+    /// Q-PKG-17 (e): wherever the deadline falls, finishing a page gives its
+    /// one output or the time-limit error. The printer-safe pass used to drop
     /// its rewrite at the deadline and the page went out without it, with
-    /// nothing in the report: under load, one render in a few hundred of the
-    /// same page differed (`@media print` where the others had `@media all`).
-    /// Deadlines from none to past the page's whole finish, so some land in
-    /// every step, the rewrite's too.
+    /// nothing in the report: under load, one render in a hundred or so of
+    /// a library's page went out with `@media print` where the others had
+    /// `@media all`. The deadline is put at every one of the gate's checks
+    /// in turn, the printer-safe pass's included, so nothing here depends on
+    /// time.
     #[test]
     fn no_deadline_changes_the_output() {
-        let rules: String = (0..3000)
+        let rules: String = (0..40)
             .map(|i| {
                 format!(
-                    "@media print{{.p{i}{{display:block;color:#{i:06x}}}}}.s{i}{{margin:{}px}}",
+                    "@media print{{.p{i}{{display:block}}}}.s{i}{{margin:{}px}}",
                     i % 9
                 )
             })
             .collect();
-        let body: String = (0..300)
+        let body: String = (0..40)
             .map(|i| format!("<pre class=\"p{i}\">a\n b</pre><p class=\"s{i}\">t</p>"))
             .collect();
         let html = format!(
@@ -1578,26 +1603,31 @@ mod tests {
             base: BaseHint::None,
         };
         let stop = AtomicBool::new(false);
-        let started = Instant::now();
         let wide = Gate::new(&stop, Duration::from_secs(600));
-        let full = finish_page(Cow::from(&*html), finishing, None, &wide)
-            .unwrap_or_else(|e| panic!("{e}"));
-        let took = started.elapsed();
+        let run = |checks: Option<u64>| {
+            CHECKS_LEFT.with(|c| c.set(checks));
+            let out = finish_page(Cow::from(&*html), finishing, None, &wide);
+            let left = CHECKS_LEFT.with(|c| c.replace(None));
+            (out, left)
+        };
+        let (full, left) = run(Some(u64::MAX));
+        let full = full.unwrap_or_else(|e| panic!("{e}"));
         assert!(full.contains("@media all{.p0{"), "not rewritten");
-        let (mut errors, mut done) = (0, 0);
-        for i in 0..=150u32 {
-            let gate = Gate::new(&stop, took * i / 100);
-            match finish_page(Cow::from(&*html), finishing, None, &gate) {
-                Ok(out) => {
-                    assert!(out == full, "a deadline of {i}% gave another output");
-                    done += 1;
-                }
-                Err(Error::PageTimeLimit) => errors += 1,
-                Err(e) => panic!("a deadline of {i}%: {e}"),
+        let checks = u64::MAX - left.unwrap_or(u64::MAX);
+        // Every node of every parse and write is a check: a few hundred.
+        assert!(checks > 100, "{checks} checks");
+        for n in 0..=checks {
+            match run(Some(n)).0 {
+                Ok(out) => assert!(
+                    out == full,
+                    "a deadline at check {n} of {checks} gave another output"
+                ),
+                Err(Error::PageTimeLimit) => {}
+                Err(e) => panic!("a deadline at check {n}: {e}"),
             }
         }
-        // Printed, not asserted: how many land where depends on the machine.
-        println!("{errors} time-limit errors, {done} outputs");
+        // Past the last check, the page as always.
+        assert_eq!(run(Some(checks)).0.ok().as_ref(), Some(&full));
     }
 
     #[test]
