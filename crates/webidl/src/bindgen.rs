@@ -245,7 +245,7 @@ const HOST_OPS: &[(&str, &str)] = &[
     ),
     ("sheetDelete", "h.sheet_delete(this, a.uint(0)?)"),
     ("sheetGeneration", "h.style_generation(this)"),
-    ("sheetText", "h.style_text_of(this)"),
+    ("styleSheetRules", "h.style_sheet_rules(this)"),
     ("linkSheetState", "h.link_sheet_state(this)"),
     ("linkSheetRules", "h.link_sheet_rules(this)"),
     ("sheetsVersion", "h.sheets_version()"),

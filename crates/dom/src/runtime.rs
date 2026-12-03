@@ -939,7 +939,6 @@ fn install_web<'js>(ctx: &Ctx<'js>, host: &Shared, n: &Object<'js>) -> rquickjs:
         "base64Decode",
         maybe_text_native(ctx, host, web::base64_decode)?,
     )?;
-    n.set("cssRules", text_native(ctx, host, sheet::rules_for_script)?)?;
     n.set("cssRule", maybe_text_native(ctx, host, sheet::one_rule)?)?;
     n.set("utf8Encode", native_utf8_encode(ctx, host)?)?;
     n.set("decoderOpen", native_decoder_open(ctx, host)?)?;

@@ -197,6 +197,7 @@ fn at_rule_kind(name: &str) -> Option<u16> {
 /// CSS Cascade and Namespaces: `@import` is a statement that comes before all but
 /// other imports and `@layer` statements, and `@namespace` a statement after imports
 /// and before all else. What is out of place is dropped.
+#[cfg(test)]
 fn in_order(rules: Vec<Rule>) -> Vec<Rule> {
     let mut order = Order::default();
     rules.into_iter().filter(|r| order.keeps(r)).collect()
@@ -239,6 +240,9 @@ fn shape_fits(kind: u16, name_is_layer: bool, has_block: bool) -> bool {
 }
 
 /// The rules of `text`, in order. What isn't a rule is dropped, as a parser does.
+/// Unbounded: for tests; the page's paths go through [`top_level_rules`] with an
+/// [`Order`], stoppably and charged.
+#[cfg(test)]
 fn parse_rules(text: &str) -> Vec<Rule> {
     let mut rules = Vec::new();
     let _ = top_level_rules(text, &mut |_| Ok(()), &mut |r| {
@@ -354,32 +358,50 @@ fn clean(text: &str) -> String {
     }
 }
 
-/// `cssRules(text)` for the glue: each rule's kind, prelude and text, each after a
-/// NUL. CSS Syntax makes a NUL U+FFFD, so none is in a field.
-pub(crate) fn rules_for_script(text: &str) -> String {
-    let mut out = String::new();
-    for rule in parse_rules(&text.replace('\0', "\u{fffd}")) {
-        out.push_str(&format!(
-            "\0{}\0{}\0{}",
-            rule.kind,
-            rule.prelude,
-            rule.text()
-        ));
+/// `text` with each NUL made U+FFFD, as CSS Syntax's preprocessing does, copied only
+/// if it has one.
+fn without_nul(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains('\0') {
+        std::borrow::Cow::Owned(text.replace('\0', "\u{fffd}"))
+    } else {
+        std::borrow::Cow::Borrowed(text)
     }
-    out
 }
 
-/// CSSOM "parse a CSS rule": the same three fields, or `None` unless `text` is
-/// exactly one rule.
+/// CSSOM "parse a CSS rule": `\0kind\0prelude\0text`, or `None` unless `text` is
+/// exactly one rule. Stops at a second rule, so a long `text` makes one rule's
+/// record at most.
 pub(crate) fn one_rule(text: &str) -> Option<String> {
-    let mut rules = parse_rules(&text.replace('\0', "\u{fffd}"));
-    let rule = rules.pop().filter(|_| rules.is_empty())?;
+    let text = without_nul(text);
+    let mut order = Order::default();
+    let mut found = None;
+    let mut two = false;
+    let _ = top_level_rules(&text, &mut |_| Ok(()), &mut |rule| {
+        if !order.keeps(&rule) {
+            return Ok(());
+        }
+        if found.is_some() {
+            two = true;
+            return Err(BindingError::TypeError(String::new()));
+        }
+        found = Some(rule);
+        Ok(())
+    });
+    let rule = found.filter(|_| !two)?;
     Some(format!(
         "\0{}\0{}\0{}",
         rule.kind,
         rule.prelude,
         rule.text()
     ))
+}
+
+/// Why [`Document::write_rules`] stopped.
+enum Stopped {
+    /// The answer would pass what it may take.
+    Room,
+    /// The time limit, or another error of the poll.
+    Poll(BindingError),
 }
 
 /// A `<link rel="stylesheet">`'s sheet, given before the page's scripts run
@@ -462,11 +484,42 @@ impl Document {
             return Ok(());
         }
         self.sheets_forget(id);
-        let rules: Vec<String> = parse_rules(&self.style_text(id))
-            .iter()
-            .map(Rule::text)
-            .collect();
-        let cost = rules.iter().map(|r| r.len() + RULE_COST).sum::<usize>();
+        // Each rule's text as it is found, stopped once they pass the room
+        // they are charged to, and at the time limit.
+        let text = self.style_text(id);
+        let room = self.text_room();
+        let mut rules = Vec::new();
+        let mut order = Order::default();
+        let mut cost = 0usize;
+        let mut read = 0usize;
+        let doc = &*self;
+        let parsed = top_level_rules(
+            &text,
+            &mut |at| {
+                let work = at.saturating_sub(read) / 64 + 1;
+                read = at;
+                doc.poll_by(work)
+            },
+            &mut |rule| {
+                if order.keeps(&rule) {
+                    let t = rule.text();
+                    cost = cost.saturating_add(t.len() + RULE_COST);
+                    if cost > room {
+                        return Err(BindingError::TypeError(String::new()));
+                    }
+                    rules.push(t);
+                }
+                Ok(())
+            },
+        );
+        drop(text);
+        if cost > room {
+            drop(rules);
+            // Fails, with the document's text limit as the call's fault.
+            let _ = self.charge_record(cost);
+            return Err(no_element());
+        }
+        parsed?;
         if self.charge_record(cost).is_none() {
             return Err(no_element());
         }
@@ -657,31 +710,89 @@ impl Document {
     }
 
     /// The rules of `<link>` `this`'s sheet for the glue, read where the text
-    /// is held, each written out as it is found: `\0kind\0n\0text` per rule,
-    /// `n` the prelude's length in UTF-16 units (the prelude starts the text),
-    /// then `\0` and the number of rules. Stopped at the time limit, and with
-    /// a memory-limit error once the answer would pass what the script's heap
-    /// or the document's room can take: a linked sheet may be as large as the
-    /// caller's memory limit, and its rules about 1.1 times that on real
+    /// is held: see [`Document::write_rules`]. A linked sheet may be as large
+    /// as the caller's memory limit, and its rules about 1.1 times that on real
     /// sheets, 3.5 times on a sheet of `a{}`s.
     pub(crate) fn link_sheet_rules(&mut self, this: ObjectId) -> BindingResult<String> {
         let id = self.node_of(this)?;
         let Some(text) = self.link_sheets.get(&id).map(|s| Arc::clone(&s.text)) else {
             return Ok(String::from("\0\x30"));
         };
-        let most = self.text_room().min(self.script_memory);
+        let room = self.text_room().min(self.script_memory);
+        let written = self.write_rules(&text, room);
+        self.rules_answer(written)
+    }
+
+    /// The rules of style element `this`'s sheet for the glue, from its text now
+    /// (HTML's "child text content"): see [`Document::write_rules`]. The text is
+    /// the page's and charged already; it is read where it is when the element
+    /// has one Text child and no NUL, and otherwise copied, the copy charged
+    /// while it lives.
+    pub(crate) fn style_sheet_rules(&mut self, this: ObjectId) -> BindingResult<String> {
+        let id = self.node_of(this)?;
+        let mut texts = self
+            .children(id)
+            .iter()
+            .copied()
+            .filter(|&c| self.kind(c) == Some(Kind::Text));
+        let one = match (texts.next(), texts.next()) {
+            (None, _) => return Ok(String::from("\0\x30")),
+            (Some(c), None) if !self.char_data(c).contains('\0') => Some(c),
+            _ => None,
+        };
+        let copy = match one {
+            Some(_) => None,
+            None => {
+                let text = without_nul(&self.style_text(id)).into_owned();
+                if text.len() > self.text_room() {
+                    return Err(self.fail(DomError::Sandbox(SandboxError::MemoryLimit)));
+                }
+                // Within the room just checked, so it can't fail.
+                let _ = self.charge_record(text.len());
+                Some(text)
+            }
+        };
+        let room = self.text_room().min(self.script_memory);
+        let written = match (&copy, one) {
+            (Some(text), _) => self.write_rules(text, room),
+            (None, Some(c)) => self.write_rules(self.char_data(c), room),
+            (None, None) => Ok(String::from("\0\x30")),
+        };
+        if let Some(text) = copy {
+            self.credit_record(text.len());
+        }
+        self.rules_answer(written)
+    }
+
+    /// What the glue gets from [`Document::write_rules`]: a memory-limit error,
+    /// which the script can't catch, once the answer passes its room.
+    fn rules_answer(&mut self, written: Result<String, Stopped>) -> BindingResult<String> {
+        match written {
+            Ok(out) => Ok(out),
+            Err(Stopped::Room) => Err(self.fail(DomError::Sandbox(SandboxError::MemoryLimit))),
+            Err(Stopped::Poll(e)) => Err(e),
+        }
+    }
+
+    /// The rules of a sheet's `text` as the glue reads them, each written out
+    /// as it is found: `\0kind\0n\0text` per rule, `n` the prelude's length in
+    /// UTF-16 units (the prelude starts the text), then `\0` and the number of
+    /// rules. One rule's records at a time beside the answer, which stops at
+    /// `room` bytes, what the script's heap or the document's room can take
+    /// (#228's review: building them all first held about 56 bytes a byte of
+    /// CSS outside every limit). Polls the time limit as it reads.
+    fn write_rules(&self, text: &str, room: usize) -> Result<String, Stopped> {
         let mut out = String::new();
         let mut order = Order::default();
         let mut count = 0usize;
         let mut read = 0usize;
         let mut over = false;
-        let doc = &*self;
         let parsed = top_level_rules(
-            &text,
+            text,
             &mut |at| {
                 let work = at.saturating_sub(read) / 64 + 1;
                 read = at;
-                doc.poll_by(work)
+                self.poll_by(work)
             },
             &mut |rule| {
                 if !order.keeps(&rule) {
@@ -689,7 +800,7 @@ impl Document {
                 }
                 let written = rule.text();
                 let prelude = rule.prelude.encode_utf16().count();
-                if out.len() + written.len() + 16 > most {
+                if out.len() + written.len() + 16 > room {
                     over = true;
                     return Err(BindingError::TypeError(String::new()));
                 }
@@ -705,10 +816,9 @@ impl Document {
             },
         );
         if over {
-            drop(out);
-            return Err(self.fail(DomError::Sandbox(SandboxError::MemoryLimit)));
+            return Err(Stopped::Room);
         }
-        parsed?;
+        parsed.map_err(Stopped::Poll)?;
         let _ = write!(out, "\0{count}");
         Ok(out)
     }

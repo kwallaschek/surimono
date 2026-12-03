@@ -135,6 +135,16 @@ pub(crate) fn custom_element_name(name: &str) -> bool {
         )
 }
 
+
+/// Where a `CSSStyleDeclaration` that can be written keeps its text.
+#[derive(Clone, Copy)]
+enum StyleHome {
+    /// An element's `style` attribute.
+    Element(usize),
+    /// A `CSSStyleRule.style` record, by its handle.
+    Rule(Handle),
+}
+
 impl Document {
     /// Records a fatal error; the returned exception stops the script.
     pub(crate) fn fail(&mut self, e: DomError) -> BindingError {
@@ -441,18 +451,31 @@ impl Document {
         Some(out)
     }
 
-    fn style_list(&mut self, this: ObjectId) -> BindingResult<(usize, Vec<Declaration>)> {
-        if let Object::Computed(id) = self.object_at(this)? {
-            return Ok((id, Vec::new()));
-        }
-        let id = self.owner_of(this)?;
+    fn style_list(&mut self, this: ObjectId) -> BindingResult<(StyleHome, Vec<Declaration>)> {
+        let id = match self.object_at(this)? {
+            Object::Computed(id) => return Ok((StyleHome::Element(id), Vec::new())),
+            Object::RuleStyle(_, text) => {
+                let handle = Handle::try_from(this.0).unwrap_or(0);
+                return Ok((StyleHome::Rule(handle), self.parse_style(&text)?));
+            }
+            _ => self.owner_of(this)?,
+        };
         let text = self.attribute(id, "style").unwrap_or_default();
-        Ok((id, self.parse_style(&text)?))
+        Ok((StyleHome::Element(id), self.parse_style(&text)?))
+    }
+
+    /// Where `this`, a `CSSStyleDeclaration` that can be written, keeps its
+    /// text. CSSOM §6.6: a computed style's "computed flag" refuses.
+    fn style_home(&mut self, this: ObjectId) -> BindingResult<StyleHome> {
+        if let Object::RuleStyle(..) = self.object_at(this)? {
+            return Ok(StyleHome::Rule(Handle::try_from(this.0).unwrap_or(0)));
+        }
+        self.owner_of(this).map(StyleHome::Element)
     }
 
     /// CSSOM §6.6: a computed style's "computed flag".
     fn check_writable(&mut self, this: ObjectId) -> BindingResult<()> {
-        self.owner_of(this).map(|_| ())
+        self.style_home(this).map(|_| ())
     }
 
     fn parse_style(&mut self, text: &str) -> BindingResult<Vec<Declaration>> {
@@ -467,9 +490,15 @@ impl Document {
         }
     }
 
-    fn store_style(&mut self, id: usize, list: &[Declaration]) -> BindingResult<()> {
-        Document::set_attribute(self, id, "style", &style_attr::serialize(list))
-            .map_err(|e| self.fail(e))
+    fn store_style(&mut self, home: StyleHome, list: &[Declaration]) -> BindingResult<()> {
+        let text = style_attr::serialize(list);
+        match home {
+            StyleHome::Element(id) => Document::set_attribute(self, id, "style", &text),
+            // What `write_attribute` checks of a `style` attribute.
+            StyleHome::Rule(_) if !style_attr::fits(&text) => Err(style_attr::limit_error()),
+            StyleHome::Rule(h) => self.set_rule_style(h, &text),
+        }
+        .map_err(|e| self.fail(e))
     }
 
     /// `style.fontSize`: the value, empty if unset; `None` if the name
@@ -656,7 +685,7 @@ impl Document {
             Object::Tokens(_) => return Ok(interface::DOM_TOKEN_LIST),
             Object::Attributes(_) => return Ok(interface::NAMED_NODE_MAP),
             Object::Dataset(_) => return Ok(interface::DOM_STRING_MAP),
-            Object::Style(_) | Object::Computed(_) => {
+            Object::Style(_) | Object::Computed(_) | Object::RuleStyle(..) => {
                 return Ok(interface::CSS_STYLE_DECLARATION);
             }
             Object::Implementation(_) => return Ok(interface::DOM_IMPLEMENTATION),
@@ -807,28 +836,15 @@ impl Document {
 
     /// `CSSStyleRule.style` for a rule of a sheet `this` owns, whose
     /// declarations are `body` (P2-DOM-26): a `CSSStyleDeclaration` read and
-    /// written as an element's `style` is, on a new element that is in no
-    /// tree, so what a script does with it stays with the script (DESIGN.md,
-    /// "Linked sheets"). Charged as an element and its attribute.
+    /// written as an element's `style` is, from a record of its own text that
+    /// is no node (P2-DOM-32), so what a script does with it stays with the
+    /// script (DESIGN.md, "Linked sheets"). Charged as its text and a handle.
     pub(crate) fn rule_style(&mut self, this: ObjectId, body: String) -> BindingResult<ObjectId> {
-        self.node_of(this)?;
-        let name = QualName::new(None, ns!(html), blitz_dom::local_name!("div"));
-        let attrs = vec![blitz_dom::Attribute {
-            name: QualName::new(None, ns!(), blitz_dom::local_name!("style")),
-            value: body,
-        }];
-        let id = self
-            .create_element_with(name, attrs)
-            .map_err(|e| self.fail(e))?;
-        // A handle keeps it: it is no tree's, and the declaration reads it.
-        self.handle_for(id).map_err(|e| self.fail(e))?;
-        self.owned_object(id, Owned::Style, move || Object::Style(id))
-    }
-
-    /// What style element `this`'s sheet is read from.
-    pub(crate) fn style_text_of(&mut self, this: ObjectId) -> BindingResult<String> {
-        let id = self.node_of(this)?;
-        Ok(self.style_text(id))
+        let owner = self.node_of(this)?;
+        match self.rule_style_handle(owner, &body) {
+            Ok(h) => Ok(ObjectId(u64::from(h))),
+            Err(e) => Err(self.fail(e)),
+        }
     }
 
     /// What live list `this` is under, for the members of `options`.
@@ -3194,9 +3210,9 @@ impl idl::CSSStyleDeclaration for Document {
     }
 
     fn set_css_text(&mut self, this: ObjectId, value: String) -> BindingResult<()> {
-        let id = self.owner_of(this)?;
+        let home = self.style_home(this)?;
         let list = self.parse_style(&value)?;
-        self.store_style(id, &list)
+        self.store_style(home, &list)
     }
 
     fn length(&mut self, this: ObjectId) -> BindingResult<u32> {

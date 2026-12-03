@@ -113,6 +113,10 @@ pub struct DomLimits {
 /// itself takes, so empty attributes aren't free.
 pub const ATTRIBUTE_COST: usize = 64;
 
+/// Bytes charged per `CSSStyleRule.style` record beyond its text: its entry in
+/// the handle table and the text's allocation.
+const RULE_STYLE_COST: usize = 64;
+
 impl DomLimits {
     /// 100,000 nodes: a large report page has a few thousand.
     pub const DEFAULT_MAX_NODES: usize = 100_000;
@@ -374,6 +378,10 @@ pub(crate) enum Object {
     /// An `Attr`: its element, its name, and, once it has left the element,
     /// its value (charged, see [`Document::retained_bytes`]).
     Attr(usize, QualName, Option<String>),
+    /// A `CSSStyleRule`'s `style`: the node of the sheet's owner, and the
+    /// declarations, as a `style` attribute's text (charged, see
+    /// [`Document::rule_style_handle`]). No node, so no node limit.
+    RuleStyle(usize, Arc<str>),
 }
 
 /// A `MutationRecord`'s fields (DOM §4.3.3). Nodes have handles.
@@ -934,7 +942,8 @@ impl Document {
                 | Object::Style(n)
                 | Object::Implementation(n)
                 | Object::Computed(n)
-                | Object::Attr(n, ..),
+                | Object::Attr(n, ..)
+                | Object::RuleStyle(n, _),
             ) => *n,
             _ => root,
         };
@@ -2546,6 +2555,39 @@ impl Document {
         if let Some(Object::Attr(e, _, kept)) = self.object_mut(handle) {
             *e = element;
             *kept = None;
+        }
+        Ok(())
+    }
+
+    /// A new `CSSStyleRule.style` record for a rule of the sheet `owner` owns,
+    /// whose declarations are `text`: a handle and the text, charged for the
+    /// document's life as a removed `Attr`'s value is (handles are never
+    /// released), and no node (P2-DOM-32).
+    pub(crate) fn rule_style_handle(&mut self, owner: usize, text: &str) -> Result<Handle, DomError> {
+        let bytes = text.len() + RULE_STYLE_COST;
+        self.recharge(0, bytes)?;
+        match self.new_handle(Object::RuleStyle(owner, Arc::from(text))) {
+            Ok(h) => {
+                self.retained_bytes += bytes;
+                Ok(h)
+            }
+            Err(e) => {
+                self.credit(bytes);
+                Err(e)
+            }
+        }
+    }
+
+    /// Writes the declarations of `handle`, a `CSSStyleRule.style` record.
+    pub(crate) fn set_rule_style(&mut self, handle: Handle, text: &str) -> Result<(), DomError> {
+        let Some(Object::RuleStyle(_, old)) = self.object_mut(handle) else {
+            return Ok(());
+        };
+        let old = old.len();
+        self.recharge(old, text.len())?;
+        self.retained_bytes = self.retained_bytes - old + text.len();
+        if let Some(Object::RuleStyle(_, kept)) = self.object_mut(handle) {
+            *kept = Arc::from(text);
         }
         Ok(())
     }
