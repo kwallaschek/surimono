@@ -35,8 +35,11 @@ fn page(head: &str) -> String {
     )
 }
 
-/// The pages, each with the files its loader serves.
-fn pages() -> Vec<(&'static str, String, Vec<(&'static str, String)>)> {
+/// A page: its name, its HTML, and the files its loader serves.
+type Page = (&'static str, String, Vec<(&'static str, String)>);
+
+/// The pages.
+fn pages() -> Vec<Page> {
     // More URLs than the first pass rebases by the checked path: the link
     // waits for the second pass.
     let many: String = (0..1100)
