@@ -1,4 +1,4 @@
 total 31028
-drwxr-xr-x  2 runner runner     4096 Dec  5 22:59 .
-drwxr-xr-x 10 runner runner     4096 Dec  5 22:59 ..
--rw-r--r--  1 runner runner 31762432 Dec  5 22:59 surimono-0.1.0-aarch64-linux.gem
+drwxr-xr-x  2 runner runner     4096 Dec  6 23:06 .
+drwxr-xr-x 10 runner runner     4096 Dec  6 23:06 ..
+-rw-r--r--  1 runner runner 31762432 Dec  6 23:06 surimono-0.1.0-aarch64-linux.gem
