@@ -1,4 +1,4 @@
 total 29320
-drwxr-xr-x  2 runner runner     4096 Dec  6 23:08 .
-drwxr-xr-x 10 runner runner     4096 Dec  6 23:08 ..
--rw-r--r--  1 runner runner 30011904 Dec  6 23:08 surimono-0.1.0-arm64-darwin.gem
+drwxr-xr-x  2 runner runner     4096 Dec  8 05:36 .
+drwxr-xr-x 10 runner runner     4096 Dec  8 05:36 ..
+-rw-r--r--  1 runner runner 30011904 Dec  8 05:36 surimono-0.1.0-arm64-darwin.gem

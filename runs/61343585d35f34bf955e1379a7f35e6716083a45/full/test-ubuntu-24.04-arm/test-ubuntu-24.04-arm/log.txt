@@ -18,59 +18,59 @@ LLVM version: 20.1.7
 [1m[32m   Compiling[0m surimono-example-rust-islands v0.0.0 (/home/runner/work/surimono/surimono/examples/rust-islands)
 [1m[32m   Compiling[0m surimono-cli v0.1.0 (/home/runner/work/surimono/surimono/crates/cli)
 [1m[32m   Compiling[0m surimono-ruby v0.1.0 (/home/runner/work/surimono/surimono/bindings/ruby/ext/surimono)
-[1m[32m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 1m 31s
+[1m[32m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 1m 29s
 [1m[32m     Running[0m unittests src/lib.rs (target/debug/deps/surimono-8b7d32cf119c5b9b)
 
 running 247 tests
 test backend::tests::builtin_names_match_the_islands_crate ... ok
 test backend::tests::bundle_names_and_entries_are_checked ... ok
 test backend::tests::every_island_error_maps_to_a_public_error ... ok
+test backend::tests::fonts_must_be_fonts ... ok
 test charref::tests::plain_text_is_borrowed ... ok
+test charref::tests::named_references ... ok
 test error::tests::document_errors_have_no_island ... ok
 test error::tests::error_is_send_sync_static ... ok
 test error::tests::island_errors_name_the_island ... ok
 test error::tests::unknown_renderer_lists_the_enabled_ones ... ok
-test charref::tests::numeric_references ... ok
-test backend::tests::fonts_must_be_fonts ... ok
-test options::tests::defaults ... ok
-test charref::tests::named_references ... ok
 test options::tests::builder_sets_everything ... ok
+test charref::tests::numeric_references ... ok
 test options::tests::debug_does_not_dump_font_or_bundle_bytes ... ok
+test options::tests::defaults ... ok
 test page::tests::every_dom_limit_is_a_page_dom_limit ... ok
 test prepass::tests::a_render_that_was_cancelled_ends_the_document_whatever_the_policy ... ok
-test prepass::tests::attribute_values_are_read_decoded_and_written_raw ... ok
 test prepass::tests::attributes_in_any_order_and_quoting ... ok
-test prepass::tests::cdata_and_comment_like_text_is_just_json ... ok
+test prepass::tests::attribute_values_are_read_decoded_and_written_raw ... ok
+test prepass::tests::cancel_skips_the_remaining_islands_whatever_the_policy ... ok
 test prepass::tests::comment_text_never_closes_the_comment ... ok
 test prepass::tests::crlf_and_bom_are_kept ... ok
+test prepass::tests::cdata_and_comment_like_text_is_just_json ... ok
 test prepass::tests::default_size_is_600_by_400 ... ok
-test prepass::tests::cancel_skips_the_remaining_islands_whatever_the_policy ... ok
 test prepass::tests::document_without_islands_is_unchanged ... ok
-test prepass::tests::fail_policy_stops_at_the_first_error_and_names_the_island ... ok
 test prepass::tests::documents_without_the_island_type_are_not_parsed ... ok
+test prepass::tests::fail_policy_stops_at_the_first_error_and_names_the_island ... ok
 test prepass::tests::html_escaped_json_gets_a_hint ... ok
 test prepass::tests::input_containing_the_sentinel_text_is_safe ... ok
 test prepass::tests::island_text_is_raw_not_entity_decoded ... ok
 test prepass::tests::keeps_id_and_class ... ok
+test prepass::tests::many_islands_in_order_inside_nested_markup ... ok
 test prepass::tests::malformed_markers_are_invalid_islands ... ok
 test prepass::tests::markers_in_comments_textarea_and_svg_are_not_islands ... ok
 test prepass::tests::other_scripts_are_left_alone ... ok
 test prepass::tests::placeholder_policy_renders_the_rest ... ok
 test prepass::tests::placeholders_keep_the_island_size_and_style ... ok
-test prepass::tests::many_islands_in_order_inside_nested_markup ... ok
 test prepass::tests::rendering_twice_gives_the_same_bytes ... ok
 test prepass::tests::replaces_one_island_and_keeps_everything_else ... ok
-test prepass::tests::single_quoted_values_with_double_quotes_are_escaped ... ok
 test prepass::tests::script_end_tag_inside_json_string_must_be_escaped ... ok
+test prepass::tests::single_quoted_values_with_double_quotes_are_escaped ... ok
 test prepass::tests::too_many_islands_fail_before_any_island_runs ... ok
 test prepass::tests::type_must_be_written_without_character_references ... ok
 test prepass::tests::utf8_text_around_and_inside_islands ... ok
-test prepass::tests::wrapper_keeps_accessibility_and_style_attributes_only ... ok
 test print::rules::tests::a_copy_past_the_bound_is_the_strict_answer ... ok
 test print::rules::tests::a_declaration_knows_whether_it_is_conditional ... ok
 test print::rules::tests::a_descriptor_is_no_elements_property ... ok
-test print::rules::tests::a_nested_selector_is_matched_by_its_last_compound ... ok
+test prepass::tests::wrapper_keeps_accessibility_and_style_attributes_only ... ok
 test print::rules::tests::a_selectors_last_compound_says_what_it_can_match ... ok
+test print::rules::tests::a_nested_selector_is_matched_by_its_last_compound ... ok
 test print::rules::tests::an_attribute_is_one_rule_of_its_element ... ok
 test print::rules::tests::a_starting_style_matches_nothing_without_a_transition ... ok
 test print::rules::tests::css_nested_too_deeply_is_left_unread ... ok
@@ -85,6 +85,15 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
 a worker dying on purpose
+
+thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
+a worker dying on purpose
+
+thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
+a worker dying on purpose
+
+thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
+a worker dying on purpose
 test print::rules::tests::the_rules_kept_are_every_rule_read_later ... ok
 
 thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
@@ -92,36 +101,27 @@ a worker dying on purpose
 
 thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
 a worker dying on purpose
-
-thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
-a worker dying on purpose
-
-thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
-a worker dying on purpose
-
-thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
-a worker dying on purpose
-test print::rules::tests::the_rules_read_are_a_superset_of_those_chromium_applies ... ok
+test page::tests::queued_jobs_outlive_a_worker_that_dies ... ok
 test print::rules::tests::what_an_at_rule_holds_in_a_style_rule_is_that_rules ... ok
 test print::rules::tests::what_isnt_understood_matches_everything ... ok
 test print::rules::tests::what_the_reader_doesnt_know_is_flagged ... ok
 test print::rules::tests::words_are_found_wherever_they_are ... ok
 test print::safe::links::tests::a_selector_sees_the_attributes_the_style_kept ... ok
-test print::safe::links::tests::css_that_cant_see_the_element_is_alike ... ok
 
 thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
 a worker dying on purpose
-test page::tests::queued_jobs_outlive_a_worker_that_dies ... ok
+test print::safe::links::tests::css_that_cant_see_the_element_is_alike ... ok
+test print::rules::tests::the_rules_read_are_a_superset_of_those_chromium_applies ... ok
 test print::safe::links::tests::css_that_may_tell_a_link_from_a_style_is_seen ... ok
+
+thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
+a worker dying on purpose
 test print::safe::links::tests::imported_sheets_are_read ... ok
+
+thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
+a worker dying on purpose
 test print::safe::links::tests::many_attribute_values_cost_little_and_can_be_cancelled ... ok
 test print::safe::links::tests::only_a_style_policy_keeps_the_links ... ok
-
-thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
-a worker dying on purpose
-
-thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
-a worker dying on purpose
 
 thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
 a worker dying on purpose
@@ -151,10 +151,10 @@ test print::safe::media::tests::attr_of_media_is_seen ... ok
 test print::safe::media::tests::each_query_of_a_list_on_its_own ... ok
 test print::safe::media::tests::html_comment_tokens_around_a_sheet_are_skipped ... ok
 test print::safe::media::tests::imports_keep_their_url_layer_and_supports ... ok
-test print::safe::media::tests::media_rules_everywhere_rules_are ... ok
 
 thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
 a worker dying on purpose
+test print::safe::media::tests::media_rules_everywhere_rules_are ... ok
 test print::safe::media::tests::simple_selectors_are_told ... ok
 test print::safe::media::tests::the_work_is_counted_and_bounded ... ok
 test print::safe::media::tests::what_isnt_a_rule_stays ... ok
@@ -168,23 +168,26 @@ test print::safe::tests::a_break_that_chrome_renders_stays ... ok
 test print::safe::tests::a_cancel_or_the_deadline_ends_the_pass ... ok
 test print::safe::tests::a_charset_the_prescan_reads_only_at_the_start_keeps_the_page_as_it_was ... ok
 test print::safe::tests::a_colour_is_copied_from_its_own_tokens ... ok
-
-thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
-a worker dying on purpose
 test print::safe::tests::a_japanese_rails_page_with_no_charset_gets_the_sheet ... ok
 test print::safe::tests::a_javascript_url_is_what_the_url_parser_reads_as_one ... ok
 test print::safe::tests::a_late_charset_keeps_an_ascii_page_as_it_was_too ... ok
 test print::safe::tests::a_linked_sheet_could_say_anything ... ok
+
+thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
+a worker dying on purpose
+
+thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
+a worker dying on purpose
+
+thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
+a worker dying on purpose
 test print::safe::links::tests::the_names_on_links_cost_steps_bounded_by_the_cap ... ok
-
-thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
-a worker dying on purpose
 test print::safe::tests::a_meta_is_read_as_the_prescan_reads_it ... ok
-
-thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
-a worker dying on purpose
 test print::safe::tests::a_newline_ending_a_pre_goes ... ok
 test print::safe::tests::a_newline_stays_under_css_it_wasnt_measured_under ... ok
+
+thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
+a worker dying on purpose
 test print::safe::tests::a_newline_stays_where_bidi_may_be_involved ... ok
 test print::safe::tests::a_one_sided_border_gives_its_colour_to_the_top ... ok
 test print::safe::tests::a_page_in_quirks_mode_gets_only_its_sizes ... ok
@@ -202,11 +205,8 @@ test print::safe::tests::a_page_that_keeps_its_scripts_is_left_alone ... ok
 test print::safe::tests::a_page_with_a_declarative_shadow_root_is_left_alone ... ok
 test print::safe::tests::a_pass_that_doesnt_fit_gives_the_page_as_it_was ... ok
 test print::safe::tests::a_reset_still_wins_over_the_attributes ... ok
-test print::safe::tests::a_rule_that_sets_the_top_itself_is_not_copied ... ok
-
-thread '<unnamed>' panicked at crates/surimono/src/page.rs:429:13:
-a worker dying on purpose
 test page::tests::a_worker_that_dies_is_replaced ... ok
+test print::safe::tests::a_rule_that_sets_the_top_itself_is_not_copied ... ok
 test print::safe::tests::a_selector_is_copied_only_if_it_means_the_same_in_the_sheet ... ok
 test print::safe::tests::a_selector_on_media_keeps_the_attributes ... ok
 test print::safe::tests::a_long_page_with_no_charset_keeps_what_the_detector_reads ... ok
@@ -214,17 +214,17 @@ test print::safe::tests::a_sheet_that_never_applies_in_print_is_silenced ... ok
 test print::safe::tests::a_short_page_whose_silenced_sheet_held_non_ascii_text_is_rewritten ... ok
 test print::safe::tests::a_style_that_may_be_shown_keeps_its_text ... ok
 test print::safe::tests::a_sheet_chrome_never_prints_counts_as_read ... ok
-test print::safe::tests::a_tree_chrome_may_build_differently_is_left_alone ... ok
-test print::safe::tests::an_animated_size_isnt_the_attributes ... ok
-test print::safe::tests::an_attr_of_media_keeps_the_attributes ... ok
 test print::safe::tests::a_style_with_an_element_in_it_is_left_alone ... ok
+test print::safe::tests::an_animated_size_isnt_the_attributes ... ok
+test print::safe::tests::a_tree_chrome_may_build_differently_is_left_alone ... ok
 test print::safe::tests::an_escape_keeps_the_page_as_it_was ... ok
-test print::safe::tests::an_unread_sheet_keeps_the_attributes ... ok
 test print::safe::tests::an_svgs_size_is_written_below_every_author_rule ... ok
-test print::safe::tests::a_script_left_in_an_attribute_leaves_the_page_alone ... ok
-test print::safe::tests::head_keeps_what_selectors_and_decoders_go_by ... ok
+test print::safe::tests::an_unread_sheet_keeps_the_attributes ... ok
+test print::safe::tests::an_attr_of_media_keeps_the_attributes ... ok
 test print::safe::tests::each_size_is_written_once_and_only_for_an_outermost_svg ... ok
+test print::safe::tests::head_keeps_what_selectors_and_decoders_go_by ... ok
 test print::safe::tests::ideographs_get_chromes_autospace ... ok
+test print::safe::tests::a_script_left_in_an_attribute_leaves_the_page_alone ... ok
 test print::safe::tests::lengths_are_svgs ... ok
 test print::safe::tests::borders_are_copied_only_where_chrome_cant_show_it ... ok
 test print::safe::tests::many_pres_and_many_rules_are_linear ... ok
@@ -244,18 +244,18 @@ test print::safe::tests::what_ends_a_line_with_content ... ok
 test print::safe::tests::only_a_charset_the_prescan_takes_declares_the_encoding ... ok
 test print::tests::a_base_hint_reads_only_pages_with_a_base_tag ... ok
 test print::tests::a_media_list_holds_no_rule ... ok
-test print::tests::a_page_cant_outspend_the_budget ... ok
+test print::safe::tests::many_svg_sizes_are_collected_in_few_steps ... ok
 test print::tests::a_plain_reference_resolves_as_parsed ... ok
-test print::safe::tests::many_classes_against_many_rules_keep_the_deadline ... ok
+test print::tests::a_page_cant_outspend_the_budget ... ok
 test print::tests::comments_go ... ok
 test print::tests::decoded_style_text_cant_end_its_element ... ok
-test print::tests::a_style_element_over_several_chunks_is_read_whole ... ok
+test print::safe::tests::many_classes_against_many_rules_keep_the_deadline ... ok
 test print::tests::nested_rules_are_read_once ... ok
 test print::tests::no_doctype_stays_no_doctype ... ok
 test print::tests::no_literal_feff_stays_in_the_output ... ok
 test print::tests::ordinary_css_goes_through_untouched ... ok
 test print::tests::references_chain_only_so_far ... ok
-test print::tests::limits_hold_on_the_printers_parse ... ok
+test print::tests::a_style_element_over_several_chunks_is_read_whole ... ok
 test print::tests::scripts_and_noscript_go_however_they_got_here ... ok
 test print::tests::selectors_have_only_so_many_combinators ... ok
 test print::tests::strings_elsewhere_arent_cells ... ok
@@ -268,11 +268,11 @@ test print::tests::urls_a_printer_cant_resolve_go ... ok
 test print::tree::tests::a_long_text_grows_to_at_most_twice_its_length ... ok
 test print::tree::tests::a_printed_page_writes_xmlns_with_no_colon ... ok
 test print::tree::tests::foreign_attributes_are_written_by_namespace ... ok
-test print::safe::tests::many_svg_sizes_are_collected_in_few_steps ... ok
+test print::tests::limits_hold_on_the_printers_parse ... ok
 test print::tree::tests::the_tree_is_blitz_htmls ... ok
 test print::tree::tests::the_tree_is_blitz_htmls_wherever_a_read_ends ... ok
+test print::tests::scrambled_markup_settles_and_stays_clean ... ok
 test renderer::tests::a_cancel_stops_the_island_that_is_running ... ok
-test renderer::tests::a_cancelled_render_skips_the_remaining_islands ... ok
 test renderer::tests::a_forked_child_starts_its_own_runner_and_measurer ... ok
 test renderer::tests::a_reused_pid_of_an_ancestor_is_not_this_process ... ok
 test renderer::tests::an_island_is_clipped_to_its_declared_box ... ok
@@ -283,7 +283,7 @@ test renderer::tests::hostile_svg_cannot_break_out_of_the_wrapper ... ok
 test renderer::tests::invalid_options ... ok
 test renderer::tests::many_threads_after_a_fork_share_one_new_slot ... ok
 test renderer::tests::many_threads_share_one_renderer ... ok
-test print::tests::scrambled_markup_settles_and_stays_clean ... ok
+test renderer::tests::a_cancelled_render_skips_the_remaining_islands ... ok
 test renderer::tests::placeholder_policy ... ok
 test renderer::tests::renderer_is_send_and_sync ... ok
 test renderer::tests::renders_islands_and_keeps_the_rest ... ok
@@ -312,10 +312,10 @@ test resources::imports::tests::depth_is_bounded ... ok
 test resources::imports::tests::each_condition_wraps_the_sheet ... ok
 test resources::imports::tests::encodings_other_than_utf8_are_left_as_written ... ok
 test resources::imports::tests::every_load_counts_against_the_renders_cap ... ok
-test resources::imports::tests::huge_sheets_are_read_once_per_use ... ok
-test resources::base::tests::links_under_a_long_base_take_a_bounded_number_of_joins ... ok
 test renderer::tests::max_islands_caps_a_document ... ok
+test resources::imports::tests::huge_sheets_are_read_once_per_use ... ok
 test resources::imports::tests::imported_bytes_are_bounded ... ok
+test resources::imports::tests::imports_per_page_are_bounded ... ok
 test resources::imports::tests::leading_statements_stay_and_order_holds ... ok
 test resources::imports::tests::nesting_is_bounded_without_recursion_a_page_can_deepen ... ok
 test resources::imports::tests::rebase_joins_as_the_page_would ... ok
@@ -324,7 +324,7 @@ test resources::imports::tests::rebasing_resolves_as_the_url_parser_does_or_refu
 test resources::imports::tests::relative_urls_follow_the_sheet ... ok
 test resources::imports::tests::the_plain_path_rebases_as_the_checked_path_does ... ok
 test resources::imports::tests::what_isnt_neutral_is_left_as_written ... ok
-test resources::imports::tests::imports_per_page_are_bounded ... ok
+test resources::base::tests::links_under_a_long_base_take_a_bounded_number_of_joins ... ok
 test resources::tests::a_page_with_no_import_or_data_sheet_is_seen_by_its_bytes ... ok
 test resources::tests::a_refused_url_never_reaches_the_function ... ok
 test resources::tests::a_repeat_that_cant_fit_costs_nothing ... ok
@@ -339,11 +339,11 @@ test svg::tests::outlining_text_without_fonts_says_what_to_do ... ok
 test svg::tests::scripts_and_handlers_are_removed_and_ids_prefixed ... ok
 test tests::every_builtin_is_precompiled ... ok
 test tests::version_is_set ... ok
-test print::safe::tests::work_past_the_step_budget_is_given_up ... ok
-test resources::imports::tests::written_bytes_stop_at_exactly_the_cap ... ok
 test resources::imports::tests::import_loads_stop_at_the_deadline ... ok
+test resources::imports::tests::written_bytes_stop_at_exactly_the_cap ... ok
+test print::safe::tests::work_past_the_step_budget_is_given_up ... ok
 
-test result: ok. 247 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.06s
+test result: ok. 247 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.71s
 
 [1m[32m     Running[0m tests/base.rs (target/debug/deps/base-31c72a765cba5d68)
 
@@ -354,9 +354,9 @@ test a_linked_sheets_imports_and_urls_follow_it_under_a_base ... ok
 test a_mathml_base_keeps_the_links ... ok
 test a_page_with_a_base_renders_alike_twice ... ok
 test a_styles_imports_resolve_against_the_base_before_it ... ok
+test a_hostile_base_reaches_nothing_the_allowlist_refuses ... ok
 test a_scheme_relative_base_names_a_host ... ok
 test a_table_after_a_fostered_base_resolves_against_it ... ok
-test a_hostile_base_reaches_nothing_the_allowlist_refuses ... ok
 test the_report_names_the_url_asked_for ... ok
 test a_link_after_a_base_loads_what_chromium_loads ... ok
 test the_first_base_with_an_href_counts ... ok
@@ -364,7 +364,7 @@ test where_the_base_cant_be_known_the_link_stays ... ok
 test many_or_long_bases_end_quickly ... ok
 test twenty_thousand_links_under_a_long_base_render ... ok
 
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.25s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.18s
 
 [1m[32m     Running[0m tests/breakout.rs (target/debug/deps/breakout-5eb803d12259a0dd)
 
@@ -373,7 +373,7 @@ test the_check_catches_raw_breakouts ... ok
 test echarts_emphasis_colour_cannot_style_the_page ... ok
 test custom_bundle_svg_stays_in_its_box ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 
 [1m[32m     Running[0m tests/finish_memory.rs (target/debug/deps/finish_memory-08093bd38527e692)
 
@@ -381,7 +381,7 @@ running 2 tests
 test counting::the_counting_allocator_keeps_blocks_and_counts_them ... ok
 test finishing_a_page_allocates_a_bounded_multiple_of_its_css ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.14s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.15s
 
 [1m[32m     Running[0m tests/fixtures.rs (target/debug/deps/fixtures-47a1d1f7a1c82eba)
 
@@ -391,7 +391,7 @@ test two_echarts_islands_share_no_ids ... ok
 test echarts_bar_simple_latin_becomes_sanitised_svg ... ok
 test every_checkpoint_fixture_renders ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.67s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
 
 [1m[32m     Running[0m tests/fork.rs (target/debug/deps/fork-3550ca36e5780f57)
 
@@ -400,7 +400,7 @@ test fork_stress_child ... ignored, helper: run in a child process by forks_neve
 test a_fork_waits_for_a_page_but_not_for_its_load ... ok
 test forks_never_hang ... ok
 
-test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 11.73s
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 11.46s
 
 [1m[32m     Running[0m tests/inserted_scripts.rs (target/debug/deps/inserted_scripts-8c3099160e3e237a)
 
@@ -427,7 +427,7 @@ test the_reviews_links_stay_as_written ... ok
 test a_deadline_in_the_deferred_link_work_leaves_each_link_whole ... ok
 test links_with_many_names_render ... ok
 
-test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.92s
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.97s
 
 [1m[32m     Running[0m tests/page.rs (target/debug/deps/page-1fbda275d221f0d9)
 
@@ -435,9 +435,9 @@ running 58 tests
 test a_cancel_ends_a_page_at_its_next_load ... ok
 test a_cancel_stops_a_running_script_and_goes_no_further ... ok
 test a_code_blocks_last_newline_is_left_out ... ok
-test a_cancel_ends_the_call_at_once ... ok
-test a_failed_script_fires_error_and_the_page_goes_on ... ok
 test a_data_sheet_needs_no_loader_when_the_output_is_printer_safe ... ok
+test a_failed_script_fires_error_and_the_page_goes_on ... ok
+test a_cancel_ends_the_call_at_once ... ok
 test a_layout_query_can_end_the_render ... ok
 test a_cancel_reaches_the_islands_after_a_page ... ok
 test a_load_function_runs_on_the_calling_thread ... ok
@@ -468,16 +468,16 @@ test islands_render_after_the_scripts ... ok
 test layout_queries_answer_zeros_by_default ... ok
 test limits_are_typed_and_the_renderer_carries_on ... ok
 test imports_out_of_time_leave_the_page_as_it_was ... ok
-test marked_matches_chrome ... ok
 test a_page_of_scripts_is_cleared_in_time ... ok
+test marked_matches_chrome ... ok
 test more_css_than_a_printer_can_take_is_a_typed_error ... ok
 test one_render_leaves_nothing_for_the_next ... ok
 test printer_parses_share_one_thread ... ok
 test links_to_one_big_file_are_charged_and_the_rest_stay_as_written ... ok
 test printer_safe_output_can_be_turned_off ... ok
 test scripts_load_in_document_order_through_the_loader_only ... ok
-test scripts_run_only_when_asked ... ok
 test same_input_same_output ... ok
+test scripts_run_only_when_asked ... ok
 test style_attributes_print_as_the_page_left_them ... ok
 test text_cant_outgrow_the_documents_limits ... ok
 test text_cant_put_scripts_back ... ok
@@ -495,7 +495,7 @@ test what_follows_the_scripts_has_a_deadline ... ok
 test slow_import_loads_stop_at_the_time_limit ... ok
 test a_cancel_stops_the_static_parse ... ok
 
-test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.38s
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.64s
 
 [1m[32m     Running[0m tests/page_soak.rs (target/debug/deps/page_soak-5fd00dbf0b0dec1a)
 
@@ -503,7 +503,7 @@ running 2 tests
 test soak_pages_10000_renders_flat_memory ... ignored, soak: 10,000 page renders; run in release with `--ignored soak`
 test pages_300_renders_flat_memory ... ok
 
-test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 28.90s
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 28.97s
 
 [1m[32m     Running[0m tests/print_media.rs (target/debug/deps/print_media-f14a4ca1eb3504d1)
 
@@ -512,7 +512,7 @@ test chromium_prints_the_output_as_the_original ... ok
 test the_printers_come_no_further_from_chromium ... ok
 test the_measurements_are_of_this_output ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
 
 [1m[32m     Running[0m tests/script_sheets.rs (target/debug/deps/script_sheets-9caddae2315df7d1)
 
@@ -533,7 +533,7 @@ test a_data_sheet_for_the_scripts_is_charged_once ... ok
 test a_sheet_too_large_to_read_ends_in_a_typed_error ... ok
 test a_slow_loader_holds_to_the_load_time ... ok
 
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.15s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.13s
 
 [1m[32m     Running[0m tests/script_sheets_memory.rs (target/debug/deps/script_sheets_memory-64fdb3730b5ddab9)
 
@@ -551,11 +551,11 @@ test tests::a_socket_is_written_through_a_connection_and_stays_a_socket ... ok
 test tests::atomic_write_replaces_or_leaves_alone ... ok
 test tests::dash_and_defaults ... ok
 test tests::atomic_write_keeps_permissions_and_follows_links ... ok
-test tests::only_a_regular_file_or_a_directory_is_renamed_over ... ok
-test tests::parses_every_option ... ok
 test tests::a_failed_write_leaves_the_old_file_alone ... ok
-test tests::usage_errors ... ok
+test tests::only_a_regular_file_or_a_directory_is_renamed_over ... ok
 test tests::a_fifo_is_written_in_place_and_stays_a_fifo ... ok
+test tests::parses_every_option ... ok
+test tests::usage_errors ... ok
 test tests::errors_map_to_exit_codes ... ok
 
 test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
@@ -569,18 +569,18 @@ test bundles_renderers_and_island_cap ... ok
 test a_link_left_as_written_is_a_warning ... ok
 test help_and_version ... ok
 test output_to_a_fifo_is_written_in_place ... ok
-test a_page_warns_and_still_renders ... ok
 test a_sheet_past_the_memory_limit_is_not_said_to_be_unloaded ... ok
+test a_page_warns_and_still_renders ... ok
 test exit_codes_are_typed ... ok
 test resources_are_files_named_on_the_command_line ... ok
 test renders_an_echarts_island_from_file_to_file ... ok
-test page_limits_exit_with_the_limit_code ... ok
-test stdin_to_stdout_leaves_a_document_without_islands_alone ... ok
 test same_input_same_output ... ok
+test stdin_to_stdout_leaves_a_document_without_islands_alone ... ok
+test page_limits_exit_with_the_limit_code ... ok
 test page_output_is_printer_safe_unless_turned_off ... ok
 test scripts_run_only_with_the_flag ... ok
 
-test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
 
 [1m[32m     Running[0m unittests src/lib.rs (target/debug/deps/surimono_core-3b587210336c87be)
 
@@ -589,15 +589,15 @@ test embed::tests::compiling_for_embedding_is_deterministic ... ok
 test embed::tests::embedded_bytecode_is_stripped_and_smaller ... ok
 test embed::tests::a_different_fingerprint_is_refused ... ok
 test embed::tests::embedded_bytecode_runs_like_compiled_bytecode ... ok
-test embed::tests::stripping_hides_native_classes_from_to_string ... ok
+test embed::tests::the_canary_compiles_and_the_fingerprint_is_stable ... ok
 test embed::tests::syntax_errors_are_reported ... ok
 test embed::tests::the_fingerprint_includes_the_engine_sources ... ok
 test embed::tests::the_version_is_readable ... ok
-test embed::tests::the_canary_compiles_and_the_fingerprint_is_stable ... ok
 test engine::tests::a_clean_teardown_leaks_nothing ... ok
+test embed::tests::stripping_hides_native_classes_from_to_string ... ok
+test embed::tests::the_fingerprint_includes_the_patch_level ... ok
 test engine::tests::a_forked_child_has_a_newer_generation ... ok
 test embed::tests::the_fingerprint_covers_the_format ... ok
-test embed::tests::the_fingerprint_includes_the_patch_level ... ok
 test engine::tests::a_refused_allocation_raises_the_flag ... ok
 test engine::tests::a_stale_cancel_never_stops_the_next_call ... ok
 test engine::tests::a_stale_expiry_never_stops_the_next_call ... ok
@@ -611,8 +611,8 @@ test engine::tests::deadline_arms_and_disarms ... ok
 test engine::tests::eval_bytecode_reports_exceptions ... ok
 test engine::tests::a_watched_cancel_flag_raises_the_stop_flag_and_the_watch_ends_with_the_call ... ok
 test engine::tests::fork_stress_child ... ignored, helper: run in a child process by forks_never_hang
-test engine::tests::expire_races_arm_and_disarm ... ok
 test engine::tests::a_passed_deadline_is_never_reported_before_its_flag_is_up ... ok
+test engine::tests::a_failed_fork_child_says_why ... ok
 test engine::tests::only_the_engine_can_make_a_limit_error ... ok
 test engine::tests::pending_jobs_run_and_report_errors ... ok
 test engine::tests::reclaiming_a_clean_teardown_frees_nothing ... ok
@@ -620,7 +620,7 @@ test engine::tests::stack_available_is_plausible ... ok
 test engine::tests::teardown_counts_leaked_objects ... ok
 test engine::tests::the_engine_is_patched ... ok
 test engine::tests::update_stack_top_is_harmless ... ok
-test engine::tests::a_failed_fork_child_says_why ... ok
+test engine::tests::one_watchdog_serves_every_sandbox ... ok
 test error::tests::limit_errors_are_flagged ... ok
 test event_loop::tests::a_cleared_running_interval_is_not_set_again ... ok
 test event_loop::tests::a_limit_stops_the_notifications_between_entries ... ok
@@ -633,7 +633,7 @@ test event_loop::tests::an_idle_callback_that_rearms_for_ever_settles_by_budget 
 test event_loop::tests::budgets_above_a_safe_integer_are_refused ... ok
 test event_loop::tests::cancelling_a_queued_timer_frees_both_entries ... ok
 test event_loop::tests::cancelling_an_idle_callback_frees_its_entries ... ok
-test engine::tests::one_watchdog_serves_every_sandbox ... ok
+test engine::tests::expire_races_arm_and_disarm ... ok
 test event_loop::tests::idle_callbacks_wait_for_an_idle_period ... ok
 test event_loop::tests::tasks_run_by_due_time_then_by_sequence ... ok
 test event_loop::tests::the_id_space_ends_in_a_refusal ... ok
@@ -683,10 +683,10 @@ test sandbox::tests::debug_of_a_deadline_records_nothing ... ok
 test sandbox::tests::deep_recursion_hits_stack_limit ... ok
 test sandbox::tests::caught_infinite_loop_hits_time_limit ... ok
 test sandbox::tests::doubling_string_ends_with_a_typed_error ... ok
+test sandbox::tests::deep_recursion_in_native_code_hits_stack_limit ... ok
 test sandbox::tests::eval_and_function_constructor_stay_inside ... ok
 test sandbox::tests::evaluates_scripts ... ok
 test sandbox::tests::exceptions_carry_message_and_stack ... ok
-test sandbox::tests::deep_recursion_in_native_code_hits_stack_limit ... ok
 test sandbox::tests::heap_returns_to_baseline_after_reset ... ok
 test sandbox::tests::exponential_microtask_flood_hits_a_limit ... ok
 test sandbox::tests::huge_messages_are_truncated ... ok
@@ -706,10 +706,10 @@ test sandbox::tests::microtasks_run_before_the_call_returns ... ok
 test sandbox::tests::no_host_access ... ok
 test sandbox::tests::oom_sweep_child ... ignored, helper: run in a child process by the out-of-memory sweeps
 test sandbox::tests::out_of_memory_full_sweep ... ignored, slow: every allocation of the compile-heavy script
-test sandbox::tests::interrupted_natives_leak_nothing ... ok
-test sandbox::tests::proxy_own_keys_are_unchanged ... ok
-test sandbox::tests::rebuild_after_a_limit_frees_the_old_context_first ... ok
 test engine::tests::forks_never_hang ... ok
+test sandbox::tests::proxy_own_keys_are_unchanged ... ok
+test sandbox::tests::interrupted_natives_leak_nothing ... ok
+test sandbox::tests::rebuild_after_a_limit_frees_the_old_context_first ... ok
 test sandbox::tests::regexp_replace_results_are_unchanged ... ok
 test sandbox::tests::reset_discards_globals ... ok
 test sandbox::tests::reset_frees_contexts_that_used_rust_functions ... ok
@@ -730,7 +730,7 @@ test sandbox::tests::interrupted_class_strings_leak_nothing ... ok
 test sandbox::tests::time_limit_is_per_call ... ok
 test sandbox::tests::out_of_memory_never_aborts ... ok
 
-test result: ok. 138 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 32.65s
+test result: ok. 138 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 32.46s
 
 [1m[32m     Running[0m tests/cancel.rs (target/debug/deps/cancel-8633fcfecadad47a)
 
@@ -747,8 +747,8 @@ test stops_a_loop_that_catches_everything ... ok
 test stops_a_loop_with_an_expensive_body ... ok
 test stops_a_microtask_flood ... ok
 test stops_a_native_loop ... ok
-test stops_a_plain_loop ... ok
 test the_flag_survives_a_cancelled_call ... ok
+test stops_a_plain_loop ... ok
 test the_flag_survives_a_reset_and_a_limit_error ... ok
 test the_time_limit_still_applies_with_a_flag_down ... ok
 test a_flag_stops_only_its_own_sandbox ... ok
@@ -759,22 +759,22 @@ test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 running 20 tests
 test console_exists_and_is_silent ... ok
-test date_from_an_object_uses_the_sandbox_zone ... ok
-test date_parse_matches_quickjs_child ... ignored, helper: run in a child process with TZ=UTC0
 test date_fields_are_clipped_after_the_offset ... ok
+test date_parse_matches_quickjs_child ... ignored, helper: run in a child process with TZ=UTC0
 test clock_is_fixed_and_configurable ... ok
+test date_parse_honours_named_zones ... ok
+test date_from_an_object_uses_the_sandbox_zone ... ok
 test date_shim_behaves_like_date ... ok
 test invalid_options_are_rejected ... ok
-test date_parse_honours_named_zones ... ok
 test every_context_restarts_the_sequence ... ok
-test local_time_follows_the_configured_offset ... ok
 test local_time_is_utc_by_default ... ok
+test local_time_follows_the_configured_offset ... ok
 test math_random_is_seeded ... ok
 test performance_is_virtual ... ok
 test stack_trace_api_is_off ... ok
-test output_ignores_the_host_time_zone ... ok
-test tz_child ... ignored, helper: run in a child process with TZ set
 test two_runs_are_byte_identical ... ok
+test tz_child ... ignored, helper: run in a child process with TZ set
+test output_ignores_the_host_time_zone ... ok
 test weak_refs_are_strong_and_cleanup_never_runs ... ok
 test looping_prepare_stack_trace_hits_the_time_limit ... ok
 test date_parse_matches_quickjs_on_a_utc_host ... ok
@@ -784,26 +784,26 @@ test result: ok. 18 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; fin
 [1m[32m     Running[0m tests/event_loop.rs (target/debug/deps/event_loop-d7180b9a964b5c93)
 
 running 57 tests
-test a_huge_delay_settles_by_budget_without_moving_the_clock ... ok
 test a_late_end_cannot_cancel_a_newer_wait ... ok
 test a_fallback_timer_cannot_overtake_a_pending_load ... ok
 test a_microtask_is_not_a_timer_task ... ok
 test a_late_end_cannot_cancel_a_wait_after_a_reset ... ok
+test a_huge_delay_settles_by_budget_without_moving_the_clock ... ok
 test a_missing_interval_is_zero ... ok
-test a_throwing_timer_is_reported_and_the_loop_goes_on ... ok
-test a_chain_of_waits_ends_at_the_loader_cap ... ok
-test a_token_from_another_sandbox_ends_nothing ... ok
 test a_timer_cannot_land_inside_a_frame ... ok
+test a_chain_of_waits_ends_at_the_loader_cap ... ok
+test a_throwing_timer_is_reported_and_the_loop_goes_on ... ok
 test an_empty_page_settles_at_once ... ok
+test a_token_from_another_sandbox_ends_nothing ... ok
 test an_interval_nests_like_timeouts ... ok
 test an_interval_that_never_clears_ends_at_the_budget ... ok
 test clear_timeout_and_clear_interval_are_interchangeable ... ok
+test awaiting_a_zero_timer_does_not_move_the_clock ... ok
 test clearing_an_interval_from_its_callback_stops_it ... ok
 test clearing_during_dispatch ... ok
-test awaiting_a_zero_timer_does_not_move_the_clock ... ok
-test date_and_performance_follow_the_virtual_clock ... ok
 test evil_spec_example ... ok
 test external_waits_hold_the_clock ... ok
+test date_and_performance_follow_the_virtual_clock ... ok
 test frames_cancel_apart_from_timers ... ok
 test frames_share_a_time_and_nest_into_the_next ... ok
 test a_timer_fork_bomb_hits_the_task_limit ... ok
@@ -842,7 +842,7 @@ test limits_apply_inside_callbacks ... ok
 test a_timer_bomb_hits_the_cap ... ok
 test teardown_leaks_nothing ... ok
 
-test result: ok. 57 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.85s
+test result: ok. 57 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.84s
 
 [1m[32m     Running[0m tests/fork_guard.rs (target/debug/deps/fork_guard-b858684bfaddc613)
 
@@ -857,14 +857,14 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 [1m[32m     Running[0m tests/host_panic.rs (target/debug/deps/host_panic-8e159366753b2307)
 
 running 8 tests
-test a_finally_cannot_hide_it ... ok
 test a_host_function_that_does_not_panic_changes_nothing ... ok
+test a_finally_cannot_hide_it ... ok
 test a_catching_loop_stops_at_the_next_poll ... ok
 test a_caught_panic_still_fails_the_call ... ok
 test an_uncaught_panic_is_typed ... ok
-test swallowing_built_ins_cannot_hide_it ... ok
 test a_long_panic_message_is_truncated ... ok
 test a_panic_in_a_timer_is_typed_and_timers_work_after_it ... ok
+test swallowing_built_ins_cannot_hide_it ... ok
 
 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
@@ -883,16 +883,16 @@ test group_a_native_array_like_loops_end ... ok
 test group_h_proxy_own_keys_end ... ok
 test group_g_compiles_and_parses_end ... ok
 
-test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 19.10s
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 19.01s
 
 [1m[32m     Running[0m tests/main_thread_stack.rs (target/debug/deps/main_thread_stack-96f45a39bcefd579)
 main_thread_stack: ok, depth 7277 (905 at the default limit)
 [1m[32m     Running[0m tests/math.rs (target/debug/deps/math-fd6714f90ffbb640)
 
 running 3 tests
+test values_the_spec_requires ... ok
 test the_exponent_operator_is_math_pow ... ok
 test math_is_correctly_rounded ... ok
-test values_the_spec_requires ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -902,15 +902,15 @@ running 60 tests
 test a_checkpoint_from_a_native_runs_the_microtasks_there ... ok
 test a_checkpoint_inside_a_checkpoint_does_nothing ... ok
 test a_checkpoint_from_a_native_notifies_about_rejected_promises ... ok
-test a_fulfilled_or_handled_promise_is_not_counted ... ok
 test a_forged_throw_is_an_ordinary_exception ... ok
+test a_fulfilled_or_handled_promise_is_not_counted ... ok
 test a_caught_limit_error_that_is_rejected_again_is_still_one ... ok
+test a_getter_can_handle_a_promise_still_on_the_list ... ok
 test a_handled_overflow_is_unaffected ... ok
 test a_forged_rejection_is_an_ordinary_one ... ok
-test a_getter_can_handle_a_promise_still_on_the_list ... ok
 test a_handler_added_in_a_later_task_is_too_late ... ok
-test a_host_out_of_stack_ends_the_call ... ok
 test a_handler_added_in_a_microtask_means_no_report ... ok
+test a_host_out_of_stack_ends_the_call ... ok
 test a_handler_added_later_in_the_same_task_means_no_report ... ok
 test a_limit_error_past_the_kept_reasons_still_ends_the_call ... ok
 test a_limit_error_never_reaches_the_hook ... ok
@@ -960,31 +960,31 @@ test the_heap_stays_flat_over_many_rejections ... ok
 test too_many_rejections_waiting_is_a_memory_error ... ok
 test overflow_at_every_stack_depth_ends_the_call ... ok
 
-test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.34s
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.33s
 
 [1m[32m     Running[0m tests/release_memory.rs (target/debug/deps/release_memory-bb3603b9f5ce1696)
 
 running 1 test
 test freed_pages_go_back_to_the_os ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
 [1m[32m     Running[0m unittests src/lib.rs (target/debug/deps/surimono_dom-b8d5aeb5a95f2c61)
 
 running 68 tests
 test css_supports::tests::error_tokens_pass_the_bound ... ok
+test css_supports::tests::hostile_input_is_bounded ... ok
 test css_supports::tests::conditions_as_stylo_takes_them ... ok
 test css_supports::tests::declarations_as_stylo_takes_them ... ok
-test css_supports::tests::hostile_input_is_bounded ... ok
-test document::tests::a_frame_table_entry_is_only_for_a_kept_iframe ... ok
-test html::tests::lines_are_the_largest_count ... ok
-test html::tests::white_space_collapses_inside_a_run ... ok
-test layout::tests::whole_numbers_are_chromiums ... ok
-test document::tests::a_style_attribute_keeps_its_place_and_namespace ... ok
 test document::tests::a_load_whose_iframe_left_before_it_ran_leaves_nothing_started ... ok
-test media::tests::serializes_and_matches_as_chromium ... ok
-test media::tests::what_a_page_sees_today ... ok
+test document::tests::a_frame_table_entry_is_only_for_a_kept_iframe ... ok
+test html::tests::white_space_collapses_inside_a_run ... ok
+test html::tests::lines_are_the_largest_count ... ok
+test layout::tests::whole_numbers_are_chromiums ... ok
 test media::tests::numbers_as_chromium_writes_them ... ok
+test document::tests::a_style_attribute_keeps_its_place_and_namespace ... ok
+test media::tests::what_a_page_sees_today ... ok
+test media::tests::serializes_and_matches_as_chromium ... ok
 test media::tests::hostile_queries_are_bounded ... ok
 test document::tests::no_path_gives_a_style_attribute_to_stylo ... ok
 test runtime::tests::every_native_is_guarded ... ok
@@ -1025,11 +1025,11 @@ test style_attr::tests::stylo_cost_of_repeats ... ignored, a survey, for a relea
 test style_attr::tests::values ... ok
 test sheet::tests::deep_nesting_doesnt_recurse ... ok
 test runtime::tests::a_panic_in_a_native_ends_the_call_and_discards_the_document ... ok
-test style_attr::tests::what_fits_counts_declarations ... ok
+test style_attr::tests::what_fits_counts_grid_cells ... ok
 test style_attr::tests::what_fits_counts_repeats_times_the_block ... ok
 test style_attr::tests::what_fits_is_bounded_in_depth ... ok
 test tests::version_is_set ... ok
-test tree::tests::every_element_a_match_reaches_pays_for_the_selector ... ok
+test style_attr::tests::what_fits_counts_declarations ... ok
 test web::secure_tests::trustworthy_urls_as_secure_contexts_says ... ok
 test web::tests::base64_follows_infra ... ok
 test web::tests::form_decoding_keeps_what_isnt_an_escape ... ok
@@ -1037,24 +1037,24 @@ test web::tests::url_text_over_the_cap_is_refused ... ok
 test window::tests::a_frames_size_follows_its_dimension_attributes ... ok
 test window::tests::hostile_sizes_are_typed_errors ... ok
 test window::tests::the_default_is_an_a4_pages_content_area_with_fulgurs_margins ... ok
-test style_attr::tests::what_fits_counts_grid_cells ... ok
+test tree::tests::every_element_a_match_reaches_pays_for_the_selector ... ok
 test style_attr::tests::what_fits_counts_tokens_not_bytes ... ok
 test runtime::tests::a_panic_in_a_page_ends_it ... ok
 
-test result: ok. 66 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.99s
+test result: ok. 66 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 1.00s
 
 [1m[32m     Running[0m tests/collections.rs (target/debug/deps/collections-8a7521dde3e044de)
 
 running 29 tests
-test attributes_map ... ok
 test a_removed_attr_keeps_its_value_and_a_new_attribute_is_a_new_attr ... ok
-test class_list ... ok
+test attributes_map ... ok
 test child_nodes_is_live_and_the_same_object ... ok
+test class_list ... ok
 test collections_iterate_as_webidl_says ... ok
 test an_invalid_value_changes_nothing ... ok
+test dataset_names_as_the_wpt_lists_them ... ok
 test dataset ... ok
 test dataset_shows_what_shadows_a_builtin_and_numeric_names ... ok
-test dataset_names_as_the_wpt_lists_them ... ok
 test empty_ignores_comments_and_empty_text ... ok
 test fragment_parsing_has_no_effect_until_inserted ... ok
 test html_collections ... ok
@@ -1062,13 +1062,13 @@ test inheriting_from_a_dataset_does_not_write_to_it ... ok
 test inline_style ... ok
 test inner_html ... ok
 test a_value_cannot_leave_its_declaration ... ok
-test insert_adjacent_html_around_head_and_body_implies_neither ... ok
 test insert_adjacent_html_with_the_html_context_needs_no_body ... ok
+test insert_adjacent_html_around_head_and_body_implies_neither ... ok
 test lists_behave_as_arrays_do ... ok
 test outer_html_and_insert_adjacent_html ... ok
 test query_selector ... ok
-test null_value_of_set_property_removes ... ok
 test scope_on_a_document_is_the_root_element ... ok
+test null_value_of_set_property_removes ... ok
 test style_on_svg_and_rule ... ok
 test svg_names_keep_their_case_in_selectors ... ok
 test two_attributes_with_one_qualified_name_list_it_once ... ok
@@ -1076,7 +1076,7 @@ test what_the_libraries_do ... ok
 test set_property_needs_a_supported_name ... ok
 test common_values_are_valid ... ok
 
-test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
 
 [1m[32m     Running[0m tests/documents.rs (target/debug/deps/documents-619c5901f97aa2c3)
 
@@ -1094,8 +1094,8 @@ test a_parsed_document_keeps_the_page_rules_for_style ... ok
 test a_parse_of_a_big_page_ends_at_the_time_limit ... ok
 test a_public_and_system_id_are_kept ... ok
 test a_refused_parse_leaves_consistent_counts ... ok
-test a_parser_bomb_hits_the_limits ... ok
 test a_removed_frame_has_no_document ... ok
+test a_parser_bomb_hits_the_limits ... ok
 test a_scope_ends_with_its_element ... ok
 test a_render_leaves_nothing_behind ... ok
 test a_script_moved_to_another_document_doesnt_run ... ok
@@ -1116,15 +1116,15 @@ test create_html_document ... ok
 test create_html_document_without_a_title_has_no_title_element ... ok
 test a_long_namespace_is_not_copied_per_child ... ok
 test default_view_and_location ... ok
-test an_adoption_loop_ends_at_the_time_limit ... ok
-test documents_go_with_the_render ... ok
 test depth_is_checked_in_other_documents ... ok
+test documents_go_with_the_render ... ok
 test dom_parser_checks_its_type_first ... ok
+test an_adoption_loop_ends_at_the_time_limit ... ok
 test dom_parser_gives_a_new_html_document ... ok
 test dom_parser_quirks_and_templates ... ok
 test dom_parser_runs_no_script_and_parses_noscript_as_markup ... ok
-test elements_in_an_xml_document_keep_their_case_and_have_no_namespace ... ok
 test events_in_another_document_stay_out_of_the_window ... ok
+test elements_in_an_xml_document_keep_their_case_and_have_no_namespace ... ok
 test every_document_type_parses_as_xml ... ok
 test frames_added_by_a_load_take_the_next_round_and_rounds_end ... ok
 test get_elements_by_tag_name_ns ... ok
@@ -1135,8 +1135,8 @@ test import_node_copies_into_this_document ... ok
 test inner_and_outer_html_of_an_xml_document_are_xml ... ok
 test inner_html_in_a_parsed_document_has_scripting_off ... ok
 test inner_html_in_an_xml_document_parses_xml ... ok
-test hostile_xml_ends_at_the_time_limit ... ok
 test inserting_adopts ... ok
+test hostile_xml_ends_at_the_time_limit ... ok
 test lookup_namespace_uri_follows_the_algorithm ... ok
 test lookup_prefix_and_is_default_namespace ... ok
 test named_node_map_set_named_item ... ok
@@ -1157,8 +1157,8 @@ test set_url_reaches_document_url ... ok
 test srcdoc_and_blank_frames ... ok
 test strings_in_other_documents_count_together ... ok
 test the_frame_hook_cannot_be_replaced ... ok
-test malformed_xml_gives_a_parsererror_document ... ok
 test the_output_is_the_page_alone ... ok
+test malformed_xml_gives_a_parsererror_document ... ok
 test the_page_has_its_doctype ... ok
 test what_a_document_may_contain ... ok
 test xml_frames_go_by_extension ... ok
@@ -1173,43 +1173,43 @@ test xml_under_the_attribute_limit_ends_at_the_time_limit ... ok
 test a_long_namespace_is_not_copied_per_attribute ... ok
 test deep_scopes_stay_linear ... ok
 
-test result: ok. 91 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.88s
+test result: ok. 91 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.85s
 
 [1m[32m     Running[0m tests/events.rs (target/debug/deps/events-e1fc4d48cbdca12a)
 
 running 92 tests
-test a_bad_handler_attribute_is_compiled_once ... ok
 test a_caught_stack_overflow_is_a_script_matter ... ok
+test a_bad_handler_attribute_is_compiled_once ... ok
+test a_handled_limit_in_a_promise_is_a_script_matter ... ok
 test a_javascript_link_runs_in_a_task ... ok
 test a_labels_control_ignores_hidden_inputs_and_stays_in_its_tree ... ok
-test a_handled_limit_in_a_promise_is_a_script_matter ... ok
 test a_disguised_limit_error_still_ends_the_page ... ok
 test a_limit_in_a_promise_fails_eval_too ... ok
 test a_limit_in_an_abort_listeners_checkpoint_ends_the_page ... ok
 test a_limit_never_reaches_an_unhandledrejection_listener ... ok
-test a_limit_in_a_javascript_link_ends_the_page ... ok
 test a_listener_can_handle_a_later_promise_of_its_task ... ok
+test a_listener_overflow_fails_eval_too ... ok
 test a_listeners_microtasks_run_before_its_exception_is_reported ... ok
 test a_microtask_checkpoint_runs_between_the_listeners_of_a_fired_event ... ok
-test a_listener_overflow_fails_eval_too ... ok
-test a_page_cant_clear_the_glues_tasks ... ok
 test a_page_cant_cancel_its_own_lifecycle ... ok
+test a_page_cant_clear_the_glues_tasks ... ok
+test a_promise_handled_before_the_task_fires_nothing ... ok
 test a_replaceable_attribute_with_no_this_is_the_windows ... ok
 test a_script_timer_starts_at_nesting_level_zero ... ok
+test a_limit_in_a_javascript_link_ends_the_page ... ok
 test a_scripts_microtasks_are_part_of_its_run ... ok
-test a_promise_handled_before_the_task_fires_nothing ... ok
 test a_signal_removes_its_listeners ... ok
 test a_string_timer_that_throws_reports_before_its_microtasks ... ok
 test a_timer_that_throws_reports_after_its_microtasks ... ok
 test a_throwing_listener_is_reported_and_the_others_run ... ok
-test a_touch_or_wheel_listener_is_passive_by_default_on_the_root ... ok
 test abort_signal_timeout_is_on_the_virtual_clock ... ok
-test a_limit_in_a_promise_ends_the_page_on_every_path ... ok
+test a_touch_or_wheel_listener_is_passive_by_default_on_the_root ... ok
 test abort_signal_timeout_range ... ok
-test an_error_listener_that_throws_doesnt_recurse ... ok
 test an_animation_frame_callback_that_throws_reports_after_its_microtasks ... ok
+test an_error_listener_that_throws_doesnt_recurse ... ok
 test abort_signal_timeout_listeners_get_a_checkpoint_each ... ok
 test an_exception_in_an_unhandledrejection_listener_is_reported ... ok
+test a_limit_in_a_promise_ends_the_page_on_every_path ... ok
 test body_handlers_are_the_windows ... ok
 test capture_target_bubble_order ... ok
 test checkbox_and_radio_activation ... ok
@@ -1217,71 +1217,71 @@ test clicks_cant_recurse_or_be_forged ... ok
 test create_event_gives_uninitialized_events ... ok
 test current_script ... ok
 test custom_events ... ok
-test dictionary_members_are_read_in_order ... ok
 test dispatching_twice_is_an_error ... ok
-test document_scripts_is_a_live_collection ... ok
+test dictionary_members_are_read_in_order ... ok
 test elements_are_named_on_the_window ... ok
+test document_scripts_is_a_live_collection ... ok
 test empty_and_async_scripts ... ok
-test eval_keeps_its_rejections_for_the_next_report ... ok
 test eval_is_a_script_for_the_task_too ... ok
+test eval_keeps_its_rejections_for_the_next_report ... ok
 test event_constructors_follow_their_dictionaries ... ok
-test an_uncaught_stack_overflow_ends_the_page_on_every_path ... ok
 test event_fields_during_and_after_dispatch ... ok
-test event_handler_idl_attributes ... ok
 test event_handler_content_attributes ... ok
 test event_loop_through_the_runtime ... ok
-test forms_fire_their_events_and_go_nowhere ... ok
-test exceptions_in_callbacks_reach_error_listeners_and_the_report ... ok
+test event_handler_idl_attributes ... ok
 test every_event_getter_answers_something ... ok
+test exceptions_in_callbacks_reach_error_listeners_and_the_report ... ok
+test an_uncaught_stack_overflow_ends_the_page_on_every_path ... ok
+test forms_fire_their_events_and_go_nowhere ... ok
+test labels_and_details ... ok
 test is_trusted_cant_be_replaced ... ok
 test hostile_dictionaries_and_event_names ... ok
 test legacy_initializers_convert_their_arguments ... ok
-test labels_and_details ... ok
-test a_limit_in_a_listeners_checkpoint_ends_the_page ... ok
 test listener_list ... ok
+test limits_spelled_by_a_script_are_ordinary_exceptions ... ok
 test no_checkpoint_under_a_running_script ... ok
 test nothing_runs_after_a_limit_in_a_promise ... ok
-test limits_spelled_by_a_script_are_ordinary_exceptions ... ok
+test nothing_runs_after_an_uncaught_stack_overflow ... ok
 test nothing_runs_inside_template_or_noscript ... ok
 test only_a_cancelled_unhandledrejection_leaves_the_report ... ok
-test nothing_runs_after_an_uncaught_stack_overflow ... ok
 test onunhandledrejection_is_a_handler_that_can_cancel_by_returning_false ... ok
+test pointer_event_sequences_come_from_the_init ... ok
 test prevent_default ... ok
 test rejections_nothing_handled_reach_the_report ... ok
-test pointer_event_sequences_come_from_the_init ... ok
+test a_limit_in_a_listeners_checkpoint_ends_the_page ... ok
+test setting_a_named_window_property_lands_on_the_receiver ... ok
 test reported_messages_are_capped ... ok
 test reported_rejections_are_capped ... ok
-test setting_a_named_window_property_lands_on_the_receiver ... ok
+test svg_elements_fire_load ... ok
 test small_spec_points ... ok
 test stop_propagation ... ok
-test svg_handlers_name_their_parameter_evt ... ok
-test svg_elements_fire_load ... ok
-test svg_elements_have_event_handlers ... ok
-test timers_keep_their_shape ... ok
 test svg_load_order_among_siblings ... ok
+test svg_handlers_name_their_parameter_evt ... ok
+test svg_elements_have_event_handlers ... ok
 test the_page_lifecycle_runs_in_a_defined_order ... ok
-test title_and_ready_state ... ok
 test toggle_and_frame_load_check_point_between_listeners ... ok
-test unhandledrejection_fires_at_the_window ... ok
+test title_and_ready_state ... ok
+test timers_keep_their_shape ... ok
 test unhandledrejection_listeners_get_a_checkpoint_each ... ok
-test unhandledrejection_comes_in_a_task_of_its_own ... ok
+test unhandledrejection_fires_at_the_window ... ok
 test window_event_is_the_running_listeners_event ... ok
-test window_handlers_from_a_page ... ok
+test unhandledrejection_comes_in_a_task_of_its_own ... ok
 test window_is_the_global_event_target ... ok
+test window_handlers_from_a_page ... ok
 test which_scripts_run ... ok
 test limits_in_a_page_end_it_with_a_typed_error_and_the_runtime_recovers ... ok
 
-test result: ok. 92 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.91s
+test result: ok. 92 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.82s
 
 [1m[32m     Running[0m tests/frame_loads.rs (target/debug/deps/frame_loads-04d53ab6addb961b)
 
 running 4 tests
+test a_parsers_frame_removed_by_a_script_loads_once_when_back ... ok
 test a_frame_removed_before_its_load_gets_none ... ok
 test a_frame_back_before_its_load_loads_once ... ok
-test a_parsers_frame_removed_by_a_script_loads_once_when_back ... ok
 test removal_and_reinsertion_around_a_load ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
 
 [1m[32m     Running[0m tests/frame_visibility.rs (target/debug/deps/frame_visibility-7761d114f7ac0bb7)
 
@@ -1297,7 +1297,7 @@ test hostile_markup_parses ... ok
 test random_operations_after_a_frameset_keep_the_document_sound ... ok
 test random_operations_keep_the_document_sound ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.03s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.26s
 
 [1m[32m     Running[0m tests/generated.rs (target/debug/deps/generated-ac4915b16da2b39d)
 
@@ -1305,16 +1305,16 @@ running 2 tests
 test every_glue_member_is_written ... ok
 test generated_bindings_are_current ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
 
 [1m[32m     Running[0m tests/handles.rs (target/debug/deps/handles-693e9b56e502a10b)
 
 running 10 tests
+test no_document_loaded ... ok
+test create_and_append ... ok
 test get_element_by_id_and_text_content ... ok
 test node_and_depth_limits_are_typed_errors ... ok
 test parent_node_and_identity ... ok
-test no_document_loaded ... ok
-test create_and_append ... ok
 test removed_nodes_stay_usable_and_slots_are_not_confused ... ok
 test text_content_setter_mutates_the_rust_document ... ok
 test wrapper_from_a_previous_document_is_stale ... ok
@@ -1330,85 +1330,85 @@ test a_frameset_frees_the_body_it_orphans ... ok
 test a_frameset_cannot_hide_bytes_in_an_orphan ... ok
 test appending_a_child_to_its_own_parent ... ok
 test comments_go_under_the_document ... ok
-test constructors_honour_new_target ... ok
 test append_at_max_depth_after_recursing_to_the_stack_limit ... ok
+test constructors_honour_new_target ... ok
 test deeply_nested_style_values_on_a_small_stack ... ok
 test deepest_allowed_tree_on_a_small_stack ... ok
-test a_huge_style_attribute_ends_typed ... ok
 test handle_churn_hits_the_handle_limit ... ok
-test hostile_exotic_objects ... ok
-test hidden_closing_brackets_do_not_hide_nesting ... ok
-test hostile_selectors_are_typed_errors ... ok
-test inputs_grow_no_children ... ok
-test limits_are_validated ... ok
-test list_names_a_script_picks_are_charged ... ok
-test parse_enforces_depth_and_node_limits ... ok
-test inner_html_stays_inside_the_limits ... ok
 test fragments_are_charged_and_their_orphans_freed ... ok
+test a_huge_style_attribute_ends_typed ... ok
+test hostile_exotic_objects ... ok
+test hostile_selectors_are_typed_errors ... ok
+test hidden_closing_brackets_do_not_hide_nesting ... ok
+test limits_are_validated ... ok
+test inputs_grow_no_children ... ok
+test list_names_a_script_picks_are_charged ... ok
+test inner_html_stays_inside_the_limits ... ok
 test removed_subtrees_scripts_cannot_reach_are_dropped ... ok
+test parse_enforces_depth_and_node_limits ... ok
 test removing_a_links_href ... ok
-test a_slow_selector_stops_at_the_time_limit ... ok
 test script_set_urls_count_against_the_string_limit ... ok
+test a_slow_selector_stops_at_the_time_limit ... ok
+test string_bytes_are_credited ... ok
 test reading_a_style_attribute_at_the_cap_ends_at_the_time_limit ... ok
 test style_text_never_reaches_blitz ... ok
 test tampering_after_use_cannot_read_or_forge_handles ... ok
 test tampering_before_first_use_cannot_read_or_forge_handles ... ok
 test the_worst_selector_allowed_fits_the_stack_headroom ... ok
-test string_bytes_are_credited ... ok
 test too_deep_append_after_recursing_to_the_stack_limit_is_a_typed_error ... ok
-test title_walks_a_wide_page_inside_the_limits ... ok
+test replaced_urls_nothing_keeps_are_credited ... ok
 test urls_blitz_cannot_resolve_are_harmless ... ok
 test values_of_removed_attrs_are_charged ... ok
-test replaced_urls_nothing_keeps_are_credited ... ok
+test title_walks_a_wide_page_inside_the_limits ... ok
 test wide_normalize_is_linear ... ok
 test too_many_combinators_are_a_syntax_error_not_a_stack_overflow ... ok
 test wide_normalize_stops_near_the_limit ... ok
 test wide_tree_drops_in_linear_time ... ok
 test string_bytes_are_limited ... ok
 
-test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.90s
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.27s
 
 [1m[32m     Running[0m tests/html_members.rs (target/debug/deps/html_members-232199ecb0539b13)
 
 running 36 tests
-test a_huge_length_is_refused_without_work ... ok
 test a_disabled_selected_option_has_its_value ... ok
-test a_new_body_goes_right_after_the_last ... ok
+test a_huge_length_is_refused_without_work ... ok
 test a_select_can_have_nothing_selected ... ok
 test a_reused_node_id_is_no_candidate ... ok
+test a_new_body_goes_right_after_the_last ... ok
 test a_select_is_written_as_the_standard_says ... ok
-test a_select_reads_as_the_standard_says ... ok
 test a_textareas_value_reaches_the_page ... ok
-test autofocus_keeps_the_inserted_candidates ... ok
+test a_select_reads_as_the_standard_says ... ok
 test autofocus_focuses_the_first_candidate_after_load ... ok
+test autofocus_keeps_the_inserted_candidates ... ok
 test autofocus_without_candidates_costs_what_was_inserted ... ok
-test cell_attributes_reflect_as_the_standard_says ... ok
-test autofocus_among_many_insertions ... ok
 test autofocus_yields_to_focus_and_to_a_target ... ok
+test cell_attributes_reflect_as_the_standard_says ... ok
 test factories_make_elements ... ok
 test focus_needs_a_browsing_context ... ok
-test focus_pseudo_classes_follow_the_focused_area ... ok
 test focus_moves_with_its_events ... ok
+test autofocus_among_many_insertions ... ok
 test focus_pseudo_classes_follow_the_probe ... ok
+test focus_pseudo_classes_follow_the_focused_area ... ok
 test form_controls_are_the_forms ... ok
 test inner_text_follows_tree_order_for_a_foot_first ... ok
 test inner_text_writes_lines ... ok
 test inner_text_reads_what_is_rendered ... ok
 test no_touch_screen_means_no_touch_handlers ... ok
-test links_decompose_their_urls ... ok
 test numbers_past_their_range_take_the_default ... ok
-test inner_text_of_tables_and_controls ... ok
 test replacing_dom_members_changes_nothing ... ok
+test links_decompose_their_urls ... ok
 test table_lists_follow_the_standard ... ok
+test rows_and_cells_are_inserted_as_the_standard_says ... ok
+test inner_text_of_tables_and_controls ... ok
 test table_sections_go_where_the_standard_puts_them ... ok
 test the_cookie_is_empty ... ok
 test the_documents_lists_are_live ... ok
-test rows_and_cells_are_inserted_as_the_standard_says ... ok
 test the_scrolling_element_is_the_root_or_the_quirks_body ... ok
 test touch_content_attributes_still_run ... ok
 test a_read_loop_over_a_big_table_is_linear ... ok
 
-test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.85s
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.86s
 
 [1m[32m     Running[0m tests/inserted_scripts.rs (target/debug/deps/inserted_scripts-3d1d98a109575c55)
 
@@ -1429,22 +1429,22 @@ test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 [1m[32m     Running[0m tests/layout.rs (target/debug/deps/layout-706fd3cba239a0b9)
 
 running 14 tests
-test dom_rects ... ok
 test a_computed_style_ignores_the_inline_style_and_cant_be_written ... ok
+test dom_rects ... ok
 test a_stale_wrapper_fails_like_any_other ... ok
-test members_check_their_receiver ... ok
 test element_from_point_refuses_what_isnt_finite ... ok
+test members_check_their_receiver ... ok
 test every_query_runs_under_zeros ... ok
-test scroll_methods_convert_their_arguments ... ok
 test the_window_answers_with_no_document ... ok
+test scroll_methods_convert_their_arguments ... ok
 test a_computed_style_is_a_new_object_over_one_handle ... ok
-test throw_mode_leaves_the_dom_alone ... ok
 test throw_mode_fails_a_page_and_outlasts_a_reset ... ok
+test throw_mode_leaves_the_dom_alone ... ok
 test zeros_is_the_default_and_answers_like_an_element_with_no_box ... ok
 test zeros_mode_for_what_moves_or_returns_lists ... ok
 test throw_mode_ends_the_call_for_every_query_even_if_caught ... ok
 
-test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
 
 [1m[32m     Running[0m tests/layout_chrome.rs (target/debug/deps/layout_chrome-aaeeb093f9d0541b)
 
@@ -1501,19 +1501,19 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 13 tests
 test a_link_made_later_has_no_sheet ... ok
 test a_rules_style_reads_as_chromiums ... ok
-test a_sheet_is_one_object_while_its_link_is_one ... ok
 test a_parsers_script_sees_the_linked_sheet_in_tree_order ... ok
+test a_sheet_is_one_object_while_its_link_is_one ... ok
 test a_sheet_that_did_not_load_is_empty ... ok
 test a_sheet_that_did_not_block_the_scripts_is_there_by_load ... ok
 test an_edit_to_a_linked_sheet_is_the_scripts_and_not_the_pages ... ok
-test media_lists_and_disabled ... ok
 test a_sheet_the_caller_gave_is_readable_whatever_its_url ... ok
+test media_lists_and_disabled ... ok
 test only_a_page_that_runs_a_script_is_asked ... ok
 test a_large_sheets_rules_are_read_within_the_time_limit ... ok
 test links_a_browser_loads_no_sheet_for_have_none ... ok
 test reading_a_sheet_past_the_scripts_room_is_a_memory_limit ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
 
 [1m[32m     Running[0m tests/location.rs (target/debug/deps/location-171a4908ce8fcb79)
 
@@ -1544,8 +1544,8 @@ test push_state_moves_the_document_url_and_nothing_else ... ok
 test replace_state_keeps_the_length ... ok
 test scroll_restoration_takes_its_enum ... ok
 test setting_the_same_hash_does_nothing ... ok
-test state_is_a_clone ... ok
 test a_frame_at_a_deeply_nested_blob_url_has_an_opaque_origin ... ok
+test state_is_a_clone ... ok
 test traversal_stays_in_the_entries_and_fires_popstate ... ok
 test until_load_a_location_navigation_replaces ... ok
 test a_script_cant_give_an_http_document_a_nested_blob_url ... ok
@@ -1556,31 +1556,31 @@ test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 [1m[32m     Running[0m tests/mutation.rs (target/debug/deps/mutation-015c7dfa6aa46eed)
 
 running 25 tests
-test append_child_moves_a_node_within_and_between_parents ... ok
 test adopt_node_detaches ... ok
 test a_failed_insert_leaves_the_tree_alone ... ok
 test a_refused_multi_node_insert_keeps_the_nodes ... ok
-test byte_count_stays_right_after_remove_attribute_ns ... ok
+test append_child_moves_a_node_within_and_between_parents ... ok
 test child_node_methods_with_this_among_the_arguments ... ok
+test byte_count_stays_right_after_remove_attribute_ns ... ok
 test character_data_operations ... ok
 test child_node_mixin ... ok
+test cloning_a_document_gives_a_document ... ok
 test clone_node ... ok
 test clone_refuses_more_nodes_than_fit ... ok
-test cloning_a_document_gives_a_document ... ok
 test contains_root_and_position ... ok
-test document_fragments_insert_their_children ... ok
-test equal_nodes_compare_an_attributes_namespace_not_its_prefix ... ok
 test id_lookup_follows_the_tree ... ok
+test equal_nodes_compare_an_attributes_namespace_not_its_prefix ... ok
+test document_fragments_insert_their_children ... ok
 test insert_adjacent ... ok
-test insert_before ... ok
 test insertion_errors ... ok
-test normalize ... ok
+test insert_before ... ok
 test namespaces ... ok
+test normalize ... ok
 test parent_node_mixin ... ok
-test the_reference_child_is_checked_before_the_node ... ok
 test split_text_and_whole_text ... ok
 test replace_and_remove_child ... ok
 test normalize_drops_merged_nodes_and_keeps_held_ones ... ok
+test the_reference_child_is_checked_before_the_node ... ok
 
 test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
 
@@ -1593,11 +1593,11 @@ test a_huge_style_through_set_attribute ... ok
 test a_page_with_a_style_attribute_over_the_limits ... ok
 test a_style_attribute_at_the_cap_stays_near_the_limit ... ok
 test a_long_comma_list_on_many_elements ... ok
-test a_long_list_inside_is_tested_on_each_sibling ... ok
 test a_long_list_inside_is_on_many_elements ... ok
+test a_long_list_inside_is_tested_on_each_sibling ... ok
 test class_list_with_many_tokens ... ok
-test class_lookup_with_many_names_on_many_classes ... ok
 test a_style_of_repeats_over_the_block ... ok
+test class_lookup_with_many_names_on_many_classes ... ok
 test class_list_add_and_remove_with_many_arguments ... ok
 test deep_brackets_in_a_style_attribute ... ok
 test class_lookup_with_many_unique_names ... ok
@@ -1608,65 +1608,65 @@ test sibling_combinators_in_a_wide_tree_stay_linear_enough_to_finish ... ok
 test a_style_of_many_grid_areas ... ok
 test repeated_tests_of_one_elements_children_and_attributes ... ok
 
-test result: ok. 19 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.04s
+test result: ok. 19 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.01s
 
 [1m[32m     Running[0m tests/nodes.rs (target/debug/deps/nodes-56efcbe99352bf0b)
 
 running 13 tests
+test brands_hold_past_32_interfaces ... ok
 test attributes ... ok
 test comments_keep_their_data_through_the_bindings ... ok
-test brands_hold_past_32_interfaces ... ok
 test members_outside_the_table_do_not_exist ... ok
 test every_element_has_its_interface ... ok
 test head_body_and_document_properties ... ok
-test prototype_chain_follows_the_idl ... ok
 test node_type_and_names ... ok
+test prototype_chain_follows_the_idl ... ok
 test reflection_and_ids_set_after_parse ... ok
 test tree_navigation ... ok
 test walking_siblings_stays_correct_while_the_tree_changes ... ok
-test the_body_element_is_the_first_body_or_frameset_child_of_html ... ok
 test webidl_argument_conversions ... ok
+test the_body_element_is_the_first_body_or_frameset_child_of_html ... ok
 
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
 
 [1m[32m     Running[0m tests/observers.rs (target/debug/deps/observers-faf1f96ede0f9f9a)
 
 running 26 tests
 test a_parsed_template_keeps_its_content ... ok
+test a_throwing_callback_is_reported_and_others_run ... ok
 test attributes_and_old_values ... ok
 test a_new_documents_records_go_to_its_own_observer ... ok
-test a_throwing_callback_is_reported_and_others_run ... ok
 test delivered_as_one_microtask_after_the_script ... ok
-test child_list ... ok
 test input_value_default_on ... ok
 test inserting_a_fragment_tells_the_fragment ... ok
+test child_list ... ok
 test normalize_queues_its_records_in_tree_order ... ok
-test observe_validates_its_options ... ok
 test normalize_without_an_interested_observer_queues_nothing ... ok
+test observe_validates_its_options ... ok
 test old_values_are_only_copied_when_asked_for ... ok
-test old_values_count_against_the_text_limit ... ok
-test observers_belong_to_their_document ... ok
 test normalize_replaces_data_of_a_node_nothing_joins ... ok
+test observers_belong_to_their_document ... ok
+test old_values_count_against_the_text_limit ... ok
 test reflected_attributes ... ok
 test registrations_are_credited_on_replace_and_disconnect ... ok
 test records_are_bounded_when_nothing_yields ... ok
-test registrations_count_against_the_text_limit ... ok
 test subtree_take_records_and_disconnect ... ok
+test registrations_count_against_the_text_limit ... ok
 test template_serialization_is_content_only ... ok
-test templates_have_content ... ok
 test template_contents_stay_inside_the_limits ... ok
+test templates_have_content ... ok
 test union_and_sequence_conversions ... ok
-test template_markup_counts_against_the_text_limit ... ok
 test replacing_queues_one_record ... ok
+test template_markup_counts_against_the_text_limit ... ok
 
-test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
 
 [1m[32m     Running[0m tests/platform.rs (target/debug/deps/platform-adb32df8ae1bb4fc)
 
 running 30 tests
+test a_dom_exception_clones ... ok
 test a_detached_view_decodes_as_nothing ... ok
 test a_blob_urls_origin_follows_the_url_standard ... ok
-test a_dom_exception_clones ... ok
 test a_resizable_buffer_clones_resizable ... ok
 test a_url_past_the_cap_is_refused ... ok
 test a_urls_params_and_its_query_stay_one ... ok
@@ -1695,26 +1695,26 @@ test hostile_hosts_cost_little ... ok
 test a_loop_of_each_ends_with_a_limit ... ok
 test a_query_with_no_equals_is_linear ... ok
 
-test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.76s
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.72s
 
 [1m[32m     Running[0m tests/pseudo.rs (target/debug/deps/pseudo-b0ce74bd59864212)
 
 running 20 tests
 test a_nested_frames_timers_end_with_its_parent_frame ... ok
-test a_detached_frames_timers_never_run ... ok
-test contenteditable_values ... ok
-test checked_is_the_attribute_and_a_selects_first_option ... ok
 test a_frame_loads_again_when_its_source_changes ... ok
+test checked_is_the_attribute_and_a_selects_first_option ... ok
+test contenteditable_values ... ok
+test a_detached_frames_timers_never_run ... ok
 test defined_excludes_custom_names ... ok
-test attribute_case_flags ... ok
+test disabled_follows_fieldsets_and_their_first_legend ... ok
 test lang_on_svg_and_xml_lang_priority ... ok
 test one_select_has_one_selected_option ... ok
-test disabled_follows_fieldsets_and_their_first_legend ... ok
 test reload_triggers ... ok
 test read_write_is_what_can_be_edited ... ok
+test attribute_case_flags ... ok
+test required_and_optional_go_by_the_types_it_applies_to ... ok
 test root_element_is_an_svg_documents_svg ... ok
 test reloads_count_against_the_frames_of_a_render ... ok
-test required_and_optional_go_by_the_types_it_applies_to ... ok
 test unknown_input_types_are_text ... ok
 test xml_serializer_on_attributes_and_taken_prefixes ... ok
 test lang_is_inherited_and_filters_by_subtag ... ok
@@ -1732,20 +1732,20 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 [1m[32m     Running[0m tests/ranges.rs (target/debug/deps/ranges-1c57e021641e7730)
 
 running 34 tests
-test a_doctype_cant_be_cloned_or_extracted_by_a_range ... ok
-test a_new_range_is_collapsed_at_the_document ... ok
-test a_range_from_another_render_is_stale ... ok
 test a_boundary_keeps_its_node_alive ... ok
+test a_range_from_another_render_is_stale ... ok
 test a_removal_moves_boundaries_out_of_the_subtree ... ok
+test a_new_range_is_collapsed_at_the_document ... ok
+test a_doctype_cant_be_cloned_or_extracted_by_a_range ... ok
 test an_insertion_moves_later_offsets ... ok
 test boundary_errors_are_the_standards ... ok
 test clone_contents_copies_and_changes_nothing ... ok
 test clone_range_is_independent ... ok
-test contextual_fragments_in_xml_lose_html_wrappers ... ok
 test comparisons_read_tree_order ... ok
+test contextual_fragments_in_xml_lose_html_wrappers ... ok
 test contextual_fragments_parse_in_the_start_nodes_context ... ok
-test data_changes_move_offsets ... ok
 test delete_contents_across_elements ... ok
+test data_changes_move_offsets ... ok
 test extract_contents_splits_partly_contained_nodes ... ok
 test inserting_a_fragment_counts_its_children_and_empties_its_ranges ... ok
 test insert_node_splits_text_and_grows_a_collapsed_range ... ok
@@ -1753,96 +1753,96 @@ test every_way_to_set_data_is_a_replace ... ok
 test max_ranges_is_validated ... ok
 test normalize_carries_boundaries_into_the_merged_node ... ok
 test ranges_cross_documents_with_their_nodes ... ok
+test a_wide_extract_stops_near_the_time_limit ... ok
 test replacing_a_child_keeps_ranges_at_its_place ... ok
 test replacing_all_children_collapses_ranges_inside ... ok
 test running_out_of_handles_in_a_removal_stays_typed ... ok
 test setting_a_boundary_keeps_the_order ... ok
-test a_wide_extract_stops_near_the_time_limit ... ok
 test static_ranges_stay_where_they_were_put ... ok
 test split_text_carries_later_offsets_to_the_new_node ... ok
 test surround_contents_wraps_or_refuses ... ok
 test the_stringifier_takes_the_text_in_the_range ... ok
-test too_many_ranges_is_a_typed_error_that_try_cant_hide ... ok
 test the_deepest_chain_is_cut_on_a_small_stack ... ok
+test too_many_ranges_is_a_typed_error_that_try_cant_hide ... ok
 test many_ranges_in_a_deep_tree_end_at_the_time_limit ... ok
 test leaked_ranges_cost_untouched_mutations_nothing ... ok
 
-test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.21s
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
 
 [1m[32m     Running[0m tests/real_world.rs (target/debug/deps/real_world-cfffa99cfd0b66f2)
 
 running 7 tests
 test alpine ... ok
-test marked ... ok
+test katex ... ok
 test highlight_js ... ok
 test d3 ... ok
 test only_close_fractions_are_adopted ... ok
 test noscript_message ... ok
-test katex ... ok
+test marked ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
 
 [1m[32m     Running[0m tests/reflection.rs (target/debug/deps/reflection-f5d8fc93a18f905f)
 
 running 11 tests
 test a_new_body_is_what_prints ... ok
+test document_body_can_be_set ... ok
+test each_rule_reads_and_writes_as_the_standard_says ... ok
+test document_reflections_without_their_element ... ok
+test hidden_follows_its_steps ... ok
 test a_hidden_element_prints_hidden ... ok
 test a_base_href_is_parsed_against_the_document_url ... ok
-test document_body_can_be_set ... ok
-test document_reflections_without_their_element ... ok
 test outer_text_follows_its_steps ... ok
-test hidden_follows_its_steps ... ok
-test each_rule_reads_and_writes_as_the_standard_says ... ok
-test prose_reflections_follow_their_steps ... ok
 test what_a_script_sets_is_printed ... ok
+test prose_reflections_follow_their_steps ... ok
 test the_audit ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
 
 [1m[32m     Running[0m tests/serialize.rs (target/debug/deps/serialize-21ec5830b564597e)
 
 running 8 tests
 test attributes_in_xml_xmlns_and_xlink_namespaces_keep_their_prefix ... ok
 test comments_keep_their_data ... ok
-test colon_names_on_html_elements_are_plain_local_names ... ok
 test noscript_is_raw_text_with_scripting_enabled ... ok
-test void_elements_are_only_html_elements ... ok
+test colon_names_on_html_elements_are_plain_local_names ... ok
 test raw_text_is_only_for_html_elements ... ok
+test void_elements_are_only_html_elements ... ok
 test noscript_in_template_contents_is_escaped ... ok
 test noscript_in_template_contents_stays_text_to_a_printer ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 
 [1m[32m     Running[0m tests/sheets.rs (target/debug/deps/sheets-8c1eb346266a059e)
 
 running 25 tests
 test a_minified_sheets_selectors_are_whole ... ok
 test a_new_text_makes_a_new_sheet ... ok
-test a_changed_text_beats_old_edits_in_the_output ... ok
 test a_replaced_sheet_is_nothing_to_the_page ... ok
-test a_minified_sheet_with_an_inserted_rule_prints_the_same_rules ... ok
 test a_rule_list_is_read_only ... ok
-test a_selector_can_be_changed ... ok
-test a_script_still_sees_the_text ... ok
-test a_selector_with_brackets_can_be_written ... ok
 test a_replaced_sheet_is_out_at_once ... ok
+test a_changed_text_beats_old_edits_in_the_output ... ok
+test a_script_still_sees_the_text ... ok
+test a_minified_sheet_with_an_inserted_rule_prints_the_same_rules ... ok
+test a_selector_can_be_changed ... ok
+test a_selector_with_brackets_can_be_written ... ok
 test a_sheet_a_script_left_alone_prints_as_written ... ok
 test a_statement_keeps_its_place ... ok
+test a_sheet_is_read_from_its_text ... ok
 test a_type_that_isnt_css_has_no_sheet ... ok
 test a_type_or_media_write_makes_a_new_sheet ... ok
-test a_sheet_is_read_from_its_text ... ok
-test each_path_to_the_text_counts ... ok
 test deleting_gives_the_charge_back ... ok
+test each_path_to_the_text_counts ... ok
 test only_a_styles_own_text_is_read ... ok
-test replacing_built_ins_changes_nothing ... ok
 test an_unterminated_rule_keeps_the_next_one ... ok
+test replacing_built_ins_changes_nothing ... ok
 test inserted_rules_reach_the_output ... ok
 test rules_go_in_and_out ... ok
-test the_same_text_again_is_a_new_sheet ... ok
 test rules_are_charged ... ok
+test the_same_text_again_is_a_new_sheet ... ok
 test hostile_rules_cost_little_and_end_with_the_limit ... ok
 
-test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.31s
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.35s
 
 [1m[32m     Running[0m tests/soak.rs (target/debug/deps/soak-9d0b52b4218580c8)
 
@@ -1850,7 +1850,7 @@ running 2 tests
 test soak_dom_handles_2000_renders_flat_memory ... ignored, soak: 2,000 DOM renders; run in release with `--ignored soak`
 test handles_300_renders_flat_memory ... ok
 
-test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 9.83s
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 9.72s
 
 [1m[32m     Running[0m tests/stopping.rs (target/debug/deps/stopping-a271e0aaca83cc1a)
 
@@ -1872,8 +1872,8 @@ test a_quadratic_tag_in_inner_html_ends_at_the_time_limit ... ok
 test the_runtime_works_after_a_cancel ... ok
 test a_cancel_stops_a_running_script ... ok
 test to_html_bounded_matches_to_html_under_its_cap ... ok
-test to_html_bounded_checks_names ... ok
 test the_default_limit_passes_a_rich_element_and_refuses_a_bomb ... ok
+test to_html_bounded_checks_names ... ok
 test a_stop_ends_a_quadratic_tag_near_its_deadline ... ok
 test to_html_bounded_stops_inside_a_long_text ... ok
 
@@ -1882,12 +1882,12 @@ test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 [1m[32m     Running[0m tests/traversal.rs (target/debug/deps/traversal-8bc029ee48aa95b0)
 
 running 13 tests
-test a_filter_that_changes_the_tree_is_safe ... ok
 test a_walker_skips_and_rejects ... ok
-test an_iterator_inside_what_leaves_stays ... ok
+test a_filter_that_changes_the_tree_is_safe ... ok
 test a_walker_goes_every_way ... ok
-test an_iterator_survives_removals ... ok
+test an_iterator_inside_what_leaves_stays ... ok
 test an_iterator_survives_removing_all_children ... ok
+test an_iterator_survives_removals ... ok
 test an_iterator_walks_in_tree_order ... ok
 test filters_take_every_form_the_standard_gives ... ok
 test iterators_are_charged ... ok
@@ -1905,12 +1905,12 @@ test css_escape_serializes_an_identifier ... ok
 test css_supports_answers_from_the_printers_style_engine ... ok
 test an_idle_callback_that_throws_is_reported_and_the_next_runs ... ok
 test an_idle_timeout_runs_a_callback_no_period_reached ... ok
-test every_new_global_gives_the_same_output_twice ... ok
 test idle_callbacks_run_in_idle_periods ... ok
+test every_new_global_gives_the_same_output_twice ... ok
 test get_random_values_checks_as_webcrypto_says ... ok
+test match_media_listeners_wait_and_never_hear ... ok
 test match_media_on_size_is_no_layout_query ... ok
 test match_media_answers_for_the_window_scripts_see ... ok
-test match_media_listeners_wait_and_never_hear ... ok
 test operations_are_not_constructors ... ok
 test quota_exceeded_error_is_its_own_interface ... ok
 test random_uuid_is_there_in_a_secure_context_only ... ok
@@ -1919,13 +1919,13 @@ test the_globals_have_chromiums_shape ... ok
 test rearming_idle_callbacks_end_as_timers_do ... ok
 test hostile_calls_are_bounded ... ok
 
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.37s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.26s
 
 [1m[32m     Running[0m tests/window_size.rs (target/debug/deps/window_size-4e8acf5e2346dd13)
 
 running 19 tests
-test a_frame_can_be_zero_wide ... ok
 test a_frames_window_has_its_own_visual_viewport_and_replaceable_members ... ok
+test a_frame_can_be_zero_wide ... ok
 test a_frame_in_a_removed_frame_is_discarded_with_it ... ok
 test a_document_with_no_browsing_context_has_no_viewport ... ok
 test a_removed_frame_has_no_viewport ... ok
@@ -1938,22 +1938,22 @@ test screen_and_visual_viewport_are_cssom_views ... ok
 test the_default_window_is_an_a4_pages_content_area ... ok
 test the_page_and_its_frames_are_visible ... ok
 test every_removal_path_discards_the_frame ... ok
-test the_same_input_gives_the_same_numbers ... ok
 test the_root_answers_the_viewport_and_other_elements_dont ... ok
+test the_same_input_gives_the_same_numbers ... ok
 test the_size_answers_under_every_policy_and_scrolling_stays_a_query ... ok
 test inserting_nodes_costs_the_same_whatever_the_frames ... ok
 test removing_a_node_costs_the_same_whatever_the_frames ... ok
 
-test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
 
 [1m[32m     Running[0m tests/xmlns.rs (target/debug/deps/xmlns-81046b244d5beaaf)
 
 running 7 tests
-test foreign_attributes_from_the_markup ... ok
 test attribute_selectors_see_the_namespace ... ok
+test foreign_attributes_from_the_markup ... ok
 test the_html_serialization_writes_xmlns_with_no_colon ... ok
-test alpine_leaves_an_inline_svgs_xmlns_alone ... ok
 test set_attribute_makes_xmlns_in_no_namespace ... ok
+test alpine_leaves_an_inline_svgs_xmlns_alone ... ok
 test the_xml_serializer_writes_xmlns_as_a_default_declaration ... ok
 test foreign_attributes_from_every_parse ... ok
 
@@ -2079,8 +2079,8 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 [1m[32m     Running[0m tests/fulgur_print.rs (target/debug/deps/fulgur_print-8a0835696cecb217)
 
 running 2 tests
-test outlined_island_text_prints_without_system_fonts ... ok
 test kept_island_text_prints_in_system_fonts_expected_failure ... ok
+test outlined_island_text_prints_without_system_fonts ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -2091,8 +2091,8 @@ test errors ... ok
 test bad_font_strings_mean_canvas_default ... ok
 test generic_families_follow_the_mapping ... ok
 test font_files_are_returned_unchanged ... ok
-test deterministic_bits_across_measurers_and_order ... ok
 test japanese_falls_back_to_a_registered_cjk_font ... ok
+test deterministic_bits_across_measurers_and_order ... ok
 test matches_chrome_measure_text ... ok
 test measures_identically_from_many_threads ... ok
 test whitespace_and_empty_text ... ok
@@ -2125,9 +2125,9 @@ running 31 tests
 test builtins::tests::builtins_are_sorted_and_unique ... ok
 test builtins::tests::echarts_is_built_in ... ok
 test builtins::tests::every_listed_builtin_is_found ... ok
+test builtins::tests::the_class_scanner_finds_class_syntax ... ok
 test builtins::tests::the_constant_list_matches_the_builtins ... ok
 test builtins::tests::vega_and_vega_lite_are_built_in ... ok
-test builtins::tests::the_class_scanner_finds_class_syntax ... ok
 test builtins::tests::bundles_that_detect_classes_by_source_have_no_native_classes ... ok
 test embedded::tests::empty_bytecode_is_refused ... ok
 test builtins::tests::precompiled_builtins_counts_every_builtin ... ok
@@ -2135,28 +2135,34 @@ test embedded::tests::every_builtin_is_precompiled_for_this_engine ... ok
 test embedded::tests::the_switch_is_zero_only ... ok
 test error::tests::wraps_sandbox_errors ... ok
 test measure::tests::a_worker_measurer_measures_like_the_original ... ok
-test embedded::tests::bytecode_for_other_source_is_refused ... ok
 test measure::tests::estimates_latin_and_cjk ... ok
 test measure::tests::no_fonts_is_its_own_error ... ok
 test measure::tests::parses_font_sizes ... ok
-test embedded::tests::another_engines_bytecode_is_refused ... ok
+test embedded::tests::bytecode_for_other_source_is_refused ... ok
+test runner::tests::a_job_cancelled_in_the_queue_keeps_the_preload ... ok
 
 thread '<unnamed>' panicked at crates/islands/src/runner.rs:1519:23:
 measurer exploded
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test embedded::tests::another_engines_bytecode_is_refused ... ok
 test runner::tests::a_script_cannot_swallow_a_measurer_panic ... ok
-test runner::tests::a_job_cancelled_in_the_queue_keeps_the_preload ... ok
-
-thread '<unnamed>' panicked at crates/islands/src/runner.rs:1126:17:
-test fault: worker dies holding a job
 
 thread '<unnamed>' panicked at crates/islands/src/runner.rs:1157:17:
 test fault: worker dies after replying
+
+thread '<unnamed>' panicked at crates/islands/src/runner.rs:1126:17:
+test fault: worker dies holding a job
 test runner::tests::a_worker_that_dies_holding_a_job_fails_only_that_job ... ok
 test runner::tests::a_worker_that_dies_after_replying_is_replaced ... ok
 
 thread '<unnamed>' panicked at crates/islands/src/runner.rs:1126:17:
 test fault: worker dies holding a job
+
+thread '<unnamed>' panicked at crates/islands/src/runner.rs:1099:13:
+test fault: worker dies at start
+
+thread '<unnamed>' panicked at crates/islands/src/runner.rs:1099:13:
+test fault: worker dies at start
 
 thread '<unnamed>' panicked at crates/islands/src/runner.rs:1099:13:
 test fault: worker dies at start
@@ -2350,13 +2356,13 @@ test a_queued_render_is_cancelled_without_waiting_for_the_queue ... ok
 test a_running_script_stops_and_the_pool_carries_on ... ok
 test cancelling_again_and_again_keeps_one_runtime_per_worker ... ok
 
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
 
 [1m[32m     Running[0m tests/echarts.rs (target/debug/deps/echarts-ccfdc5b74f9a7be3)
 
 running 9 tests
-test echarts_is_a_builtin ... ok
 test bar_chart_is_valid_svg ... ok
+test echarts_is_a_builtin ... ok
 test bad_specs_are_typed_errors ... ok
 test japanese_labels_survive ... ok
 test a_preloaded_render_matches_a_cold_one ... ok
@@ -2385,7 +2391,7 @@ test a_fork_with_the_parent_idle_renders_in_the_child ... ok
 test forks_never_hang ... ok
 test a_forked_child_can_start_threads_whatever_the_parent_is_doing ... ok
 
-test result: ok. 3 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 3.63s
+test result: ok. 3 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 3.59s
 
 [1m[32m     Running[0m tests/hostile.rs (target/debug/deps/hostile-b1b686ea4d9ea30a)
 
@@ -2410,8 +2416,8 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
 
 running 20 tests
 test an_entry_defined_in_a_microtask_is_refused_at_registration ... ok
-test an_idle_worker_preloads_the_last_bundle ... ok
 test a_bundle_that_queues_microtasks_is_never_preloaded ... ok
+test an_idle_worker_preloads_the_last_bundle ... ok
 test a_preloaded_bundle_never_leaks_into_another_renderer ... ok
 test idle_workers_are_counted ... ok
 test many_renders_on_a_small_pool_are_counted ... ok
@@ -2424,27 +2430,27 @@ test registration_never_sees_a_preloaded_bundle ... ok
 test renders_one_at_a_time_use_one_worker ... ok
 test replacing_a_bundle_drops_its_preloaded_copy ... ok
 test no_state_leaks_after_errors ... ok
-test stats_count_failures ... ok
 test overlapping_renders_grow_the_pool_up_to_its_size ... ok
+test stats_count_failures ... ok
 test runtimes_are_kept_without_an_idle_release ... ok
 test limit_errors_keep_the_pool_healthy ... ok
 test workers_going_idle_together_trim_once ... ok
 
-test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.37s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s
 
 [1m[32m     Running[0m tests/runner.rs (target/debug/deps/runner-b41e7b814870763a)
 
 running 20 tests
 test bad_json_is_reported_with_position ... ok
-test dropping_the_runner_stops_the_workers ... ok
 test async_entries_are_awaited ... ok
+test dropping_the_runner_stops_the_workers ... ok
 test invalid_options_are_rejected ... ok
 test entry_exceptions_are_sandbox_errors ... ok
 test measure_text_returns_all_canvas_fields ... ok
 test lone_surrogates_become_replacement_characters ... ok
 test non_string_output ... ok
-test pool_size_defaults_to_cpus_up_to_four ... ok
 test measuring_without_fonts_is_a_typed_error ... ok
+test pool_size_defaults_to_cpus_up_to_four ... ok
 test renders_concurrently_from_many_threads ... ok
 test renders_svg_with_measured_text ... ok
 test reregistering_replaces_the_bundle ... ok
@@ -2456,7 +2462,7 @@ test registration_checks_the_bundle ... ok
 test a_measure_text_loop_stops_at_the_time_limit ... ok
 test hostile_renderers_hit_limits_and_the_pool_recovers ... ok
 
-test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.94s
 
 [1m[32m     Running[0m tests/soak.rs (target/debug/deps/soak-005311120cf5fb48)
 
@@ -2474,22 +2480,22 @@ running 17 tests
 test data_urls_are_refused ... ok
 test bad_specs_are_typed_errors ... ok
 test a_bundle_registered_during_a_builtin_compile_wins ... ok
-test every_kind_of_load_is_refused_with_its_reason ... ok
 test japanese_labels_survive ... ok
-test dense_scatter_has_every_point ... ok
+test raster_features_fail_clearly ... ok
+test every_kind_of_load_is_refused_with_its_reason ... ok
 test timing_vega ... ignored, timing report; run explicitly in release mode
 test vega_and_vega_lite_are_builtins ... ok
-test raster_features_fail_clearly ... ok
+test dense_scatter_has_every_point ... ok
 test text_is_measured_by_the_host ... ok
-test vega_and_vega_lite_share_a_compile_and_render_alike ... ok
 test vega_bar_chart ... ok
+test vega_and_vega_lite_share_a_compile_and_render_alike ... ok
 test vega_lite_bar_chart ... ok
 test vega_lite_container_size_is_the_island ... ok
-test vega_soaks_up_no_state_between_specs ... ok
 test vega_and_vega_lite_share_a_preload ... ok
+test vega_soaks_up_no_state_between_specs ... ok
 test every_spec_renders_and_is_deterministic ... ok
 
-test result: ok. 16 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.23s
+test result: ok. 16 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.25s
 
 [1m[32m     Running[0m unittests src/lib.rs (target/debug/deps/surimono-fd7d40f95fb9f2ed)
 
@@ -2501,18 +2507,18 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 21 tests
 test bindgen::tests::a_getter_only_member_has_no_setter ... ok
+test bindgen::tests::errors_are_typed ... ok
 test bindgen::tests::listed_members_only ... ok
 test bindgen::tests::legacy_null_and_put_forwards ... ok
-test bindgen::tests::errors_are_typed ... ok
 test bindgen::tests::reflections_come_with_an_element_interface ... ok
 test codegen::tests::rust_names ... ok
 test codegen::tests::const_values ... ok
+test lexer::tests::identifiers_strings_comments ... ok
 test lexer::tests::numbers ... ok
 test lexer::tests::positions ... ok
-test lexer::tests::unterminated ... ok
 test model::tests::errors_name_the_file ... ok
+test lexer::tests::unterminated ... ok
 test model::tests::merge_order_is_by_file_name_not_input_order ... ok
-test lexer::tests::identifiers_strings_comments ... ok
 test parser::tests::errors_have_positions ... ok
 test parser::tests::interface_with_every_member_kind ... ok
 test parser::tests::nesting_up_to_the_cap_parses ... ok
@@ -2528,8 +2534,8 @@ test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 running 5 tests
 test interface_table_matches_the_list ... ok
-test stubs_are_implementable_one_member_at_a_time ... ok
 test mini_golden_is_current ... ok
+test stubs_are_implementable_one_member_at_a_time ... ok
 test checked_in_stubs_are_current ... ok
 test generation_is_deterministic ... ok
 
@@ -2550,10 +2556,10 @@ test file_list_matches_the_idl_directory ... ok
 test no_name_is_defined_twice ... ok
 test sha256_matches_known_vectors ... ok
 test sources_md_names_the_pinned_commit_and_every_file ... ok
-test parse_order_does_not_matter ... ok
-test vendored_files_match_the_checksums_in_sources_md ... ok
 test every_vendored_file_parses ... ok
+test parse_order_does_not_matter ... ok
 test printing_and_reparsing_gives_the_same_tree ... ok
+test vendored_files_match_the_checksums_in_sources_md ... ok
 test truncated_and_garbled_input_is_an_error_not_a_panic ... ok
 
 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.48s
@@ -2561,24 +2567,24 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 [1m[32m   Doc-tests[0m surimono
 
 running 10 tests
-test crates/surimono/src/options.rs - options::Limits (line 26) ... ok
 test crates/surimono/src/lib.rs - builtin_renderers (line 82) ... ok
+test crates/surimono/src/options.rs - options::Limits (line 26) ... ok
 test crates/surimono/src/lib.rs - (line 26) ... ok
-test crates/surimono/src/options.rs - options::Options (line 110) ... ok
 test crates/surimono/src/renderer.rs - renderer::Renderer (line 31) ... ok
+test crates/surimono/src/options.rs - options::Options (line 110) ... ok
 test crates/surimono/src/lib.rs - precompiled_builtins (line 101) ... ok
 test crates/surimono/src/options.rs - options::Options::bundle (line 264) ... ok
 test crates/surimono/src/renderer.rs - renderer::Renderer::render_islands_cancellable (line 357) ... ok
-test crates/surimono/src/renderer.rs - renderer::Renderer::render_page (line 453) ... ok
 test crates/surimono/src/resources.rs - resources::ResourceLoader (line 167) ... ok
+test crates/surimono/src/renderer.rs - renderer::Renderer::render_page (line 453) ... ok
 
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 
 [1m[32m   Doc-tests[0m surimono_core
 
 running 3 tests
-test crates/core/src/limits.rs - limits::Limits (line 15) ... ok
 test crates/core/src/sandbox.rs - sandbox::SandboxOptions (line 52) ... ok
+test crates/core/src/limits.rs - limits::Limits (line 15) ... ok
 test crates/core/src/lib.rs - (line 10) ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
