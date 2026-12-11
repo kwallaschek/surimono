@@ -12,7 +12,7 @@
 [1m[32m   Compiling[0m surimono v0.1.0 (/home/runner/work/surimono/surimono/crates/surimono)
 [1m[32m   Compiling[0m surimono-cli v0.1.0 (/home/runner/work/surimono/surimono/crates/cli)
 [1m[32m   Compiling[0m surimono-example-rust-islands v0.0.0 (/home/runner/work/surimono/surimono/examples/rust-islands)
-[1m[32m    Finished[0m `release` profile [optimized] target(s) in 23m 37s
+[1m[32m    Finished[0m `release` profile [optimized] target(s) in 24m 04s
 [1m[32m     Running[0m unittests src/lib.rs (target/release/deps/surimono-14a2ef113c155a5c)
 
 running 0 tests
@@ -71,21 +71,21 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 58 filtered out; fin
 
 running 1 test
 test soak_pages_10000_renders_flat_memory has been running for over 60 seconds
-soak-pages: 10000 renders in 211.752622701s
-soak-pages: after round   500  live heap    2570678 bytes, quiet    1727642  resident    20788 KiB
-soak-pages: after round  1000  live heap    2570806 bytes, quiet    1727770  resident    20860 KiB
-soak-pages: after round  1500  live heap    2570806 bytes, quiet    1727770  resident    20792 KiB
-soak-pages: after round  2000  live heap    2570806 bytes, quiet    1727770  resident    20764 KiB
-soak-pages: after round  2500  live heap    2570806 bytes, quiet    1727770  resident    20840 KiB
-soak-pages: after round  3000  live heap    2570934 bytes, quiet    1727898  resident    20780 KiB
-soak-pages: after round  3500  live heap    2570934 bytes, quiet    1727898  resident    20768 KiB
-soak-pages: after round  4000  live heap    2570934 bytes, quiet    1727898  resident    20760 KiB
-soak-pages: after round  4500  live heap    2570934 bytes, quiet    1727898  resident    20740 KiB
-soak-pages: after round  5000  live heap    2571190 bytes, quiet    1728154  resident    20876 KiB
+soak-pages: 10000 renders in 213.507604703s
+soak-pages: after round   500  live heap    2569622 bytes, quiet    1726586  resident    20680 KiB
+soak-pages: after round  1000  live heap    2570806 bytes, quiet    1727770  resident    20736 KiB
+soak-pages: after round  1500  live heap    2570806 bytes, quiet    1727770  resident    20784 KiB
+soak-pages: after round  2000  live heap    2570806 bytes, quiet    1727770  resident    20756 KiB
+soak-pages: after round  2500  live heap    2570806 bytes, quiet    1727770  resident    20768 KiB
+soak-pages: after round  3000  live heap    2570934 bytes, quiet    1727898  resident    20740 KiB
+soak-pages: after round  3500  live heap    2570934 bytes, quiet    1727898  resident    20804 KiB
+soak-pages: after round  4000  live heap    2570934 bytes, quiet    1727898  resident    20752 KiB
+soak-pages: after round  4500  live heap    2570934 bytes, quiet    1727898  resident    20772 KiB
+soak-pages: after round  5000  live heap    2571190 bytes, quiet    1728154  resident    20764 KiB
 soak-pages: quiet live heap from round 1000: 1727770 -> 1728154 bytes (+384, highest 1728154), limit +65536
 test soak_pages_10000_renders_flat_memory ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 211.76s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 213.51s
 
 [1m[32m     Running[0m tests/print_media.rs (target/release/deps/print_media-2336ce211d4650ce)
 
@@ -375,20 +375,20 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; fin
 
 running 2 tests
 test soak_nesting_32_deep_fits_the_default_stack ... ok
-soak-dom-handles: 2000 renders in 25.141090398s (12.570545ms per render)
-soak-dom-handles: resident memory before start Some(7608) KiB
-soak-dom-handles: after   250 renders  live heap    4136368 bytes  resident    23392 KiB
-soak-dom-handles: after   500 renders  live heap    4136464 bytes  resident    23392 KiB
-soak-dom-handles: after   750 renders  live heap    4136464 bytes  resident    23392 KiB
-soak-dom-handles: after  1000 renders  live heap    4136464 bytes  resident    23392 KiB
-soak-dom-handles: after  1250 renders  live heap    4136465 bytes  resident    23404 KiB
-soak-dom-handles: after  1500 renders  live heap    4136561 bytes  resident    23404 KiB
-soak-dom-handles: after  1750 renders  live heap    4136561 bytes  resident    23404 KiB
-soak-dom-handles: after  2000 renders  live heap    4136561 bytes  resident    23404 KiB
+soak-dom-handles: 2000 renders in 25.367932906s (12.683966ms per render)
+soak-dom-handles: resident memory before start Some(8336) KiB
+soak-dom-handles: after   250 renders  live heap    4136368 bytes  resident    23288 KiB
+soak-dom-handles: after   500 renders  live heap    4136464 bytes  resident    23288 KiB
+soak-dom-handles: after   750 renders  live heap    4136464 bytes  resident    23288 KiB
+soak-dom-handles: after  1000 renders  live heap    4136464 bytes  resident    23288 KiB
+soak-dom-handles: after  1250 renders  live heap    4136465 bytes  resident    23288 KiB
+soak-dom-handles: after  1500 renders  live heap    4136561 bytes  resident    23288 KiB
+soak-dom-handles: after  1750 renders  live heap    4136561 bytes  resident    23288 KiB
+soak-dom-handles: after  2000 renders  live heap    4136561 bytes  resident    23288 KiB
 soak-dom-handles: live heap from render 500 to 2000: 4136464 -> 4136561 bytes (+97 bytes, highest 4136561), limit +65536
 test soak_dom_handles_2000_renders_flat_memory ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 25.15s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 25.37s
 
 [1m[32m     Running[0m tests/stopping.rs (target/release/deps/stopping-cbe8e9738747d71f)
 
@@ -537,371 +537,371 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; fin
 [1m[32m     Running[0m tests/soak.rs (target/release/deps/soak-3470edfd8f6980c0)
 
 running 4 tests
-soak-echarts: 2000 renders in 32.900568924s (16.450284ms per render incl. 8 waits for idle workers), 3 callers, 2 workers, first SVG 24997 bytes
-soak-echarts: resident memory before start Some(14248) KiB
-soak-echarts: after   250 renders  live heap   20659556 bytes  resident    33272 KiB
-soak-echarts: after   500 renders  live heap   20659556 bytes  resident    33280 KiB
-soak-echarts: after   750 renders  live heap   20659556 bytes  resident    33280 KiB
-soak-echarts: after  1000 renders  live heap   20659556 bytes  resident    33280 KiB
-soak-echarts: after  1250 renders  live heap   20659556 bytes  resident    33280 KiB
-soak-echarts: after  1500 renders  live heap   20659556 bytes  resident    33296 KiB
-soak-echarts: after  1750 renders  live heap   20659556 bytes  resident    33296 KiB
-soak-echarts: after  2000 renders  live heap   20659556 bytes  resident    33296 KiB
+soak-echarts: 2000 renders in 32.852688452s (16.426344ms per render incl. 8 waits for idle workers), 3 callers, 2 workers, first SVG 24997 bytes
+soak-echarts: resident memory before start Some(14120) KiB
+soak-echarts: after   250 renders  live heap   20659556 bytes  resident    33324 KiB
+soak-echarts: after   500 renders  live heap   20659556 bytes  resident    33340 KiB
+soak-echarts: after   750 renders  live heap   20659556 bytes  resident    33344 KiB
+soak-echarts: after  1000 renders  live heap   20659556 bytes  resident    33344 KiB
+soak-echarts: after  1250 renders  live heap   20659556 bytes  resident    33344 KiB
+soak-echarts: after  1500 renders  live heap   20659556 bytes  resident    33344 KiB
+soak-echarts: after  1750 renders  live heap   20659556 bytes  resident    33344 KiB
+soak-echarts: after  2000 renders  live heap   20659556 bytes  resident    33344 KiB
 soak-echarts: RunnerStats { renders: 2000, failed_renders: 20, preloaded_renders: 33, idle_workers: 2, workers: 2, runtimes: 2, memory_trims: 0 }
 soak-echarts: live heap from render 500 to 2000: 20659556 -> 20659556 bytes (+0 bytes, highest 20659556), limit +65536
 soak-echarts: teardown leaks TeardownLeaks { runtimes: 0, objects: 0, bytes: 0 } (before the soak TeardownLeaks { runtimes: 0, objects: 0, bytes: 0 })
-soak-echarts: peak resident 33296 KiB, bound 341928 KiB
+soak-echarts: peak resident 33344 KiB, bound 341800 KiB
 test soak_echarts_2000_renders_flat_memory ... ok
 test soak_10000_renders_flat_memory has been running for over 60 seconds
 test soak_idle_release_3000_renders_flat_memory has been running for over 60 seconds
 test soak_vega_lite_600_renders_flat_memory has been running for over 60 seconds
-soak: 10000 renders in 34.924740133s (3.492474ms per render incl. 20 waits for idle workers), 3 callers, 2 workers, first SVG 16495 bytes
-soak: resident memory before start Some(20512) KiB
-soak: after   500 renders  live heap   10812193 bytes  resident    25536 KiB
-soak: after  1000 renders  live heap   10812193 bytes  resident    25536 KiB
-soak: after  1500 renders  live heap   10812193 bytes  resident    25536 KiB
-soak: after  2000 renders  live heap   10812193 bytes  resident    25536 KiB
-soak: after  2500 renders  live heap   10812193 bytes  resident    25536 KiB
-soak: after  3000 renders  live heap   10812193 bytes  resident    25588 KiB
-soak: after  3500 renders  live heap   10812193 bytes  resident    25588 KiB
-soak: after  4000 renders  live heap   10812193 bytes  resident    25568 KiB
-soak: after  4500 renders  live heap   10812193 bytes  resident    25592 KiB
-soak: after  5000 renders  live heap   10812193 bytes  resident    25632 KiB
-soak: after  5500 renders  live heap   10812193 bytes  resident    25632 KiB
-soak: after  6000 renders  live heap   10812193 bytes  resident    25632 KiB
-soak: after  6500 renders  live heap   10812193 bytes  resident    25608 KiB
-soak: after  7000 renders  live heap   10812193 bytes  resident    25632 KiB
-soak: after  7500 renders  live heap   10812193 bytes  resident    25628 KiB
-soak: after  8000 renders  live heap   10812193 bytes  resident    25628 KiB
-soak: after  8500 renders  live heap   10812193 bytes  resident    25604 KiB
-soak: after  9000 renders  live heap   10812193 bytes  resident    25628 KiB
-soak: after  9500 renders  live heap   10812193 bytes  resident    25604 KiB
-soak: after 10000 renders  live heap   10812193 bytes  resident    25604 KiB
-soak: RunnerStats { renders: 10000, failed_renders: 250, preloaded_renders: 311, idle_workers: 2, workers: 2, runtimes: 2, memory_trims: 0 }
-soak: live heap from render 2000 to 10000: 10812193 -> 10812193 bytes (+0 bytes, highest 10812193), limit +65536
+soak: 10000 renders in 34.915752595s (3.491575ms per render incl. 20 waits for idle workers), 3 callers, 2 workers, first SVG 16495 bytes
+soak: resident memory before start Some(20560) KiB
+soak: after   500 renders  live heap   10812065 bytes  resident    25584 KiB
+soak: after  1000 renders  live heap   10812065 bytes  resident    25584 KiB
+soak: after  1500 renders  live heap   10812065 bytes  resident    25584 KiB
+soak: after  2000 renders  live heap   10812065 bytes  resident    25616 KiB
+soak: after  2500 renders  live heap   10812065 bytes  resident    25632 KiB
+soak: after  3000 renders  live heap   10812065 bytes  resident    25616 KiB
+soak: after  3500 renders  live heap   10812065 bytes  resident    25616 KiB
+soak: after  4000 renders  live heap   10812065 bytes  resident    25616 KiB
+soak: after  4500 renders  live heap   10812065 bytes  resident    25616 KiB
+soak: after  5000 renders  live heap   10812065 bytes  resident    25616 KiB
+soak: after  5500 renders  live heap   10812065 bytes  resident    25632 KiB
+soak: after  6000 renders  live heap   10812065 bytes  resident    25632 KiB
+soak: after  6500 renders  live heap   10812065 bytes  resident    25616 KiB
+soak: after  7000 renders  live heap   10812065 bytes  resident    25632 KiB
+soak: after  7500 renders  live heap   10812065 bytes  resident    25632 KiB
+soak: after  8000 renders  live heap   10812065 bytes  resident    25632 KiB
+soak: after  8500 renders  live heap   10812065 bytes  resident    25616 KiB
+soak: after  9000 renders  live heap   10812065 bytes  resident    25632 KiB
+soak: after  9500 renders  live heap   10812065 bytes  resident    25616 KiB
+soak: after 10000 renders  live heap   10812065 bytes  resident    25632 KiB
+soak: RunnerStats { renders: 10000, failed_renders: 250, preloaded_renders: 332, idle_workers: 2, workers: 2, runtimes: 2, memory_trims: 0 }
+soak: live heap from render 2000 to 10000: 10812065 -> 10812065 bytes (+0 bytes, highest 10812065), limit +65536
 soak: teardown leaks TeardownLeaks { runtimes: 0, objects: 0, bytes: 0 } (before the soak TeardownLeaks { runtimes: 0, objects: 0, bytes: 0 })
-soak: peak resident 25632 KiB, bound 217120 KiB
+soak: peak resident 25632 KiB, bound 217168 KiB
 test soak_10000_renders_flat_memory ... ok
-soak-idle-release: 3000 renders in 19.591458314s (6.530486ms per render incl. 300 waits for idle workers), 3 callers, 2 workers, first SVG 16495 bytes
-soak-idle-release: resident memory before start Some(35408) KiB
-soak-idle-release: after    10 renders  live heap   10266468 bytes  resident    34576 KiB
-soak-idle-release: after    20 renders  live heap   10266468 bytes  resident    34608 KiB
-soak-idle-release: after    30 renders  live heap   10266468 bytes  resident    34608 KiB
-soak-idle-release: after    40 renders  live heap   10266468 bytes  resident    34616 KiB
-soak-idle-release: after    50 renders  live heap   10266468 bytes  resident    34616 KiB
-soak-idle-release: after    60 renders  live heap   10266468 bytes  resident    34616 KiB
-soak-idle-release: after    70 renders  live heap   10266468 bytes  resident    34616 KiB
-soak-idle-release: after    80 renders  live heap   10266468 bytes  resident    34616 KiB
-soak-idle-release: after    90 renders  live heap   10266468 bytes  resident    34616 KiB
-soak-idle-release: after   100 renders  live heap   10266468 bytes  resident    38716 KiB
-soak-idle-release: after   110 renders  live heap   10266468 bytes  resident    38716 KiB
-soak-idle-release: after   120 renders  live heap   10266468 bytes  resident    38716 KiB
-soak-idle-release: after   130 renders  live heap   10266468 bytes  resident    38716 KiB
-soak-idle-release: after   140 renders  live heap   10266468 bytes  resident    38724 KiB
-soak-idle-release: after   150 renders  live heap   10266468 bytes  resident    38724 KiB
-soak-idle-release: after   160 renders  live heap   10266468 bytes  resident    38732 KiB
-soak-idle-release: after   170 renders  live heap   10266468 bytes  resident    38732 KiB
-soak-idle-release: after   180 renders  live heap   10266468 bytes  resident    38728 KiB
-soak-idle-release: after   190 renders  live heap   10266468 bytes  resident    38728 KiB
-soak-idle-release: after   200 renders  live heap   10266468 bytes  resident    34632 KiB
-soak-idle-release: after   210 renders  live heap   10266468 bytes  resident    34632 KiB
-soak-idle-release: after   220 renders  live heap   10266468 bytes  resident    34632 KiB
-soak-idle-release: after   230 renders  live heap   10266468 bytes  resident    34632 KiB
-soak-idle-release: after   240 renders  live heap   10266468 bytes  resident    34632 KiB
-soak-idle-release: after   250 renders  live heap   10266468 bytes  resident    34632 KiB
-soak-idle-release: after   260 renders  live heap   10266468 bytes  resident    34632 KiB
-soak-idle-release: after   270 renders  live heap   10266468 bytes  resident    34632 KiB
-soak-idle-release: after   280 renders  live heap   10266468 bytes  resident    34632 KiB
-soak-idle-release: after   290 renders  live heap   10266468 bytes  resident    34632 KiB
-soak-idle-release: after   300 renders  live heap   10266468 bytes  resident    38728 KiB
-soak-idle-release: after   310 renders  live heap   10266468 bytes  resident    38728 KiB
-soak-idle-release: after   320 renders  live heap   10266468 bytes  resident    38728 KiB
-soak-idle-release: after   330 renders  live heap   10266468 bytes  resident    38728 KiB
-soak-idle-release: after   340 renders  live heap   10266468 bytes  resident    38728 KiB
-soak-idle-release: after   350 renders  live heap   10266468 bytes  resident    38728 KiB
-soak-idle-release: after   360 renders  live heap   10266468 bytes  resident    38728 KiB
-soak-idle-release: after   370 renders  live heap   10266468 bytes  resident    38728 KiB
-soak-idle-release: after   380 renders  live heap   10266468 bytes  resident    38728 KiB
-soak-idle-release: after   390 renders  live heap   10266468 bytes  resident    38732 KiB
-soak-idle-release: after   400 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   410 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   420 renders  live heap   10266468 bytes  resident    29496 KiB
-soak-idle-release: after   430 renders  live heap   10266468 bytes  resident    29496 KiB
-soak-idle-release: after   440 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   450 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   460 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   470 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   480 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   490 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   500 renders  live heap   10266468 bytes  resident    33596 KiB
-soak-idle-release: after   510 renders  live heap   10266468 bytes  resident    33596 KiB
-soak-idle-release: after   520 renders  live heap   10266468 bytes  resident    33596 KiB
-soak-idle-release: after   530 renders  live heap   10266468 bytes  resident    33596 KiB
-soak-idle-release: after   540 renders  live heap   10266468 bytes  resident    33596 KiB
-soak-idle-release: after   550 renders  live heap   10266468 bytes  resident    33596 KiB
-soak-idle-release: after   560 renders  live heap   10266468 bytes  resident    33596 KiB
-soak-idle-release: after   570 renders  live heap   10266468 bytes  resident    33596 KiB
-soak-idle-release: after   580 renders  live heap   10266468 bytes  resident    33600 KiB
-soak-idle-release: after   590 renders  live heap   10266468 bytes  resident    33600 KiB
-soak-idle-release: after   600 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   610 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   620 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   630 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   640 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   650 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   660 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   670 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   680 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   690 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   700 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   710 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   720 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   730 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   740 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   750 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   760 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   770 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   780 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   790 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after   800 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after   810 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after   820 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after   830 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after   840 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after   850 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after   860 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after   870 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after   880 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after   890 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after   900 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   910 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   920 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   930 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   940 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   950 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   960 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   970 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   980 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after   990 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  1000 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1010 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1020 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1030 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1040 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1050 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1060 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1070 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1080 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1090 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1100 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1110 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1120 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1130 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  1140 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  1150 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  1160 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  1170 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  1180 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  1190 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  1200 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1210 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1220 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1230 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1240 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1250 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1260 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1270 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1280 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1290 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1300 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1310 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1320 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1330 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1340 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1350 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1360 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1370 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1380 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1390 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1400 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1410 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1420 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1430 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1440 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1450 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1460 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1470 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1480 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1490 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1500 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1510 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1520 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1530 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1540 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1550 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1560 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1570 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1580 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1590 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1600 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1610 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1620 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1630 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1640 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1650 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1660 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1670 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1680 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1690 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1700 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  1710 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  1720 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  1730 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1740 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1750 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1760 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1770 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1780 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1790 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1800 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1810 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1820 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1830 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1840 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1850 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1860 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1870 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1880 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1890 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  1900 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1910 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1920 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1930 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1940 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1950 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1960 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1970 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1980 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  1990 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2000 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2010 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2020 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2030 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2040 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2050 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2060 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2070 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2080 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2090 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2100 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2110 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2120 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2130 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2140 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2150 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2160 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2170 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2180 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2190 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2200 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2210 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2220 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2230 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2240 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2250 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2260 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2270 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2280 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2290 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2300 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2310 renders  live heap   10266468 bytes  resident    29712 KiB
-soak-idle-release: after  2320 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2330 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2340 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2350 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2360 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2370 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2380 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2390 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2400 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2410 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2420 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2430 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2440 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2450 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2460 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2470 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2480 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2490 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2500 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2510 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2520 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2530 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2540 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2550 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2560 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2570 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2580 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2590 renders  live heap   10266468 bytes  resident    29500 KiB
-soak-idle-release: after  2600 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2610 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2620 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2630 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2640 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2650 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2660 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2670 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2680 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2690 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: after  2700 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2710 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2720 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2730 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2740 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2750 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2760 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2770 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2780 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2790 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2800 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after  2810 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after  2820 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after  2830 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after  2840 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after  2850 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after  2860 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after  2870 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after  2880 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after  2890 renders  live heap   10266468 bytes  resident    25404 KiB
-soak-idle-release: after  2900 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2910 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2920 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2930 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2940 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2950 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2960 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2970 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2980 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  2990 renders  live heap   10266468 bytes  resident    29504 KiB
-soak-idle-release: after  3000 renders  live heap   10266468 bytes  resident    25408 KiB
-soak-idle-release: RunnerStats { renders: 3000, failed_renders: 75, preloaded_renders: 81, idle_workers: 2, workers: 2, runtimes: 0, memory_trims: 300 }
+soak-idle-release: 3000 renders in 19.559075321s (6.519691ms per render incl. 300 waits for idle workers), 3 callers, 2 workers, first SVG 16495 bytes
+soak-idle-release: resident memory before start Some(35436) KiB
+soak-idle-release: after    10 renders  live heap   10266340 bytes  resident    34900 KiB
+soak-idle-release: after    20 renders  live heap   10266340 bytes  resident    34912 KiB
+soak-idle-release: after    30 renders  live heap   10266340 bytes  resident    34916 KiB
+soak-idle-release: after    40 renders  live heap   10266340 bytes  resident    34924 KiB
+soak-idle-release: after    50 renders  live heap   10266340 bytes  resident    34940 KiB
+soak-idle-release: after    60 renders  live heap   10266340 bytes  resident    34944 KiB
+soak-idle-release: after    70 renders  live heap   10266340 bytes  resident    34952 KiB
+soak-idle-release: after    80 renders  live heap   10266340 bytes  resident    34948 KiB
+soak-idle-release: after    90 renders  live heap   10266340 bytes  resident    34948 KiB
+soak-idle-release: after   100 renders  live heap   10266340 bytes  resident    29804 KiB
+soak-idle-release: after   110 renders  live heap   10266340 bytes  resident    29808 KiB
+soak-idle-release: after   120 renders  live heap   10266340 bytes  resident    29812 KiB
+soak-idle-release: after   130 renders  live heap   10266340 bytes  resident    29816 KiB
+soak-idle-release: after   140 renders  live heap   10266340 bytes  resident    29816 KiB
+soak-idle-release: after   150 renders  live heap   10266340 bytes  resident    29820 KiB
+soak-idle-release: after   160 renders  live heap   10266340 bytes  resident    29816 KiB
+soak-idle-release: after   170 renders  live heap   10266340 bytes  resident    29824 KiB
+soak-idle-release: after   180 renders  live heap   10266340 bytes  resident    29828 KiB
+soak-idle-release: after   190 renders  live heap   10266340 bytes  resident    29828 KiB
+soak-idle-release: after   200 renders  live heap   10266340 bytes  resident    29824 KiB
+soak-idle-release: after   210 renders  live heap   10266340 bytes  resident    29828 KiB
+soak-idle-release: after   220 renders  live heap   10266340 bytes  resident    29832 KiB
+soak-idle-release: after   230 renders  live heap   10266340 bytes  resident    29828 KiB
+soak-idle-release: after   240 renders  live heap   10266340 bytes  resident    29832 KiB
+soak-idle-release: after   250 renders  live heap   10266340 bytes  resident    29836 KiB
+soak-idle-release: after   260 renders  live heap   10266340 bytes  resident    29828 KiB
+soak-idle-release: after   270 renders  live heap   10266340 bytes  resident    29832 KiB
+soak-idle-release: after   280 renders  live heap   10266340 bytes  resident    29836 KiB
+soak-idle-release: after   290 renders  live heap   10266340 bytes  resident    29832 KiB
+soak-idle-release: after   300 renders  live heap   10266340 bytes  resident    29832 KiB
+soak-idle-release: after   310 renders  live heap   10266340 bytes  resident    29836 KiB
+soak-idle-release: after   320 renders  live heap   10266340 bytes  resident    29836 KiB
+soak-idle-release: after   330 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   340 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   350 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   360 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   370 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   380 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   390 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   400 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   410 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   420 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   430 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   440 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   450 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   460 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   470 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   480 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   490 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   500 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   510 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   520 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   530 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   540 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   550 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   560 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   570 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   580 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   590 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   600 renders  live heap   10266468 bytes  resident    25736 KiB
+soak-idle-release: after   610 renders  live heap   10266468 bytes  resident    25736 KiB
+soak-idle-release: after   620 renders  live heap   10266468 bytes  resident    25736 KiB
+soak-idle-release: after   630 renders  live heap   10266468 bytes  resident    25736 KiB
+soak-idle-release: after   640 renders  live heap   10266468 bytes  resident    25736 KiB
+soak-idle-release: after   650 renders  live heap   10266468 bytes  resident    25740 KiB
+soak-idle-release: after   660 renders  live heap   10266468 bytes  resident    25740 KiB
+soak-idle-release: after   670 renders  live heap   10266468 bytes  resident    25736 KiB
+soak-idle-release: after   680 renders  live heap   10266468 bytes  resident    25736 KiB
+soak-idle-release: after   690 renders  live heap   10266468 bytes  resident    25736 KiB
+soak-idle-release: after   700 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   710 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   720 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   730 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   740 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   750 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   760 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   770 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   780 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   790 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   800 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   810 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   820 renders  live heap   10266468 bytes  resident    29940 KiB
+soak-idle-release: after   830 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   840 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   850 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   860 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after   870 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   880 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   890 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   900 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   910 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   920 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   930 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   940 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   950 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   960 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   970 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   980 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after   990 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1000 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1010 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1020 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1030 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1040 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1050 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1060 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1070 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1080 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1090 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1100 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1110 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1120 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1130 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1140 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1150 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1160 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1170 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1180 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1190 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1200 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1210 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1220 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1230 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1240 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1250 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1260 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1270 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1280 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1290 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1300 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1310 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1320 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1330 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1340 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1350 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1360 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1370 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1380 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1390 renders  live heap   10266468 bytes  resident    33928 KiB
+soak-idle-release: after  1400 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1410 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1420 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1430 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1440 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1450 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after  1460 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1470 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1480 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1490 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1500 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1510 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1520 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1530 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1540 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1550 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1560 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1570 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1580 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1590 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1600 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1610 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1620 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1630 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1640 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1650 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1660 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1670 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1680 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1690 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1700 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1710 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1720 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1730 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1740 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1750 renders  live heap   10266468 bytes  resident    29832 KiB
+soak-idle-release: after  1760 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after  1770 renders  live heap   10266468 bytes  resident    29836 KiB
+soak-idle-release: after  1780 renders  live heap   10266468 bytes  resident    29848 KiB
+soak-idle-release: after  1790 renders  live heap   10266468 bytes  resident    29852 KiB
+soak-idle-release: after  1800 renders  live heap   10266468 bytes  resident    25760 KiB
+soak-idle-release: after  1810 renders  live heap   10266468 bytes  resident    25760 KiB
+soak-idle-release: after  1820 renders  live heap   10266468 bytes  resident    25756 KiB
+soak-idle-release: after  1830 renders  live heap   10266468 bytes  resident    25756 KiB
+soak-idle-release: after  1840 renders  live heap   10266468 bytes  resident    25756 KiB
+soak-idle-release: after  1850 renders  live heap   10266468 bytes  resident    25756 KiB
+soak-idle-release: after  1860 renders  live heap   10266468 bytes  resident    25760 KiB
+soak-idle-release: after  1870 renders  live heap   10266468 bytes  resident    25760 KiB
+soak-idle-release: after  1880 renders  live heap   10266468 bytes  resident    25760 KiB
+soak-idle-release: after  1890 renders  live heap   10266468 bytes  resident    25760 KiB
+soak-idle-release: after  1900 renders  live heap   10266468 bytes  resident    29856 KiB
+soak-idle-release: after  1910 renders  live heap   10266468 bytes  resident    29856 KiB
+soak-idle-release: after  1920 renders  live heap   10266468 bytes  resident    29856 KiB
+soak-idle-release: after  1930 renders  live heap   10266468 bytes  resident    29856 KiB
+soak-idle-release: after  1940 renders  live heap   10266468 bytes  resident    29856 KiB
+soak-idle-release: after  1950 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  1960 renders  live heap   10266468 bytes  resident    29920 KiB
+soak-idle-release: after  1970 renders  live heap   10266468 bytes  resident    29856 KiB
+soak-idle-release: after  1980 renders  live heap   10266468 bytes  resident    29856 KiB
+soak-idle-release: after  1990 renders  live heap   10266468 bytes  resident    29856 KiB
+soak-idle-release: after  2000 renders  live heap   10266468 bytes  resident    25760 KiB
+soak-idle-release: after  2010 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2020 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2030 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2040 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2050 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2060 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2070 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2080 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2090 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2100 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2110 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2120 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2130 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2140 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2150 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2160 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2170 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2180 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2190 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2200 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2210 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2220 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2230 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2240 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2250 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2260 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2270 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2280 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2290 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2300 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2310 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2320 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2330 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2340 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2350 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2360 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2370 renders  live heap   10266468 bytes  resident    29932 KiB
+soak-idle-release: after  2380 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2390 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2400 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2410 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2420 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2430 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2440 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2450 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2460 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2470 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2480 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2490 renders  live heap   10266468 bytes  resident    25764 KiB
+soak-idle-release: after  2500 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2510 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2520 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2530 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2540 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2550 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2560 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2570 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2580 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2590 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2600 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2610 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2620 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2630 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2640 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2650 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2660 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2670 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2680 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2690 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2700 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2710 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2720 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2730 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2740 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2750 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2760 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2770 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2780 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2790 renders  live heap   10266468 bytes  resident    29860 KiB
+soak-idle-release: after  2800 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2810 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2820 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2830 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2840 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2850 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2860 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2870 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2880 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2890 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: after  2900 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2910 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2920 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2930 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2940 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2950 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2960 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2970 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2980 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  2990 renders  live heap   10266468 bytes  resident    29864 KiB
+soak-idle-release: after  3000 renders  live heap   10266468 bytes  resident    25768 KiB
+soak-idle-release: RunnerStats { renders: 3000, failed_renders: 75, preloaded_renders: 88, idle_workers: 2, workers: 2, runtimes: 0, memory_trims: 300 }
 soak-idle-release: live heap from render 500 to 3000: 10266468 -> 10266468 bytes (+0 bytes, highest 10266468), limit +65536
 soak-idle-release: teardown leaks TeardownLeaks { runtimes: 0, objects: 0, bytes: 0 } (before the soak TeardownLeaks { runtimes: 0, objects: 0, bytes: 0 })
-soak-idle-release: peak resident 38732 KiB, bound 232016 KiB
+soak-idle-release: peak resident 34952 KiB, bound 232044 KiB
 test soak_idle_release_3000_renders_flat_memory ... ok
-soak-vega-lite: 600 renders in 12.785765374s (21.309608ms per render incl. 4 waits for idle workers), 3 callers, 2 workers, first SVG 9870 bytes
-soak-vega-lite: resident memory before start Some(35212) KiB
-soak-vega-lite: after   150 renders  live heap   21605325 bytes  resident    43584 KiB
-soak-vega-lite: after   300 renders  live heap   21605325 bytes  resident    43584 KiB
-soak-vega-lite: after   450 renders  live heap   21605325 bytes  resident    43584 KiB
-soak-vega-lite: after   600 renders  live heap   21605325 bytes  resident    43584 KiB
-soak-vega-lite: RunnerStats { renders: 600, failed_renders: 6, preloaded_renders: 6, idle_workers: 2, workers: 2, runtimes: 2, memory_trims: 0 }
-soak-vega-lite: live heap from render 300 to 600: 21605325 -> 21605325 bytes (+0 bytes, highest 21605325), limit +65536
+soak-vega-lite: 600 renders in 12.758047057s (21.263411ms per render incl. 4 waits for idle workers), 3 callers, 2 workers, first SVG 9870 bytes
+soak-vega-lite: resident memory before start Some(35572) KiB
+soak-vega-lite: after   150 renders  live heap   21605165 bytes  resident    44384 KiB
+soak-vega-lite: after   300 renders  live heap   21605165 bytes  resident    44384 KiB
+soak-vega-lite: after   450 renders  live heap   21605165 bytes  resident    44384 KiB
+soak-vega-lite: after   600 renders  live heap   21605165 bytes  resident    44384 KiB
+soak-vega-lite: RunnerStats { renders: 600, failed_renders: 6, preloaded_renders: 8, idle_workers: 2, workers: 2, runtimes: 2, memory_trims: 0 }
+soak-vega-lite: live heap from render 300 to 600: 21605165 -> 21605165 bytes (+0 bytes, highest 21605165), limit +65536
 soak-vega-lite: teardown leaks TeardownLeaks { runtimes: 0, objects: 0, bytes: 0 } (before the soak TeardownLeaks { runtimes: 0, objects: 0, bytes: 0 })
-soak-vega-lite: peak resident 43584 KiB, bound 362892 KiB
+soak-vega-lite: peak resident 44384 KiB, bound 363252 KiB
 test soak_vega_lite_600_renders_flat_memory ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 100.24s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 100.12s
 
 [1m[32m     Running[0m tests/vega.rs (target/release/deps/vega-bd40e1fe4b01abaf)
 
@@ -975,26 +975,26 @@ count-tests: 7 tests passed (at least 6 expected)
 [1m[32m   Compiling[0m surimono-core v0.1.0 (/home/runner/work/surimono/surimono/crates/core)
 [1m[32m   Compiling[0m surimono-webidl v0.1.0 (/home/runner/work/surimono/surimono/crates/webidl)
 [1m[32m   Compiling[0m surimono-dom v0.1.0 (/home/runner/work/surimono/surimono/crates/dom)
-[1m[32m    Finished[0m `release` profile [optimized] target(s) in 1m 12s
+[1m[32m    Finished[0m `release` profile [optimized] target(s) in 1m 13s
 [1m[32m     Running[0m tests/layout_soak.rs (target/release/deps/layout_soak-f514f39df45c9a43)
 
 running 1 test
 test soak_raikiri_layouts_10000_renders_flat_memory has been running for over 60 seconds
-soak-raikiri-layout: 10000 renders, 20000 layouts in 126.513053677s (12.651305ms per render)
-soak-raikiri-layout: after   1000 renders  live heap    4866977 bytes  resident    30692 KiB
-soak-raikiri-layout: after   2000 renders  live heap    4875169 bytes  resident    30696 KiB
-soak-raikiri-layout: after   3000 renders  live heap    4880569 bytes  resident    30696 KiB
-soak-raikiri-layout: after   4000 renders  live heap    4858977 bytes  resident    30696 KiB
-soak-raikiri-layout: after   5000 renders  live heap    4867073 bytes  resident    30696 KiB
-soak-raikiri-layout: after   6000 renders  live heap    4875265 bytes  resident    30696 KiB
-soak-raikiri-layout: after   7000 renders  live heap    4880665 bytes  resident    30696 KiB
-soak-raikiri-layout: after   8000 renders  live heap    4863121 bytes  resident    30696 KiB
-soak-raikiri-layout: after   9000 renders  live heap    4867169 bytes  resident    30696 KiB
-soak-raikiri-layout: after  10000 renders  live heap    4876809 bytes  resident    30696 KiB
+soak-raikiri-layout: 10000 renders, 20000 layouts in 126.260667417s (12.626066ms per render)
+soak-raikiri-layout: after   1000 renders  live heap    4866977 bytes  resident    30708 KiB
+soak-raikiri-layout: after   2000 renders  live heap    4875169 bytes  resident    30716 KiB
+soak-raikiri-layout: after   3000 renders  live heap    4880569 bytes  resident    30716 KiB
+soak-raikiri-layout: after   4000 renders  live heap    4858977 bytes  resident    30716 KiB
+soak-raikiri-layout: after   5000 renders  live heap    4867073 bytes  resident    30720 KiB
+soak-raikiri-layout: after   6000 renders  live heap    4875265 bytes  resident    30720 KiB
+soak-raikiri-layout: after   7000 renders  live heap    4880665 bytes  resident    30720 KiB
+soak-raikiri-layout: after   8000 renders  live heap    4863121 bytes  resident    30720 KiB
+soak-raikiri-layout: after   9000 renders  live heap    4867169 bytes  resident    30720 KiB
+soak-raikiri-layout: after  10000 renders  live heap    4876809 bytes  resident    30720 KiB
 soak-raikiri-layout: live heap from render 2000 to 10000: 4875169 -> 4876809 bytes (+1640, highest 4880665), limit +65536
-soak-raikiri-layout: resident from render 2000 to 10000: 30696 -> 30696 KiB (highest 30696), limit +8192
+soak-raikiri-layout: resident from render 2000 to 10000: 30716 -> 30720 KiB (highest 30720), limit +8192
 test soak_raikiri_layouts_10000_renders_flat_memory ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 126.52s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 126.27s
 
 count-tests: 1 tests passed (at least 1 expected)
