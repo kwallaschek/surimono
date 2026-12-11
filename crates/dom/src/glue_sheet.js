@@ -77,12 +77,13 @@
       at = end + 1;
     }
   }
-  function newSheet(owner, text) {
+  // A style element's sheet is its text's now: its rules are read at once, into
+  // one string as a linked sheet's are, a record made per rule asked for.
+  function newSheet(owner) {
     const s = sheetRecord(owner);
-    s.rules = list();
-    eachRule(n.cssRules(text), (kind, prelude, rule) => {
-      add(s.rules, makeRule(s, kind, prelude, rule));
-    });
+    s.rules = undefined;
+    s.lazy = undefined;
+    lazyOf(s);
     return s;
   }
   // Its rule list and media list are made when first asked for: a page with
@@ -104,15 +105,15 @@
     }
     return s.list;
   }
-  // A linked sheet's rules: one string and its fields' offsets, a record made
-  // per rule asked for, all of them on an edit (DESIGN.md, "Linked sheets").
+  // A sheet's rules: one string and its fields' offsets, a record made per
+  // rule asked for, all of them on an edit (DESIGN.md, "Linked sheets").
   const Int32ArrayCtor = Int32Array;
   const lastIndexOf = String.prototype.lastIndexOf;
   // `\0kind\0n\0text` per rule, then `\0count` (src/sheet.rs): only where
   // each rule starts is kept, 4 bytes a rule.
   function lazyOf(s) {
     if (s.lazy === undefined) {
-      const joined = D.call(OP_linkSheetRules, s.owner.g, s.owner.h);
+      const joined = D.call(s.link ? OP_linkSheetRules : OP_styleSheetRules, s.owner.g, s.owner.h);
       const end = apply(lastIndexOf, joined, ['\0']);
       const n = +apply(slice, joined, [end + 1]);
       const starts = new Int32ArrayCtor(n + 1);
@@ -166,7 +167,7 @@
     if (!connected(e) || !cssType(e)) return null;
     const g = generation(e);
     if (e.sheet === undefined || e.sheetGeneration !== g) {
-      e.sheet = newSheet(e, D.call(OP_sheetText, e.g, e.h));
+      e.sheet = newSheet(e);
       e.sheetGeneration = g;
     }
     return e.sheet.w;
@@ -306,8 +307,9 @@
     if (fields === undefined) return;
     eachRule(fields, (kind, prelude, rule) => {
       if (kind !== 1) return;
+      const rules = rulesOf(s);
       let at = 0;
-      while (s.rules[at] !== r) at++;
+      while (rules[at] !== r) at++;
       if (printed(s)) {
         D.call(OP_sheetDelete, s.owner.g, s.owner.h, at);
         D.call(OP_sheetInsert, s.owner.g, s.owner.h, at, rule);

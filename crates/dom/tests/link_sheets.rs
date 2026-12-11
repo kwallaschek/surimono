@@ -511,3 +511,18 @@ fn reading_a_sheet_past_the_scripts_room_is_a_memory_limit() {
     let (out, _) = run_with(&html, limits(), |_| Some(Arc::clone(&real)));
     assert_eq!(out.unwrap(), "60000");
 }
+
+#[test]
+fn a_linked_rules_selector_can_be_written() {
+    // P2-DOM-32: on #228's head, setting `selectorText` on a rule of a sheet
+    // whose rules were never all made threw a TypeError. Chromium 153 gives
+    // `.y { margin: 1px; }` (CSSOM §6.4.3).
+    assert_eq!(
+        run(&page(
+            "<link rel=stylesheet href=a.css>",
+            "",
+            r#"var r=document.styleSheets[0].cssRules[1];r.selectorText=".y";o.textContent=[r.selectorText,r.cssText,document.styleSheets[0].cssRules.length].join("|")"#
+        )),
+        ".y|.y { margin: 1px; }|2"
+    );
+}
