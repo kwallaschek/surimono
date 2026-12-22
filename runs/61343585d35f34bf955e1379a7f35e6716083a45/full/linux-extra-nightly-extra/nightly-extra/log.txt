@@ -8,7 +8,7 @@
 [1m[32m   Compiling[0m rquickjs v0.14.0
 [1m[32m   Compiling[0m surimono-dom v0.1.0 (/home/runner/work/surimono/surimono/crates/dom)
 [1m[32m   Compiling[0m surimono-wpt-runner v0.0.0 (/home/runner/work/surimono/surimono/wpt/runner)
-[1m[32m    Finished[0m `dev` profile [optimized + debuginfo] target(s) in 56.59s
+[1m[32m    Finished[0m `dev` profile [optimized + debuginfo] target(s) in 47.00s
 [2/1101] OK html/webappapis/timers/clearinterval-from-callback.any.html
 [1/1101] OK html/webappapis/timers/arguments.html
 [3/1101] OK html/webappapis/timers/cleartimeout-clearinterval.any.html
@@ -43,8 +43,8 @@
 [32/1101] OK dom/nodes/CharacterData-surrogates.html
 [33/1101] OK dom/nodes/ChildNode-after.html
 [34/1101] OK dom/nodes/ChildNode-before.html
-[36/1101] OK dom/nodes/Comment-constructor.html
 [35/1101] OK dom/nodes/ChildNode-replaceWith.html
+[36/1101] OK dom/nodes/Comment-constructor.html
 [37/1101] OK dom/nodes/Comment-in-doctype.xhtml
 [38/1101] OK dom/nodes/DOMImplementation-createDocument-no-browsing-context.html
 [40/1101] OK dom/nodes/DOMImplementation-createDocumentType.html
@@ -96,12 +96,12 @@
 [85/1101] OK dom/nodes/Document-createTextNode.html
 [86/1101] OK dom/nodes/Document-createTreeWalker.html
 [87/1101] OK dom/nodes/Document-doctype.html
-[88/1101] OK dom/nodes/Document-getElementById.html
 [89/1101] OK dom/nodes/Document-getElementsByClassName.html
+[88/1101] OK dom/nodes/Document-getElementById.html
 [90/1101] OK dom/nodes/Document-getElementsByTagName-xhtml.xhtml
 [91/1101] OK dom/nodes/Document-getElementsByTagName.html
-[92/1101] OK dom/nodes/Document-getElementsByTagNameNS.html
 [93/1101] OK dom/nodes/Document-implementation.html
+[92/1101] OK dom/nodes/Document-getElementsByTagNameNS.html
 [94/1101] OK dom/nodes/Document-importNode.html
 [95/1101] OK dom/nodes/DocumentFragment-constructor.html
 [96/1101] OK dom/nodes/DocumentFragment-getElementById.html
@@ -127,8 +127,8 @@
 [116/1101] OK dom/nodes/Element-children.html
 [118/1101] OK dom/nodes/Element-closest-null-selectors.html
 [119/1101] OK dom/nodes/Element-closest.html
-[120/1101] LIMIT dom/nodes/Element-firstElementChild-entity-xhtml.xhtml
 [117/1101] OK dom/nodes/Element-classlist.html
+[120/1101] LIMIT dom/nodes/Element-firstElementChild-entity-xhtml.xhtml
 [121/1101] LIMIT dom/nodes/Element-firstElementChild-entity.svg
 [122/1101] OK dom/nodes/Element-firstElementChild-namespace-svg.svg
 [123/1101] OK dom/nodes/Element-firstElementChild-namespace-xhtml.xhtml
@@ -136,24 +136,24 @@
 [125/1101] OK dom/nodes/Element-firstElementChild-svg.svg
 [126/1101] OK dom/nodes/Element-firstElementChild-xhtml.xhtml
 [127/1101] OK dom/nodes/Element-firstElementChild.html
-[129/1101] OK dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html
 [128/1101] OK dom/nodes/Element-getElementsByClassName.html
-[131/1101] OK dom/nodes/Element-getElementsByTagNameNS.html
+[129/1101] OK dom/nodes/Element-getElementsByTagName-change-document-HTMLNess.html
 [130/1101] OK dom/nodes/Element-getElementsByTagName.html
-[133/1101] OK dom/nodes/Element-hasAttributes.html
+[131/1101] OK dom/nodes/Element-getElementsByTagNameNS.html
 [132/1101] OK dom/nodes/Element-hasAttribute.html
-[135/1101] OK dom/nodes/Element-insertAdjacentText.html
+[133/1101] OK dom/nodes/Element-hasAttributes.html
 [134/1101] OK dom/nodes/Element-insertAdjacentElement.html
+[135/1101] OK dom/nodes/Element-insertAdjacentText.html
 [136/1101] OK dom/nodes/Element-lastElementChild-svg.svg
 [137/1101] OK dom/nodes/Element-lastElementChild-xhtml.xhtml
-[139/1101] OK dom/nodes/Element-matches-active-pseudo-class.html
 [138/1101] OK dom/nodes/Element-lastElementChild.html
+[139/1101] OK dom/nodes/Element-matches-active-pseudo-class.html
 [140/1101] OK dom/nodes/Element-matches-complex-nth-last-of-type.html
 [141/1101] OK dom/nodes/Element-matches-disabled-pseudo-class.html
 [142/1101] OK dom/nodes/Element-matches-namespaced-elements.html
 [144/1101] OK dom/nodes/Element-nextElementSibling-svg.svg
-[143/1101] OK dom/nodes/Element-matches.html
 [145/1101] OK dom/nodes/Element-nextElementSibling-xhtml.xhtml
+[143/1101] OK dom/nodes/Element-matches.html
 [146/1101] OK dom/nodes/Element-nextElementSibling.html
 [147/1101] OK dom/nodes/Element-previousElementSibling-svg.svg
 [148/1101] OK dom/nodes/Element-previousElementSibling-xhtml.xhtml
@@ -201,8 +201,8 @@
 [190/1101] OK dom/nodes/Node-cloneNode-svg.html
 [191/1101] OK dom/nodes/Node-cloneNode.html
 [193/1101] OK dom/nodes/Node-constants.html
-[194/1101] OK dom/nodes/Node-contains-xml.xml
 [192/1101] OK dom/nodes/Node-compareDocumentPosition.html
+[194/1101] OK dom/nodes/Node-contains-xml.xml
 [196/1101] OK dom/nodes/Node-insertBefore.html
 [197/1101] OK dom/nodes/Node-isConnected-shadow-dom.html
 [195/1101] OK dom/nodes/Node-contains.html
@@ -241,16 +241,16 @@
 [230/1101] OK dom/nodes/ParentNode-querySelector-All-multiple-not.html
 [231/1101] OK dom/nodes/ParentNode-querySelector-All-scope.html
 [232/1101] OK dom/nodes/ParentNode-querySelector-All-xht.xht
-[234/1101] OK dom/nodes/ParentNode-querySelector-argument-stringification.html
 [233/1101] OK dom/nodes/ParentNode-querySelector-All.html
+[234/1101] OK dom/nodes/ParentNode-querySelector-argument-stringification.html
 [235/1101] OK dom/nodes/ParentNode-querySelector-attribute-change.html
 [236/1101] OK dom/nodes/ParentNode-querySelector-basic-has.html
 [237/1101] OK dom/nodes/ParentNode-querySelector-case-insensitive.html
 [238/1101] OK dom/nodes/ParentNode-querySelector-class-change.html
 [239/1101] OK dom/nodes/ParentNode-querySelector-dupe-id.html
 [240/1101] OK dom/nodes/ParentNode-querySelector-empty-attribute-value.html
-[242/1101] OK dom/nodes/ParentNode-querySelector-host-pseudo-class.html
 [241/1101] OK dom/nodes/ParentNode-querySelector-escapes.html
+[242/1101] OK dom/nodes/ParentNode-querySelector-host-pseudo-class.html
 [243/1101] OK dom/nodes/ParentNode-querySelector-hyphen-prefix.html
 [244/1101] OK dom/nodes/ParentNode-querySelector-innerHTML.html
 [245/1101] OK dom/nodes/ParentNode-querySelector-invalid-comment-like.html
@@ -259,12 +259,12 @@
 [248/1101] OK dom/nodes/ParentNode-querySelector-last-child-combinator.html
 [249/1101] OK dom/nodes/ParentNode-querySelector-matches.html
 [250/1101] OK dom/nodes/ParentNode-querySelector-multiple-attributes-xml.xhtml
-[252/1101] OK dom/nodes/ParentNode-querySelector-nested-nth-child.html
 [251/1101] OK dom/nodes/ParentNode-querySelector-namespace-tagname-attribute.html
+[252/1101] OK dom/nodes/ParentNode-querySelector-nested-nth-child.html
 [253/1101] OK dom/nodes/ParentNode-querySelector-nested.html
 [254/1101] OK dom/nodes/ParentNode-querySelector-nth-of-type-complex.html
-[256/1101] OK dom/nodes/ParentNode-querySelector-parent-context.html
 [255/1101] OK dom/nodes/ParentNode-querySelector-orphan-scope.html
+[256/1101] OK dom/nodes/ParentNode-querySelector-parent-context.html
 [257/1101] OK dom/nodes/ParentNode-querySelector-scope-in-not.html
 [258/1101] OK dom/nodes/ParentNode-querySelector-scope-numeric-id.xhtml
 [259/1101] OK dom/nodes/ParentNode-querySelector-scope.html
@@ -285,16 +285,16 @@
 [274/1101] OK dom/nodes/ParentNode-querySelectors-exclusive.html
 [275/1101] OK dom/nodes/ParentNode-querySelectors-namespaces.html
 [276/1101] OK dom/nodes/ParentNode-querySelectors-space-and-dash-attribute-value.html
-[278/1101] OK dom/nodes/ProcessingInstruction-escapes-1.xhtml
 [277/1101] OK dom/nodes/ParentNode-replaceChildren.html
+[278/1101] OK dom/nodes/ProcessingInstruction-escapes-1.xhtml
 [279/1101] OK dom/nodes/ProcessingInstruction-in-doctype.xhtml
 [280/1101] OK dom/nodes/ProcessingInstruction-literal-1.xhtml
 [281/1101] OK dom/nodes/ProcessingInstruction-literal-2.xhtml
 [282/1101] OK dom/nodes/Text-constructor.html
 [283/1101] OK dom/nodes/Text-splitText.html
 [284/1101] OK dom/nodes/Text-wholeText.html
-[285/1101] OK dom/nodes/adoption.window.html
 [286/1101] OK dom/nodes/append-on-Document.html
+[285/1101] OK dom/nodes/adoption.window.html
 [287/1101] ERROR dom/nodes/attach-shadow-realm-after-adoption.html
 [288/1101] OK dom/nodes/attributes-namednodemap-cross-document.window.html
 [289/1101] OK dom/nodes/attributes-namednodemap.html
@@ -325,26 +325,26 @@
 [314/1101] OK dom/nodes/getElementsByClassName-21.htm
 [315/1101] OK dom/nodes/getElementsByClassName-22.htm
 [316/1101] OK dom/nodes/getElementsByClassName-23.htm
-[317/1101] OK dom/nodes/getElementsByClassName-24.htm
 [318/1101] OK dom/nodes/getElementsByClassName-25.htm
-[319/1101] OK dom/nodes/getElementsByClassName-26.htm
+[317/1101] OK dom/nodes/getElementsByClassName-24.htm
 [320/1101] OK dom/nodes/getElementsByClassName-27.htm
+[319/1101] OK dom/nodes/getElementsByClassName-26.htm
 [321/1101] OK dom/nodes/getElementsByClassName-28.htm
 [322/1101] OK dom/nodes/getElementsByClassName-29.htm
-[323/1101] OK dom/nodes/getElementsByClassName-30.htm
 [324/1101] OK dom/nodes/getElementsByClassName-31.htm
+[323/1101] OK dom/nodes/getElementsByClassName-30.htm
 [325/1101] OK dom/nodes/getElementsByClassName-32.html
 [326/1101] OK dom/nodes/getElementsByClassName-empty-set.html
-[327/1101] OK dom/nodes/getElementsByClassName-whitespace-class-names.html
 [328/1101] OK dom/nodes/insert-adjacent.html
+[327/1101] OK dom/nodes/getElementsByClassName-whitespace-class-names.html
 [329/1101] OK dom/nodes/insertion-removing-steps/Node-append-form-and-script-from-fragment.html
 [330/1101] OK dom/nodes/insertion-removing-steps/Node-append-meta-referrer-and-script-from-fragment.html
 [331/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-script-and-button-from-div.html
 [332/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-script-and-custom-from-fragment.html
 [333/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-script-and-default-style-meta-from-fragment.html
 [334/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-script-and-div-from-fragment.html
-[335/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html
 [336/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-script-and-source-from-fragment.html
+[335/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-script-and-iframe.html
 [337/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-script-and-style.html
 [338/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-script-in-script.html
 [339/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-script-with-mutation-observer-takeRecords.html
@@ -353,12 +353,12 @@
 [342/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts-from-fragment.html
 [343/1101] OK dom/nodes/insertion-removing-steps/Node-appendChild-three-scripts.html
 [344/1101] OK dom/nodes/insertion-removing-steps/blur-event.window.html
-[345/1101] TIMEOUT dom/nodes/insertion-removing-steps/change-event.window.html
 [346/1101] OK dom/nodes/insertion-removing-steps/frame-post-connection-steps.html
-[347/1101] OK dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html
+[345/1101] TIMEOUT dom/nodes/insertion-removing-steps/change-event.window.html
 [348/1101] OK dom/nodes/insertion-removing-steps/insertion-removing-steps-script.window.html
-[349/1101] OK dom/nodes/insertion-removing-steps/later-script-removed-by-earlier-script.html
+[347/1101] OK dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.html
 [350/1101] OK dom/nodes/insertion-removing-steps/script-does-not-run-on-child-removal.window.html
+[349/1101] OK dom/nodes/insertion-removing-steps/later-script-removed-by-earlier-script.html
 [351/1101] OK dom/nodes/live-collections-batched-mutations.window.html
 [352/1101] OK dom/nodes/moveBefore/Node-moveBefore.html
 [353/1101] OK dom/nodes/moveBefore/child-style-preserve.html
@@ -381,16 +381,16 @@
 [370/1101] OK dom/nodes/moveBefore/focus-within.html
 [371/1101] OK dom/nodes/moveBefore/fullscreen-preserve.html
 [372/1101] OK dom/nodes/moveBefore/hover-style-update.html
-[373/1101] TIMEOUT dom/nodes/moveBefore/iframe-document-preserve.window.html
 [374/1101] OK dom/nodes/moveBefore/listed-form-element-reset.html
-[375/1101] OK dom/nodes/moveBefore/live-range-updates.html
+[373/1101] TIMEOUT dom/nodes/moveBefore/iframe-document-preserve.window.html
 [376/1101] OK dom/nodes/moveBefore/modal-dialog.html
-[377/1101] OK dom/nodes/moveBefore/moveBefore-child-list-selector-invalidation.html
+[375/1101] OK dom/nodes/moveBefore/live-range-updates.html
 [378/1101] OK dom/nodes/moveBefore/moveBefore-dir.html
-[379/1101] OK dom/nodes/moveBefore/moveBefore-disconnected-id-map.html
+[377/1101] OK dom/nodes/moveBefore/moveBefore-child-list-selector-invalidation.html
 [380/1101] OK dom/nodes/moveBefore/moveBefore-from-light-to-shadow.html
-[381/1101] OK dom/nodes/moveBefore/moveBefore-id-map.html
+[379/1101] OK dom/nodes/moveBefore/moveBefore-disconnected-id-map.html
 [382/1101] OK dom/nodes/moveBefore/moveBefore-into-display-none.html
+[381/1101] OK dom/nodes/moveBefore/moveBefore-id-map.html
 [383/1101] OK dom/nodes/moveBefore/moveBefore-lang.html
 [384/1101] OK dom/nodes/moveBefore/moveBefore-name-map.html
 [385/1101] OK dom/nodes/moveBefore/moveBefore-nodeiterator.html
@@ -401,8 +401,8 @@
 [390/1101] OK dom/nodes/moveBefore/moveBefore-shadow-host-id-map.html
 [391/1101] OK dom/nodes/moveBefore/moveBefore-shadow-inside.html
 [392/1101] OK dom/nodes/moveBefore/moveBefore-shadow-root.html
-[393/1101] OK dom/nodes/moveBefore/moveBefore-size-query.html
 [394/1101] OK dom/nodes/moveBefore/mutation-observer-moved-subtree.window.html
+[393/1101] OK dom/nodes/moveBefore/moveBefore-size-query.html
 [395/1101] OK dom/nodes/moveBefore/mutation-observer.html
 [396/1101] OK dom/nodes/moveBefore/nonce.html
 [397/1101] OK dom/nodes/moveBefore/object-crash-regression.html
@@ -411,8 +411,8 @@
 [400/1101] ERROR dom/nodes/moveBefore/preserve-render-blocking-script.html
 [401/1101] ERROR dom/nodes/moveBefore/preserve-render-blocking-style.html
 [402/1101] TIMEOUT dom/nodes/moveBefore/relevant-mutations.html
-[403/1101] OK dom/nodes/moveBefore/role-updates-after-move.html
 [404/1101] OK dom/nodes/moveBefore/script-move-before.html
+[403/1101] OK dom/nodes/moveBefore/role-updates-after-move.html
 [405/1101] OK dom/nodes/moveBefore/select-option-optgroup.html
 [406/1101] OK dom/nodes/moveBefore/selection-preserve.html
 [407/1101] OK dom/nodes/moveBefore/slotchange-events.html
@@ -427,18 +427,18 @@
 [417/1101] OK dom/nodes/node-realm-preserved-across-adoption.html
 [418/1101] OK dom/nodes/node-realm-preserved-across-frameless-adoption.html
 [419/1101] OK dom/nodes/post-connection-steps-shadow-tree.html
-[420/1101] OK dom/nodes/prepend-on-Document.html
 [412/1101] OK dom/nodes/name-validation.html
-[421/1101] OK dom/nodes/processing-instruction-attributes.html
+[420/1101] OK dom/nodes/prepend-on-Document.html
 [422/1101] TIMEOUT dom/nodes/query-target-in-load-event.html
+[421/1101] OK dom/nodes/processing-instruction-attributes.html
 [423/1101] OK dom/nodes/querySelector-empty-id.html
 [424/1101] OK dom/nodes/querySelector-id-nth-child.html
 [425/1101] OK dom/nodes/querySelector-mixed-case.html
 [426/1101] OK dom/nodes/remove-and-adopt-thcrash.html
 [427/1101] OK dom/nodes/remove-next-sibling-during-replace-with.html
 [428/1101] OK dom/nodes/remove-unscopable.html
-[429/1101] OK dom/nodes/rootNode.html
 [430/1101] OK dom/nodes/svg-template-querySelector.html
+[429/1101] OK dom/nodes/rootNode.html
 [431/1101] OK dom/events/AddEventListenerOptions-once.any.html
 [432/1101] OK dom/events/AddEventListenerOptions-passive.any.html
 [433/1101] OK dom/events/AddEventListenerOptions-signal.any.html
@@ -470,8 +470,8 @@
 [459/1101] OK dom/events/Event-dispatch-reenter.html
 [461/1101] OK dom/events/Event-dispatch-target-moved.html
 [462/1101] OK dom/events/Event-dispatch-target-removed.html
-[463/1101] OK dom/events/Event-dispatch-throwing-multiple-globals.html
 [460/1101] OK dom/events/Event-dispatch-single-activation-behavior.html
+[463/1101] OK dom/events/Event-dispatch-throwing-multiple-globals.html
 [464/1101] OK dom/events/Event-dispatch-throwing.html
 [465/1101] OK dom/events/Event-init-while-dispatching.html
 [466/1101] OK dom/events/Event-initEvent.html
@@ -738,9 +738,8 @@
 [728/1101] OK url/IdnaTestV2.any.html
 [729/1101] OK url/a-element-origin-xhtml.xhtml
 [730/1101] OK url/a-element-origin.html
-[476/1101] LIMIT dom/events/Event-timestamp-safe-resolution.html
-[732/1101] OK url/a-element-xhtml.xhtml?include=file
 [731/1101] OK url/a-element-xhtml.xhtml?exclude=(file|javascript|mailto)
+[732/1101] OK url/a-element-xhtml.xhtml?include=file
 [733/1101] OK url/a-element-xhtml.xhtml?include=javascript
 [734/1101] OK url/a-element-xhtml.xhtml?include=mailto
 [735/1101] OK url/a-element.html?exclude=(file|javascript|mailto)
@@ -748,9 +747,9 @@
 [737/1101] OK url/a-element.html?include=javascript
 [738/1101] OK url/a-element.html?include=mailto
 [739/1101] TIMEOUT url/data-uri-fragment.html
+[740/1101] OK url/failure.html
 [741/1101] OK url/historical.any.html
 [742/1101] OK url/idlharness.any.html
-[740/1101] OK url/failure.html
 [743/1101] OK url/javascript-urls.window.html
 [744/1101] OK url/percent-encoding.window.html
 [745/1101] OK url/toascii.window.html
@@ -758,10 +757,10 @@
 [747/1101] OK url/url-constructor.any.html?include=file
 [748/1101] OK url/url-constructor.any.html?include=javascript
 [749/1101] OK url/url-constructor.any.html?include=mailto
-[751/1101] OK url/url-searchparams.any.html
 [750/1101] OK url/url-origin.any.html
-[753/1101] OK url/url-setters-a-area.window.html?include=file
+[751/1101] OK url/url-searchparams.any.html
 [752/1101] OK url/url-setters-a-area.window.html?exclude=(file|javascript|mailto)
+[753/1101] OK url/url-setters-a-area.window.html?include=file
 [754/1101] OK url/url-setters-a-area.window.html?include=javascript
 [755/1101] OK url/url-setters-a-area.window.html?include=mailto
 [756/1101] OK url/url-setters-stripping.any.html
@@ -787,13 +786,14 @@
 [776/1101] OK encoding/api-basics.any.html
 [777/1101] OK encoding/api-invalid-label.any.html?1-1000
 [778/1101] OK encoding/api-invalid-label.any.html?1001-2000
-[780/1101] OK encoding/api-invalid-label.any.html?3001-last
 [779/1101] OK encoding/api-invalid-label.any.html?2001-3000
+[780/1101] OK encoding/api-invalid-label.any.html?3001-last
 [781/1101] OK encoding/api-replacement-encodings.any.html
 [782/1101] OK encoding/api-surrogates-utf8.any.html
 [783/1101] OK encoding/big5-encoder.html
 [784/1101] OK encoding/bom-handling.html
 [785/1101] OK encoding/encodeInto.any.html
+[476/1101] LIMIT dom/events/Event-timestamp-safe-resolution.html
 [786/1101] OK encoding/idlharness.any.html
 [787/1101] OK encoding/iso-2022-jp-decoder.any.html
 [788/1101] OK encoding/iso-2022-jp-encoder.html
@@ -840,8 +840,8 @@
 [825/1101] OK dom/traversal/NodeIterator-removal.html
 [830/1101] OK dom/traversal/TreeWalker-basic.html
 [831/1101] OK dom/traversal/TreeWalker-currentNode.html
-[832/1101] OK dom/traversal/TreeWalker-nextNode-detached-currentNode.window.html
 [833/1101] OK dom/traversal/TreeWalker-previousNodeLastChildReject.html
+[832/1101] OK dom/traversal/TreeWalker-nextNode-detached-currentNode.window.html
 [834/1101] OK dom/traversal/TreeWalker-previousSiblingLastChildSkip.html
 [835/1101] OK dom/traversal/TreeWalker-realm.html
 [836/1101] OK dom/traversal/TreeWalker-traversal-reject.html
@@ -889,22 +889,22 @@
 [878/1101] OK html/semantics/forms/the-form-element/form-attribute-form-owner.html
 [879/1101] OK html/semantics/forms/the-form-element/form-autocomplete.html
 [880/1101] OK html/semantics/forms/the-form-element/form-checkvalidity.html
-[881/1101] OK html/semantics/forms/the-form-element/form-elements-filter.html
 [882/1101] OK html/semantics/forms/the-form-element/form-elements-form-owner.html
+[881/1101] OK html/semantics/forms/the-form-element/form-elements-filter.html
 [883/1101] OK html/semantics/forms/the-form-element/form-elements-interfaces-01.html
 [884/1101] OK html/semantics/forms/the-form-element/form-elements-matches.html
 [885/1101] OK html/semantics/forms/the-form-element/form-elements-nameditem-01.html
 [886/1101] OK html/semantics/forms/the-form-element/form-elements-nameditem-02.html
-[887/1101] OK html/semantics/forms/the-form-element/form-elements-sameobject.html
 [888/1101] OK html/semantics/forms/the-form-element/form-indexed-element-shadow.html
+[887/1101] OK html/semantics/forms/the-form-element/form-elements-sameobject.html
 [889/1101] OK html/semantics/forms/the-form-element/form-indexed-element.html
 [890/1101] OK html/semantics/forms/the-form-element/form-indexed-property-names.html
 [891/1101] OK html/semantics/forms/the-form-element/form-length.html
 [892/1101] OK html/semantics/forms/the-form-element/form-nameditem.html
 [893/1101] ERROR html/semantics/forms/the-form-element/form-requestsubmit.html
 [894/1101] OK html/semantics/forms/the-select-element/common-HTMLOptionsCollection-add.html
-[895/1101] OK html/semantics/forms/the-select-element/common-HTMLOptionsCollection-namedItem.html
 [896/1101] OK html/semantics/forms/the-select-element/common-HTMLOptionsCollection.html
+[895/1101] OK html/semantics/forms/the-select-element/common-HTMLOptionsCollection-namedItem.html
 [897/1101] OK html/semantics/forms/the-select-element/customizable-select/base-appearance-inheritance.html
 [898/1101] OK html/semantics/forms/the-select-element/customizable-select/button-in-popover.html
 [899/1101] OK html/semantics/forms/the-select-element/customizable-select/checkmark-animation.html
@@ -913,8 +913,8 @@
 [902/1101] OK html/semantics/forms/the-select-element/customizable-select/option-disabled-invalid-nesting.html
 [903/1101] OK html/semantics/forms/the-select-element/customizable-select/option-disabled-optgroup-wrapper.html
 [904/1101] OK html/semantics/forms/the-select-element/customizable-select/option-disabled-optgroup.html
-[905/1101] OK html/semantics/forms/the-select-element/customizable-select/option-form-ancestor-select.html
 [906/1101] OK html/semantics/forms/the-select-element/customizable-select/option-list-wrapped-optgroup.html
+[905/1101] OK html/semantics/forms/the-select-element/customizable-select/option-form-ancestor-select.html
 [907/1101] OK html/semantics/forms/the-select-element/customizable-select/option-list.html
 [908/1101] OK html/semantics/forms/the-select-element/customizable-select/option-selectedness-wrapper.html
 [909/1101] OK html/semantics/forms/the-select-element/customizable-select/picker-icon-animation.html
@@ -945,20 +945,20 @@
 [934/1101] OK html/semantics/forms/the-select-element/customizable-select/select-optgroup-arrow-keys.optional.html
 [935/1101] OK html/semantics/forms/the-select-element/customizable-select/select-optgroup-tabindex-focus.html
 [936/1101] OK html/semantics/forms/the-select-element/customizable-select/select-option-arrow-scroll.optional.html
-[937/1101] OK html/semantics/forms/the-select-element/customizable-select/select-option-hover-styles.html
 [938/1101] OK html/semantics/forms/the-select-element/customizable-select/select-options-id.html
-[939/1101] OK html/semantics/forms/the-select-element/customizable-select/select-parsing.html
+[937/1101] OK html/semantics/forms/the-select-element/customizable-select/select-option-hover-styles.html
 [940/1101] OK html/semantics/forms/the-select-element/customizable-select/select-pick-option-dirtiness.html
+[939/1101] OK html/semantics/forms/the-select-element/customizable-select/select-parsing.html
 [941/1101] OK html/semantics/forms/the-select-element/customizable-select/select-pick-option-keydown.html
 [942/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-animations.html
 [943/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-exit-animation.html
-[945/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-hover-after-picking.html
 [944/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-hover-active-pseudo.html
+[945/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-hover-after-picking.html
 [946/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-interactive-element-focus.optional.html
 [947/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-option-animation-reopens.html
 [948/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-option-hover-while-dragging.optional.html
-[949/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-option-optgroup-client-rects.html
 [950/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-popover-open-invalid.tentative.html
+[949/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-option-optgroup-client-rects.html
 [951/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-pseudo-box-type.html
 [952/1101] OK html/semantics/forms/the-select-element/customizable-select/select-picker-starting-style.html
 [953/1101] OK html/semantics/forms/the-select-element/customizable-select/select-pseudo-light-dismiss-invalidation.html
@@ -967,8 +967,8 @@
 [956/1101] OK html/semantics/forms/the-select-element/customizable-select/select-pseudo-open-size.html
 [957/1101] ERROR html/semantics/forms/the-select-element/customizable-select/select-pseudo-open-top-layer.html
 [958/1101] OK html/semantics/forms/the-select-element/customizable-select/select-pseudo-open.html
-[959/1101] OK html/semantics/forms/the-select-element/customizable-select/select-size-change.html
 [960/1101] OK html/semantics/forms/the-select-element/customizable-select/select-synthetic-events.html
+[959/1101] OK html/semantics/forms/the-select-element/customizable-select/select-size-change.html
 [961/1101] TIMEOUT html/semantics/forms/the-select-element/customizable-select/select-tabindex-order.html
 [962/1101] OK html/semantics/forms/the-select-element/customizable-select/select-type-to-search.tentative.html
 [963/1101] OK html/semantics/forms/the-select-element/customizable-select/select-value-selectedOption.html
@@ -976,21 +976,21 @@
 [965/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-attribute-change.html
 [966/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-cloned-option-is-not-an-option.tentative.html
 [967/1101] ERROR html/semantics/forms/the-select-element/customizable-select/selectedcontent-insertion-removal.html
-[969/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-movebefore.html
 [968/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-list-box-pick.html
-[971/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-nested-select.html
+[969/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-movebefore.html
 [970/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-mutations.html
 [972/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-nested.html
+[971/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-nested-select.html
 [973/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-option-insertion.html
 [974/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-removal-csp-strict-dynamic.tentative.html
-[975/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-removal-script-runs-once.tentative.html
 [976/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-script-csp-strict-dynamic.html
+[975/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-removal-script-runs-once.tentative.html
 [977/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-parser-script-runs-once.html
 [978/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-queued-update.html
 [979/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-restore.optional.html
 [980/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent-subtree-mutations.html
-[981/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent.html
 [982/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontentelement-attr.tentative.html
+[981/1101] OK html/semantics/forms/the-select-element/customizable-select/selectedcontent.html
 [983/1101] OK html/semantics/forms/the-select-element/customizable-select/switch-picker-appearance-timing.tentative.html
 [984/1101] OK html/semantics/forms/the-select-element/customizable-select/switch-picker-appearance.html
 [985/1101] OK html/semantics/forms/the-select-element/customizable-select-listbox/customizable-select-listbox-keyboard-behavior.optional.html
@@ -1023,15 +1023,15 @@
 [1012/1101] OK html/semantics/forms/the-select-element/select-listbox-touch.optional.html
 [1013/1101] OK html/semantics/forms/the-select-element/select-many-options.tentative.html
 [1014/1101] OK html/semantics/forms/the-select-element/select-multiple-resize-does-not-autoscroll.html
-[1015/1101] OK html/semantics/forms/the-select-element/select-multiple.html
 [1016/1101] OK html/semantics/forms/the-select-element/select-named-getter.html
+[1015/1101] OK html/semantics/forms/the-select-element/select-multiple.html
 [1017/1101] OK html/semantics/forms/the-select-element/select-option-display-inherit.tentative.html
 [1018/1101] OK html/semantics/forms/the-select-element/select-option-focusable.tentative.html
 [1019/1101] OK html/semantics/forms/the-select-element/select-popover-position-with-zoom.tentative.html
 [1020/1101] OK html/semantics/forms/the-select-element/select-remove.html
 [1021/1101] OK html/semantics/forms/the-select-element/select-required-attribute.tentative.html
-[1023/1101] OK html/semantics/forms/the-select-element/select-selectedOptions-and-selected.html
 [1022/1101] OK html/semantics/forms/the-select-element/select-restore-invalid-option.html
+[1023/1101] OK html/semantics/forms/the-select-element/select-selectedOptions-and-selected.html
 [1024/1101] OK html/semantics/forms/the-select-element/select-selectedOptions-and-value.html
 [1025/1101] OK html/semantics/forms/the-select-element/select-selectedOptions-nesting.window.html
 [1026/1101] OK html/semantics/forms/the-select-element/select-selectedOptions.html
@@ -1053,8 +1053,8 @@
 [1042/1101] OK html/semantics/forms/the-select-element/show-picker-multiple.html
 [1043/1101] OK html/semantics/forms/the-select-element/show-picker-size.html
 [1044/1101] TIMEOUT html/semantics/forms/the-select-element/show-picker-user-gesture.html
-[1045/1101] OK html/semantics/forms/the-option-element/option-element-constructor.html
 [1046/1101] OK html/semantics/forms/the-option-element/option-form.html
+[1045/1101] OK html/semantics/forms/the-option-element/option-element-constructor.html
 [1047/1101] OK html/semantics/forms/the-option-element/option-index.html
 [1048/1101] OK html/semantics/forms/the-option-element/option-label.html
 [1049/1101] OK html/semantics/forms/the-option-element/option-selected.html
@@ -1073,8 +1073,8 @@
 [1062/1101] OK html/semantics/text-level-semantics/the-a-element/a.text-setter-01.html
 [1063/1101] OK html/dom/elements/the-innertext-and-outertext-properties/dynamic-getter.html
 [1064/1101] OK html/dom/elements/the-innertext-and-outertext-properties/getter-first-letter-marker-multicol.html
-[1065/1101] OK html/dom/elements/the-innertext-and-outertext-properties/getter.html
 [1066/1101] OK html/dom/elements/the-innertext-and-outertext-properties/innertext-setter.html
+[1065/1101] OK html/dom/elements/the-innertext-and-outertext-properties/getter.html
 [1067/1101] OK html/dom/elements/the-innertext-and-outertext-properties/innertext-whitespace-pre-line.html
 [1068/1101] OK html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal
 [1069/1101] OK html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=normal&contenteditable=plaintext-only
@@ -1087,16 +1087,16 @@
 [1076/1101] OK html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-line&contenteditable=true
 [1077/1101] OK html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap
 [1078/1101] OK html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=plaintext-only
-[1080/1101] OK html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.html
 [1079/1101] OK html/dom/elements/the-innertext-and-outertext-properties/innertext-with-white-spaces.html?white-space=pre-wrap&contenteditable=true
-[1082/1101] OK css/cssom/CSSStyleSheet.html
+[1080/1101] OK html/dom/elements/the-innertext-and-outertext-properties/multiple-text-nodes.window.html
 [1081/1101] OK html/dom/elements/the-innertext-and-outertext-properties/outertext-setter.html
+[1082/1101] OK css/cssom/CSSStyleSheet.html
 [1083/1101] OK css/cssom/CSSRule-type.html
 [1084/1101] OK css/cssom/CSSRuleList.html
 [1085/1101] OK css/cssom/CSSStyleRule-selectorText-setter.html
 [1086/1101] OK css/cssom/CSSStyleRule-set-selectorText-namespace.html
-[1088/1101] OK css/cssom/CSSStyleRule.html
 [1087/1101] OK css/cssom/CSSStyleRule-set-selectorText.html
+[1088/1101] OK css/cssom/CSSStyleRule.html
 [1089/1101] OK css/cssom/CSSGroupingRule-cssRules.html
 [1090/1101] OK css/cssom/CSSGroupingRule-insertRule-computed.html
 [1091/1101] OK css/cssom/CSSGroupingRule-insertRule.html
@@ -1114,696 +1114,696 @@ wrote /home/runner/work/surimono/surimono/ci-out/nightly-extra/wpt-results.json
 
 ==> fixtures: tool tests (node, after npm ci)
 
-added 86 packages in 3s
+added 86 packages in 2s
 TAP version 13
 # Subtest: --out inside fixtures/ is refused
 ok 1 - --out inside fixtures/ is refused
   ---
-  duration_ms: 87.053346
+  duration_ms: 72.031537
   type: 'test'
   ...
 # Subtest: a failed render writes a failing, stamped score for every comparison
 ok 2 - a failed render writes a failing, stamped score for every comparison
   ---
-  duration_ms: 214.694711
+  duration_ms: 193.883598
   type: 'test'
   ...
 # Subtest: a render that depends on the time zone is caught and fails the run
 ok 3 - a render that depends on the time zone is caught and fails the run
   ---
-  duration_ms: 858.695359
+  duration_ms: 1119.186328
   type: 'test'
   ...
 # Subtest: a render that depends on the working directory or locale is caught too
 ok 4 - a render that depends on the working directory or locale is caught too
   ---
-  duration_ms: 2008.767134
+  duration_ms: 1997.109674
   type: 'test'
   ...
 # Subtest: a locale compiled into $LOCPATH is used for the second render
 ok 5 - a locale compiled into $LOCPATH is used for the second render
   ---
-  duration_ms: 999.478661
+  duration_ms: 1005.407404
   type: 'test'
   ...
 # Subtest: byte-identical renders pass the determinism check
 ok 6 - byte-identical renders pass the determinism check
   ---
-  duration_ms: 1003.860703
+  duration_ms: 995.589182
   type: 'test'
   ...
 # Subtest: floors come from a baseline run, never from constants
 ok 7 - floors come from a baseline run, never from constants
   ---
-  duration_ms: 465.725753
+  duration_ms: 441.878493
   type: 'test'
   ...
 # Subtest: the second render starts in a later second of the wall clock
 ok 8 - the second render starts in a later second of the wall clock
   ---
-  duration_ms: 521.228517
+  duration_ms: 560.744677
   type: 'test'
   ...
 # Subtest: the second render tries a decimal-comma locale first
 ok 9 - the second render tries a decimal-comma locale first
   ---
-  duration_ms: 4019.763834
+  duration_ms: 3993.304478
   type: 'test'
   ...
 # Subtest: solid pixels are flat interiors, never edges or thin lines
 ok 10 - solid pixels are flat interiors, never edges or thin lines
   ---
-  duration_ms: 4.693124
+  duration_ms: 6.162513
   type: 'test'
   ...
 # Subtest: near-match is colour-blind; the colour check is not
 ok 11 - near-match is colour-blind; the colour check is not
   ---
-  duration_ms: 39.629716
+  duration_ms: 39.892129
   type: 'test'
   ...
 # Subtest: the same picture passes every check
 ok 12 - the same picture passes every check
   ---
-  duration_ms: 11.334941
+  duration_ms: 18.681692
   type: 'test'
   ...
 # Subtest: a bar shifted by 1 px keeps its colour score at 0
 ok 13 - a bar shifted by 1 px keeps its colour score at 0
   ---
-  duration_ms: 11.326388
+  duration_ms: 2.621473
   type: 'test'
   ...
 # Subtest: hue ignores anti-aliasing coverage but sees a different colour
 ok 14 - hue ignores anti-aliasing coverage but sees a different colour
   ---
-  duration_ms: 5.09183
+  duration_ms: 1.55822
   type: 'test'
   ...
 # Subtest: hue does not judge position: a line with no ink near it in the other image is near-match's job
 ok 15 - hue does not judge position: a line with no ink near it in the other image is near-match's job
   ---
-  duration_ms: 1.076799
+  duration_ms: 0.674638
   type: 'test'
   ...
 # Subtest: svgTexts reads <text> with tspans, entities, labels and titles
 ok 16 - svgTexts reads <text> with tspans, entities, labels and titles
   ---
-  duration_ms: 1.537728
+  duration_ms: 1.069703
   type: 'test'
   ...
 # Subtest: svgTexts: a self-closing <text/> doesn't swallow the next element
 ok 17 - svgTexts: a self-closing <text/> doesn't swallow the next element
   ---
-  duration_ms: 0.415155
+  duration_ms: 0.271309
   type: 'test'
   ...
 # Subtest: svgTexts: a <title> inside <text> is a label, not printed text
 ok 18 - svgTexts: a <title> inside <text> is a label, not printed text
   ---
-  duration_ms: 1.409058
+  duration_ms: 0.826146
   type: 'test'
   ...
 # Subtest: text check accepts outlines that keep the string in aria-label
 ok 19 - text check accepts outlines that keep the string in aria-label
   ---
-  duration_ms: 0.822795
+  duration_ms: 0.411721
   type: 'test'
   ...
 # Subtest: text check fails on a changed, missing or extra string
 ok 20 - text check fails on a changed, missing or extra string
   ---
-  duration_ms: 0.509239
+  duration_ms: 0.250377
   type: 'test'
   ...
 # Subtest: multisetMinus counts duplicates
 ok 21 - multisetMinus counts duplicates
   ---
-  duration_ms: 0.180667
+  duration_ms: 0.07966
   type: 'test'
   ...
 # Subtest: islandsOf cuts surimono's islands back out, in order, and reports error placeholders
 ok 22 - islandsOf cuts surimono's islands back out, in order, and reports error placeholders
   ---
-  duration_ms: 1.773648
+  duration_ms: 0.982141
   type: 'test'
   ...
 # Subtest: svgTextStyles resolves weight and style from attributes, style, the font shorthand and ancestors
 ok 23 - svgTextStyles resolves weight and style from attributes, style, the font shorthand and ancestors
   ---
-  duration_ms: 1.780912
+  duration_ms: 1.243886
   type: 'test'
   ...
 # Subtest: font check: outlines that keep the text's attributes pass; a bold label fails; a missing key fails
 ok 24 - font check: outlines that keep the text's attributes pass; a bold label fails; a missing key fails
   ---
-  duration_ms: 1.58642
+  duration_ms: 1.195383
   type: 'test'
   ...
 # Subtest: font check matches same-key texts one to one
 ok 25 - font check matches same-key texts one to one
   ---
-  duration_ms: 0.816223
+  duration_ms: 0.434405
   type: 'test'
   ...
 # Subtest: font check candidates are <text> and outline groups, never chart marks
 ok 26 - font check candidates are <text> and outline groups, never chart marks
   ---
-  duration_ms: 0.265305
+  duration_ms: 0.588157
   type: 'test'
   ...
 # Subtest: computedTextStyles is Chrome's view, and catches what svgTextStyles can't read
 ok 27 - computedTextStyles is Chrome's view, and catches what svgTextStyles can't read # SKIP Playwright's Chromium is not installed
   ---
-  duration_ms: 386.16558
+  duration_ms: 274.66616
   type: 'test'
   ...
 # Subtest: text check: every copy counts, however it is drawn
 ok 28 - text check: every copy counts, however it is drawn
   ---
-  duration_ms: 0.652588
+  duration_ms: 0.666696
   type: 'test'
   ...
 # Subtest: font check: an extra copy of a label, or a key Chrome has no text for, fails
 ok 29 - font check: an extra copy of a label, or a key Chrome has no text for, fails
   ---
-  duration_ms: 0.415986
+  duration_ms: 0.339021
   type: 'test'
   ...
 # Subtest: outline groups: the group's own role doesn't matter, a labelled or role-carrying descendant does
 ok 30 - outline groups: the group's own role doesn't matter, a labelled or role-carrying descendant does
   ---
-  duration_ms: 0.331328
+  duration_ms: 0.253822
   type: 'test'
   ...
 # Subtest: text check reads the drawn string from data-surimono-text, so an author's aria-label can't hide it
 ok 31 - text check reads the drawn string from data-surimono-text, so an author's aria-label can't hide it
   ---
-  duration_ms: 0.582677
+  duration_ms: 0.474155
   type: 'test'
   ...
 # Subtest: stamped strings are decoded and normalised like Chrome's
 ok 32 - stamped strings are decoded and normalised like Chrome's
   ---
-  duration_ms: 0.271407
+  duration_ms: 0.214704
   type: 'test'
   ...
 # Subtest: font check: a stamped group is an outline whatever it holds
 ok 33 - font check: a stamped group is an outline whatever it holds
   ---
-  duration_ms: 1.088029
+  duration_ms: 0.876733
   type: 'test'
   ...
 # Subtest: matchWeight follows CSS Fonts 4 font matching
 ok 34 - matchWeight follows CSS Fonts 4 font matching
   ---
-  duration_ms: 0.245538
+  duration_ms: 8.264718
   type: 'test'
   ...
 # Subtest: faces: names as the name table spells them; the fixture fonts' faces
 ok 35 - faces: names as the name table spells them; the fixture fonts' faces
   ---
-  duration_ms: 5.026887
+  duration_ms: 0.552794
   type: 'test'
   ...
 # Subtest: font check compares the faces gfx drew with what font matching picks for Chrome's weight and style
 ok 36 - font check compares the faces gfx drew with what font matching picks for Chrome's weight and style
   ---
-  duration_ms: 2.342489
+  duration_ms: 1.760665
   type: 'test'
   ...
 # Subtest: a self-closing stamped <g/> draws nothing, as Chrome's <text/> doesn't count
 ok 37 - a self-closing stamped <g/> draws nothing, as Chrome's <text/> doesn't count
   ---
-  duration_ms: 0.614446
+  duration_ms: 0.440885
   type: 'test'
   ...
 # Subtest: text check: a stamped group's author label is still compared with Chrome's
 ok 38 - text check: a stamped group's author label is still compared with Chrome's
   ---
-  duration_ms: 0.313916
+  duration_ms: 0.222346
   type: 'test'
   ...
 # Subtest: stamps are read as attributes, never from inside another attribute's value
 ok 39 - stamps are read as attributes, never from inside another attribute's value
   ---
-  duration_ms: 0.454698
+  duration_ms: 0.385111
   type: 'test'
   ...
 # Subtest: Chromium 153's answer passes
 ok 40 - Chromium 153's answer passes
   ---
-  duration_ms: 2.081813
+  duration_ms: 1.397948
   type: 'test'
   ...
 # Subtest: a Chromium that computes the spec's `normal` fails, naming the value, the rule and what to do
 ok 41 - a Chromium that computes the spec's `normal` fails, naming the value, the rule and what to do
   ---
-  duration_ms: 1.43615
+  duration_ms: 1.244496
   type: 'test'
   ...
 # Subtest: a Chromium that no longer knows the property fails too
 ok 42 - a Chromium that no longer knows the property fails too
   ---
-  duration_ms: 0.295311
+  duration_ms: 0.175285
   type: 'test'
   ...
 # Subtest: hostileCases reads manifest.toml exactly as tomllib does
 ok 43 - hostileCases reads manifest.toml exactly as tomllib does
   ---
-  duration_ms: 76.934088
+  duration_ms: 166.641418
   type: 'test'
   ...
 # Subtest: hostileCases: steps become numbered entries; a case without file or steps is an error
 ok 44 - hostileCases: steps become numbered entries; a case without file or steps is an error
   ---
-  duration_ms: 0.900169
+  duration_ms: 0.711873
   type: 'test'
   ...
 # Subtest: launchOffline: a Worker's WebSocket and fetch reach nothing, not even loopback
 ok 45 - launchOffline: a Worker's WebSocket and fetch reach nothing, not even loopback # SKIP Playwright's Chromium is not installed
   ---
-  duration_ms: 426.188747
+  duration_ms: 307.05967
   type: 'test'
   ...
 # Subtest: launchOffline: no frame of the page has WebRTC, so a STUN request from any of them sends nothing
 ok 46 - launchOffline: no frame of the page has WebRTC, so a STUN request from any of them sends nothing # SKIP Playwright's Chromium is not installed
   ---
-  duration_ms: 0.801515
+  duration_ms: 0.461086
   type: 'test'
   ...
 # Subtest: offlineLaunch keeps Playwright's own disabled features
 ok 47 - offlineLaunch keeps Playwright's own disabled features # SKIP Playwright's Chromium is not installed
   ---
-  duration_ms: 0.549996
+  duration_ms: 0.275796
   type: 'test'
   ...
 # Subtest: offlineLaunch's --disable-features is Playwright's real one plus IsolateSandboxedIframes
 ok 48 - offlineLaunch's --disable-features is Playwright's real one plus IsolateSandboxedIframes # SKIP Playwright's Chromium is not installed
   ---
-  duration_ms: 0.621359
+  duration_ms: 0.334995
   type: 'test'
   ...
 # Subtest: every case says what it tests and where it comes from, and names only files it has
 ok 49 - every case says what it tests and where it comes from, and names only files it has
   ---
-  duration_ms: 180322.609459
+  duration_ms: 155555.563855
   type: 'test'
   ...
 # Subtest: the fixture fonts' PostScript names are read from the files
 ok 50 - the fixture fonts' PostScript names are read from the files
   ---
-  duration_ms: 9.612388
+  duration_ms: 6.125147
   type: 'test'
   ...
 # Subtest: pdffonts' names lose their subset tag, each once; the ones that aren't fixture fonts are foreign
 ok 51 - pdffonts' names lose their subset tag, each once; the ones that aren't fixture fonts are foreign
   ---
-  duration_ms: 8.85172
+  duration_ms: 5.288645
   type: 'test'
   ...
 # Subtest: a machine font in the reference's print fails the case; in another print it is recorded
 ok 52 - a machine font in the reference's print fails the case; in another print it is recorded
   ---
-  duration_ms: 0.490305
+  duration_ms: 0.379002
   type: 'test'
   ...
 # Subtest: listCases refuses an unknown case and resourcesOf a meta.toml without the line
 ok 53 - listCases refuses an unknown case and resourcesOf a meta.toml without the line
   ---
-  duration_ms: 2.275294
+  duration_ms: 2.253318
   type: 'test'
   ...
 # Subtest: a page is identical, reproduced or changed as reference.mjs judges, and an output must be the same pixels
 ok 54 - a page is identical, reproduced or changed as reference.mjs judges, and an output must be the same pixels
   ---
-  duration_ms: 11.979523
+  duration_ms: 9.659971
   type: 'test'
   ...
 # Subtest: meta.toml says what the printer-safe pass does, and how and with what charset each load is read
 ok 55 - meta.toml says what the printer-safe pass does, and how and with what charset each load is read
   ---
-  duration_ms: 3.861502
+  duration_ms: 2.955908
   type: 'test'
   ...
 # Subtest: the printer-safe change is dom, only added sheets, or more
 ok 56 - the printer-safe change is dom, only added sheets, or more
   ---
-  duration_ms: 0.790284
+  duration_ms: 0.653195
   type: 'test'
   ...
 # Subtest: a load compares the output with the page unless the case says the page is mojibake there
 ok 57 - a load compares the output with the page unless the case says the page is mojibake there
   ---
-  duration_ms: 0.475697
+  duration_ms: 0.365702
   type: 'test'
   ...
 # Subtest: a printer_safe that moved from left alone to rewritten fails the case, naming both and what to do
 ok 58 - a printer_safe that moved from left alone to rewritten fails the case, naming both and what to do
   ---
-  duration_ms: 0.488571
+  duration_ms: 0.409598
   type: 'test'
   ...
 # Subtest: a printer_safe that moved from rewritten to left alone fails the case too
 ok 59 - a printer_safe that moved from rewritten to left alone fails the case too
   ---
-  duration_ms: 0.239647
+  duration_ms: 0.189275
   type: 'test'
   ...
 # Subtest: print-pages.mjs --fulgur prints with that fulgur and --measure records each print
 ok 60 - print-pages.mjs --fulgur prints with that fulgur and --measure records each print
   ---
-  duration_ms: 2070.416151
+  duration_ms: 1673.605381
   type: 'test'
   ...
 # Subtest: --keep-prints leaves what the printer was given and names it
 ok 61 - --keep-prints leaves what the printer was given and names it
   ---
-  duration_ms: 1833.414469
+  duration_ms: 1438.596995
   type: 'test'
   ...
 # Subtest: --plain prints the output with printer-safe off beside the default one
 ok 62 - --plain prints the output with printer-safe off beside the default one
   ---
-  duration_ms: 2889.410964
+  duration_ms: 2209.51235
   type: 'test'
   ...
 # Subtest: without --plain there is no plain output, and every run checks the DOM against Chrome's
 ok 63 - without --plain there is no plain output, and every run checks the DOM against Chrome's
   ---
-  duration_ms: 7173.669621
+  duration_ms: 4455.07604
   type: 'test'
   ...
 # Subtest: a printer that never finishes is killed and reported as timed out
 ok 64 - a printer that never finishes is killed and reported as timed out
   ---
-  duration_ms: 1622.162942
+  duration_ms: 1643.428564
   type: 'test'
   ...
 # Subtest: without --measure nothing is timed, and $FULGUR still names the printer
 ok 65 - without --measure nothing is timed, and $FULGUR still names the printer
   ---
-  duration_ms: 1682.205335
+  duration_ms: 1400.101966
   type: 'test'
   ...
 # Subtest: a printer that dies is a failing score that says how it ended, never a missing one
 ok 66 - a printer that dies is a failing score that says how it ended, never a missing one
   ---
-  duration_ms: 1329.882289
+  duration_ms: 1120.679206
   type: 'test'
   ...
 # Subtest: without a rasteriser the tools stop at once and say what is missing
 ok 67 - without a rasteriser the tools stop at once and say what is missing
   ---
-  duration_ms: 135.720326
+  duration_ms: 117.11357
   type: 'test'
   ...
 # Subtest: a comparison that dies is a failing score with its reason, in the score and in the results
 ok 68 - a comparison that dies is a failing score with its reason, in the score and in the results
   ---
-  duration_ms: 379.234584
+  duration_ms: 318.273502
   type: 'test'
   ...
 # Subtest: a printer that dies is a cell that says "no output" and nothing more
 ok 69 - a printer that dies is a cell that says "no output" and nothing more
   ---
-  duration_ms: 3553.108596
+  duration_ms: 2954.481179
   type: 'test'
   ...
 # Subtest: checkpoint.mjs --no-chrome runs no gate and says it isn't a checkpoint
 ok 70 - checkpoint.mjs --no-chrome runs no gate and says it isn't a checkpoint
   ---
-  duration_ms: 162.126832
+  duration_ms: 132.894532
   type: 'test'
   ...
 # Subtest: printers.mjs refuses bad printers, unknown fixtures and an --out inside fixtures/
 ok 71 - printers.mjs refuses bad printers, unknown fixtures and an --out inside fixtures/
   ---
-  duration_ms: 486.363809
+  duration_ms: 402.689737
   type: 'test'
   ...
 # Subtest: printers.mjs puts two printers side by side and draws only the cells that differ
 ok 72 - printers.mjs puts two printers side by side and draws only the cells that differ
   ---
-  duration_ms: 12152.371417
+  duration_ms: 10004.180282
   type: 'test'
   ...
 # Subtest: printers.mjs prints each island fixture page twice: from render_islands and through the page path
 ok 73 - printers.mjs prints each island fixture page twice: from render_islands and through the page path
   ---
-  duration_ms: 1997.03823
+  duration_ms: 1915.204959
   type: 'test'
   ...
 # Subtest: each library has a page, and noscript-message has no library
 ok 74 - each library has a page, and noscript-message has no library
   ---
-  duration_ms: 2.253573
+  duration_ms: 1.587214
   type: 'test'
   ...
 # Subtest: every kind is listed, and a name is found in any kind
 ok 75 - every kind is listed, and a name is found in any kind
   ---
-  duration_ms: 2.364761
+  duration_ms: 4.744395
   type: 'test'
   ...
 # Subtest: alpine-invoice: everything it loads is committed under fixtures/
 ok 76 - alpine-invoice: everything it loads is committed under fixtures/
   ---
-  duration_ms: 2.307554
+  duration_ms: 0.652454
   type: 'test'
   ...
 # Subtest: alpine-invoice: each font a stylesheet names has a vendored first choice
 ok 77 - alpine-invoice: each font a stylesheet names has a vendored first choice
   ---
-  duration_ms: 0.281274
+  duration_ms: 0.217017
   type: 'test'
   ...
 # Subtest: alpine-invoice: no clock or random source, no measuring
 ok 78 - alpine-invoice: no clock or random source, no measuring
   ---
-  duration_ms: 0.23057
+  duration_ms: 0.194323
   type: 'test'
   ...
 # Subtest: alpine-invoice: has its references
 ok 79 - alpine-invoice: has its references
   ---
-  duration_ms: 0.344363
+  duration_ms: 0.214955
   type: 'test'
   ...
 # Subtest: d3-charts: everything it loads is committed under fixtures/
 ok 80 - d3-charts: everything it loads is committed under fixtures/
   ---
-  duration_ms: 0.460429
+  duration_ms: 0.322296
   type: 'test'
   ...
 # Subtest: d3-charts: each font a stylesheet names has a vendored first choice
 ok 81 - d3-charts: each font a stylesheet names has a vendored first choice
   ---
-  duration_ms: 0.195945
+  duration_ms: 0.118348
   type: 'test'
   ...
 # Subtest: d3-charts: no clock or random source, no measuring
 ok 82 - d3-charts: no clock or random source, no measuring
   ---
-  duration_ms: 0.448597
+  duration_ms: 0.322977
   type: 'test'
   ...
 # Subtest: d3-charts: has its references
 ok 83 - d3-charts: has its references
   ---
-  duration_ms: 0.517696
+  duration_ms: 0.381345
   type: 'test'
   ...
 # Subtest: highlightjs-code: everything it loads is committed under fixtures/
 ok 84 - highlightjs-code: everything it loads is committed under fixtures/
   ---
-  duration_ms: 0.27909
+  duration_ms: 0.210358
   type: 'test'
   ...
 # Subtest: highlightjs-code: each font a stylesheet names has a vendored first choice
 ok 85 - highlightjs-code: each font a stylesheet names has a vendored first choice
   ---
-  duration_ms: 0.202567
+  duration_ms: 0.151489
   type: 'test'
   ...
 # Subtest: highlightjs-code: no clock or random source, no measuring
 ok 86 - highlightjs-code: no clock or random source, no measuring
   ---
-  duration_ms: 0.092543
+  duration_ms: 0.06008
   type: 'test'
   ...
 # Subtest: highlightjs-code: has its references
 ok 87 - highlightjs-code: has its references
   ---
-  duration_ms: 0.141434
+  duration_ms: 0.074041
   type: 'test'
   ...
 # Subtest: katex-autorender: everything it loads is committed under fixtures/
 ok 88 - katex-autorender: everything it loads is committed under fixtures/
   ---
-  duration_ms: 0.169606
+  duration_ms: 0.11257
   type: 'test'
   ...
 # Subtest: katex-autorender: each font a stylesheet names has a vendored first choice
 ok 89 - katex-autorender: each font a stylesheet names has a vendored first choice
   ---
-  duration_ms: 0.551188
+  duration_ms: 0.432613
   type: 'test'
   ...
 # Subtest: katex-autorender: no clock or random source, no measuring
 ok 90 - katex-autorender: no clock or random source, no measuring
   ---
-  duration_ms: 0.120806
+  duration_ms: 0.05971
   type: 'test'
   ...
 # Subtest: katex-autorender: has its references
 ok 91 - katex-autorender: has its references
   ---
-  duration_ms: 0.118441
+  duration_ms: 0.075825
   type: 'test'
   ...
 # Subtest: marked-report: everything it loads is committed under fixtures/
 ok 92 - marked-report: everything it loads is committed under fixtures/
   ---
-  duration_ms: 0.143437
+  duration_ms: 0.093321
   type: 'test'
   ...
 # Subtest: marked-report: each font a stylesheet names has a vendored first choice
 ok 93 - marked-report: each font a stylesheet names has a vendored first choice
   ---
-  duration_ms: 0.079619
+  duration_ms: 0.049915
   type: 'test'
   ...
 # Subtest: marked-report: no clock or random source, no measuring
 ok 94 - marked-report: no clock or random source, no measuring
   ---
-  duration_ms: 0.079257
+  duration_ms: 0.047742
   type: 'test'
   ...
 # Subtest: marked-report: has its references
 ok 95 - marked-report: has its references
   ---
-  duration_ms: 0.099686
+  duration_ms: 0.063947
   type: 'test'
   ...
 # Subtest: noscript-message: everything it loads is committed under fixtures/
 ok 96 - noscript-message: everything it loads is committed under fixtures/
   ---
-  duration_ms: 0.10699
+  duration_ms: 0.064648
   type: 'test'
   ...
 # Subtest: noscript-message: each font a stylesheet names has a vendored first choice
 ok 97 - noscript-message: each font a stylesheet names has a vendored first choice
   ---
-  duration_ms: 0.080631
+  duration_ms: 0.053551
   type: 'test'
   ...
 # Subtest: noscript-message: no clock or random source, no measuring
 ok 98 - noscript-message: no clock or random source, no measuring
   ---
-  duration_ms: 0.109584
+  duration_ms: 0.048313
   type: 'test'
   ...
 # Subtest: noscript-message: has its references
 ok 99 - noscript-message: has its references
   ---
-  duration_ms: 0.104104
+  duration_ms: 0.063867
   type: 'test'
   ...
 # Subtest: both gfx checks, the Chromium defaults and the neutrality cases run and pass
 ok 100 - both gfx checks, the Chromium defaults and the neutrality cases run and pass
   ---
-  duration_ms: 43.867274
+  duration_ms: 26.866096
   type: 'test'
   ...
 # Subtest: a Chromium default that moved fails the run, and the rest still runs
 ok 101 - a Chromium default that moved fails the run, and the rest still runs
   ---
-  duration_ms: 31.983444
+  duration_ms: 23.687608
   type: 'test'
   ...
 # Subtest: a neutrality case that fails fails the run
 ok 102 - a neutrality case that fails fails the run
   ---
-  duration_ms: 34.835216
+  duration_ms: 25.719252
   type: 'test'
   ...
 # Subtest: a CLI that doesn't build fails the run and checks no output
 ok 103 - a CLI that doesn't build fails the run and checks no output
   ---
-  duration_ms: 34.029733
+  duration_ms: 21.063992
   type: 'test'
   ...
 # Subtest: svg_inline failing still runs svg_outline, and fails the run
 ok 104 - svg_inline failing still runs svg_outline, and fails the run
   ---
-  duration_ms: 43.348076
+  duration_ms: 20.75451
   type: 'test'
   ...
 # Subtest: svg_outline failing fails the run
 ok 105 - svg_outline failing fails the run
   ---
-  duration_ms: 40.173973
+  duration_ms: 20.574554
   type: 'test'
   ...
 # Subtest: without cargo the checks are skipped locally
 ok 106 - without cargo the checks are skipped locally
   ---
-  duration_ms: 28.371306
+  duration_ms: 11.197396
   type: 'test'
   ...
 # Subtest: without cargo on a CI runner the run fails
 ok 107 - without cargo on a CI runner the run fails
   ---
-  duration_ms: 25.860285
+  duration_ms: 12.709387
   type: 'test'
   ...
 # Subtest: the gfx scripts' launch() gets the references' Chromium, unless they name a browser
 ok 108 - the gfx scripts' launch() gets the references' Chromium, unless they name a browser
   ---
-  duration_ms: 550.665824
+  duration_ms: 283.814443
   type: 'test'
   ...
 # Subtest: verdict: a clean score passes; each failed check shows its own number
 ok 109 - verdict: a clean score passes; each failed check shows its own number
   ---
-  duration_ms: 3.142522
+  duration_ms: 1.752653
   type: 'test'
   ...
 # Subtest: verdict: the font detail counts mismatches, missing and extra texts
 ok 110 - verdict: the font detail counts mismatches, missing and extra texts
   ---
-  duration_ms: 0.489593
+  duration_ms: 0.312431
   type: 'test'
   ...
 # Subtest: passes is derived like compat.py's, never taken from the top-level pass alone
 ok 111 - passes is derived like compat.py's, never taken from the top-level pass alone
   ---
-  duration_ms: 1.828531
+  duration_ms: 0.989657
   type: 'test'
   ...
 # Subtest: the shared verdict table
 ok 112 - the shared verdict table
   ---
-  duration_ms: 0.875042
+  duration_ms: 0.466423
   type: 'test'
   ...
 # Subtest: scoresCell says ok only when a check's pass is exactly true
 ok 113 - scoresCell says ok only when a check's pass is exactly true
   ---
-  duration_ms: 0.393274
+  duration_ms: 0.185289
   type: 'test'
   ...
 # Subtest: reproducers.mjs refuses bad printers, unknown names and folders outside fixtures/
 ok 114 - reproducers.mjs refuses bad printers, unknown names and folders outside fixtures/
   ---
-  duration_ms: 462.249169
+  duration_ms: 293.424987
   type: 'test'
   ...
 # Subtest: a reproducer is printed by Chrome and each printer, scored, and drawn side by side
 ok 115 - a reproducer is printed by Chrome and each printer, scored, and drawn side by side # SKIP Playwright's Chromium is not installed
   ---
-  duration_ms: 509.16855
+  duration_ms: 241.941404
   type: 'test'
   ...
 1..115
@@ -1814,7 +1814,7 @@ ok 115 - a reproducer is printed by Chrome and each printer, scored, and drawn s
 # cancelled 0
 # skipped 6
 # todo 0
-# duration_ms 181095.734142
+# duration_ms 156131.698465
 
 ==> fixtures: real-world suite (needs registry.npmjs.org)
 ok   echarts 6.1.0 (required, Apache-2.0); embedded crates/islands/bundles/echarts/echarts.min.js checked
@@ -1856,14 +1856,14 @@ No user sessions are running outdated binaries.
 
 No VM guests are running outdated hypervisor (qemu) binaries on this host.
 [1m[32m   Compiling[0m surimono-gfx v0.1.0 (/home/runner/work/surimono/surimono/crates/gfx)
-[1m[32m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 2.64s
+[1m[32m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 2.22s
 [1m[32m     Running[0m tests/fulgur_print.rs (target/debug/deps/fulgur_print-6e92751db67e4a21)
 
 running 2 tests
 test kept_island_text_prints_in_system_fonts_expected_failure ... ok
 test outlined_island_text_prints_without_system_fonts ... ok
 
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.91s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
 
 
 ==> core: out-of-memory full sweep (ignored test)
@@ -1871,14 +1871,14 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 [1m[32m   Compiling[0m surimono-core v0.1.0 (/home/runner/work/surimono/surimono/crates/core)
 [1m[32m   Compiling[0m rquickjs-core v0.14.0
 [1m[32m   Compiling[0m rquickjs v0.14.0
-[1m[32m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 33.30s
+[1m[32m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 27.93s
 [1m[32m     Running[0m unittests src/lib.rs (target/debug/deps/surimono_core-8164f2258e16648f)
 
 running 1 test
 test sandbox::tests::out_of_memory_full_sweep has been running for over 60 seconds
 test sandbox::tests::out_of_memory_full_sweep ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 140 filtered out; finished in 237.72s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 140 filtered out; finished in 177.23s
 
 
 ==> core: main thread stack on x86_64-unknown-linux-musl
@@ -1912,7 +1912,7 @@ info: downloading component rust-std
 [1m[32m   Compiling[0m surimono-core v0.1.0 (/home/runner/work/surimono/surimono/crates/core)
 [1m[32m   Compiling[0m rquickjs-core v0.14.0
 [1m[32m   Compiling[0m rquickjs v0.14.0
-[1m[32m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 31.20s
+[1m[32m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 26.22s
 [1m[32m     Running[0m tests/main_thread_stack.rs (target/x86_64-unknown-linux-musl/debug/deps/main_thread_stack-74abadf253187fc8)
 main_thread_stack: ok, depth 6894 (857 at the default limit)
 
