@@ -12,7 +12,7 @@
     "outputs": {}
   },
   "linux-extra": {
-    "result": "success",
+    "result": "failure",
     "outputs": {}
   }
 }
